@@ -1,0 +1,272 @@
+"use client";
+
+import { useState } from "react";
+import {
+  House,
+  CalendarCheck,
+  Sparkles,
+  Image as ImageIcon,
+  Route,
+  PartyPopper,
+  CreditCard,
+  Plus,
+  MapPin,
+  BedDouble,
+  Star,
+  Clock,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+
+type SectionId =
+  | "properties"
+  | "cleaning"
+  | "listing"
+  | "images"
+  | "walkthrough"
+  | "events"
+  | "billing";
+
+const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string }[] = [
+  { id: "properties", label: "Properties", icon: House, blurb: "Your connected listings at a glance." },
+  { id: "cleaning", label: "Cleaning Scheduler", icon: CalendarCheck, blurb: "Auto-schedule cleaners around every check-out." },
+  { id: "listing", label: "Listing Optimiser", icon: Sparkles, blurb: "Sharpen titles, descriptions and amenities to rank higher." },
+  { id: "images", label: "Image Refinery", icon: ImageIcon, blurb: "Enhance and reorder listing photos for more clicks." },
+  { id: "walkthrough", label: "Walkthrough Builder", icon: Route, blurb: "Build step-by-step check-in guides for your guests." },
+  { id: "events", label: "Event Finder", icon: PartyPopper, blurb: "Spot local events that drive demand near your properties." },
+  { id: "billing", label: "Billing", icon: CreditCard, blurb: "Manage your Host Tools subscription and invoices." },
+];
+
+type Property = {
+  id: number;
+  name: string;
+  location: string;
+  bedrooms: number;
+  rating: number;
+  nextCheckIn: string;
+  status: "Active" | "Paused";
+};
+
+const initialProperties: Property[] = [
+  {
+    id: 1,
+    name: "Harbour View Loft",
+    location: "Lyttelton, Canterbury",
+    bedrooms: 2,
+    rating: 4.92,
+    nextCheckIn: "Fri 27 Sep",
+    status: "Active",
+  },
+  {
+    id: 2,
+    name: "Riverside Garden Cottage",
+    location: "Riccarton, Christchurch",
+    bedrooms: 3,
+    rating: 4.85,
+    nextCheckIn: "Mon 30 Sep",
+    status: "Active",
+  },
+  {
+    id: 3,
+    name: "Alpine Retreat",
+    location: "Queenstown, Otago",
+    bedrooms: 4,
+    rating: 4.97,
+    nextCheckIn: "—",
+    status: "Paused",
+  },
+];
+
+export default function Dashboard() {
+  const [active, setActive] = useState<SectionId>("properties");
+  const current = sections.find((s) => s.id === active)!;
+
+  return (
+    <section className="pt-24 lg:pt-28 pb-16 bg-navy-800 min-h-screen">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="mb-8">
+          <span className="inline-block text-gray-500 font-display font-semibold text-xs uppercase tracking-widest mb-2">
+            AutoBNBs Host Tools
+          </span>
+          <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-gray-900 tracking-tight">
+            Dashboard
+          </h1>
+        </div>
+
+        <div className="flex flex-col lg:flex-row gap-6">
+          {/* Sidebar */}
+          <aside className="lg:w-64 shrink-0">
+            <nav className="glass-card rounded-2xl p-3 flex lg:flex-col gap-1 overflow-x-auto">
+              {sections.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => setActive(id)}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-200 text-left ${
+                    active === id
+                      ? "bg-gray-900 text-white"
+                      : "text-gray-700 hover:bg-gold-600 hover:text-gray-900"
+                  }`}
+                >
+                  <Icon size={18} className="shrink-0" />
+                  {label}
+                </button>
+              ))}
+            </nav>
+          </aside>
+
+          {/* Main panel */}
+          <div className="flex-1 min-w-0">
+            <div className="mb-6">
+              <h2 className="font-display font-bold text-2xl text-gray-900">{current.label}</h2>
+              <p className="text-gray-500 text-sm mt-1">{current.blurb}</p>
+            </div>
+
+            {active === "properties" ? (
+              <PropertiesPanel />
+            ) : (
+              <ComingSoon icon={current.icon} label={current.label} blurb={current.blurb} />
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PropertiesPanel() {
+  const [properties, setProperties] = useState(initialProperties);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [location, setLocation] = useState("");
+
+  const addProperty = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setProperties((prev) => [
+      ...prev,
+      {
+        id: Date.now(),
+        name: name.trim(),
+        location: location.trim() || "Location not set",
+        bedrooms: 1,
+        rating: 0,
+        nextCheckIn: "—",
+        status: "Paused",
+      },
+    ]);
+    setName("");
+    setLocation("");
+    setAdding(false);
+  };
+
+  return (
+    <>
+      <div className="flex items-center justify-between mb-5">
+        <p className="text-gray-600 text-sm">
+          {properties.length} {properties.length === 1 ? "property" : "properties"}
+        </p>
+        {!adding && (
+          <button
+            onClick={() => setAdding(true)}
+            className="inline-flex items-center gap-2 bg-gray-900 text-white font-display font-semibold text-sm px-5 py-2.5 rounded-full shadow-md hover:bg-gray-800 hover:scale-105 transition-all duration-200"
+          >
+            <Plus size={16} />
+            Add property
+          </button>
+        )}
+      </div>
+
+      {adding && (
+        <form
+          onSubmit={addProperty}
+          className="glass-card rounded-2xl p-6 mb-5 flex flex-col sm:flex-row gap-3 sm:items-end"
+        >
+          <label className="flex-1 text-sm">
+            <span className="block text-gray-600 font-medium mb-1.5">Property name</span>
+            <input
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Beachside Bach"
+              className="w-full rounded-xl border border-pink-200 px-4 py-2.5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900/20"
+            />
+          </label>
+          <label className="flex-1 text-sm">
+            <span className="block text-gray-600 font-medium mb-1.5">Location</span>
+            <input
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="e.g. Kaikōura, Canterbury"
+              className="w-full rounded-xl border border-pink-200 px-4 py-2.5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900/20"
+            />
+          </label>
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              className="bg-gray-900 text-white font-display font-semibold text-sm px-5 py-2.5 rounded-full hover:bg-gray-800 transition-colors"
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdding(false)}
+              className="p-2.5 rounded-full text-gray-500 hover:bg-gold-600 hover:text-gray-900 transition-colors"
+              aria-label="Cancel"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        {properties.map((p) => (
+          <div key={p.id} className="glass-card rounded-2xl p-6 flex flex-col">
+            <div className="h-28 rounded-xl bg-gold-gradient mb-5 flex items-center justify-center">
+              <House size={32} className="text-gray-900/40" />
+            </div>
+            <div className="flex items-start justify-between gap-3 mb-1">
+              <h3 className="font-display font-bold text-lg text-gray-900 leading-snug">{p.name}</h3>
+              <span
+                className={`shrink-0 text-xs font-display font-semibold px-2.5 py-1 rounded-full ${
+                  p.status === "Active" ? "bg-gray-900 text-white" : "bg-gray-900/8 text-gray-600"
+                }`}
+              >
+                {p.status}
+              </span>
+            </div>
+            <p className="flex items-center gap-1.5 text-gray-500 text-sm mb-4">
+              <MapPin size={14} /> {p.location}
+            </p>
+            <div className="mt-auto pt-4 section-divider grid grid-cols-3 gap-2 text-xs text-gray-600">
+              <span className="flex items-center gap-1.5">
+                <BedDouble size={14} /> {p.bedrooms} bd
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Star size={14} /> {p.rating ? p.rating.toFixed(2) : "New"}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Clock size={14} /> {p.nextCheckIn}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function ComingSoon({ icon: Icon, label, blurb }: { icon: LucideIcon; label: string; blurb: string }) {
+  return (
+    <div className="glass-card rounded-2xl p-10 sm:p-14 text-center">
+      <div className="w-14 h-14 rounded-2xl bg-gold-600 flex items-center justify-center mx-auto mb-5">
+        <Icon size={26} className="text-gray-900" />
+      </div>
+      <span className="inline-block bg-gray-900 text-white font-display font-bold text-xs px-3 py-1 rounded-full tracking-wide uppercase mb-4">
+        Coming soon
+      </span>
+      <h3 className="font-display font-bold text-xl text-gray-900 mb-2">{label}</h3>
+      <p className="text-gray-500 text-sm max-w-md mx-auto">{blurb}</p>
+    </div>
+  );
+}
