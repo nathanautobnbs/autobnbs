@@ -17,6 +17,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import WalkthroughBuilder from "@/components/dashboard/WalkthroughBuilder";
 
 type SectionId =
   | "properties"
@@ -32,7 +33,7 @@ const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string 
   { id: "cleaning", label: "Cleaning Scheduler", icon: CalendarCheck, blurb: "Auto-schedule cleaners around every check-out." },
   { id: "listing", label: "Listing Optimiser", icon: Sparkles, blurb: "Sharpen titles, descriptions and amenities to rank higher." },
   { id: "images", label: "Image Refinery", icon: ImageIcon, blurb: "Enhance and reorder listing photos for more clicks." },
-  { id: "walkthrough", label: "Walkthrough Builder", icon: Route, blurb: "Build step-by-step check-in guides for your guests." },
+  { id: "walkthrough", label: "Walkthrough Builder", icon: Route, blurb: "Turn your listing photos into a smooth AI drone-style video tour." },
   { id: "events", label: "Event Finder", icon: PartyPopper, blurb: "Spot local events that drive demand near your properties." },
   { id: "billing", label: "Billing", icon: CreditCard, blurb: "Manage your Host Tools subscription and invoices." },
 ];
@@ -123,6 +124,8 @@ export default function Dashboard() {
 
             {active === "properties" ? (
               <PropertiesPanel />
+            ) : active === "walkthrough" ? (
+              <WalkthroughBuilder />
             ) : (
               <ComingSoon icon={current.icon} label={current.label} blurb={current.blurb} />
             )}
