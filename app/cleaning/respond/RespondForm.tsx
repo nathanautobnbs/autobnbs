@@ -18,7 +18,7 @@ export default function RespondForm({
   when: string;
   hostName: string;
 }) {
-  const [reason, setReason] = useState("");
+  const [message, setMessage] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
   const confirm = action === "confirm";
@@ -32,7 +32,7 @@ export default function RespondForm({
       const res = await fetch("/api/cleaning/respond", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, reason: confirm ? undefined : reason }),
+        body: JSON.stringify({ token, message }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error || "Something went wrong. Please try again.");
@@ -89,21 +89,24 @@ export default function RespondForm({
         </div>
       </dl>
 
-      {!confirm && (
-        <label className="block mt-5">
-          <span className="block text-gray-600 font-medium text-sm mb-1.5">
-            Reason <span className="font-normal text-gray-400">(optional)</span>
-          </span>
-          <textarea
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            rows={3}
-            maxLength={500}
-            placeholder="e.g. I'm unwell, but could do Sunday instead"
-            className="w-full rounded-xl border border-pink-200 px-4 py-2.5 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900/20 resize-y"
-          />
-        </label>
-      )}
+      <label className="block mt-5">
+        <span className="block text-gray-600 font-medium text-sm mb-1.5">
+          {confirm ? "Anything your host should know?" : "Reason"}{" "}
+          <span className="font-normal text-gray-400">(optional)</span>
+        </span>
+        <textarea
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          rows={3}
+          maxLength={500}
+          placeholder={
+            confirm
+              ? "e.g. I'll arrive around 11 and need fresh dishwasher tablets"
+              : "e.g. I'm unwell, but could do Sunday instead"
+          }
+          className="w-full rounded-xl border border-pink-200 px-4 py-2.5 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900/20 resize-y"
+        />
+      </label>
 
       {error && (
         <p className="mt-4 flex items-start gap-2 text-sm text-red-700">

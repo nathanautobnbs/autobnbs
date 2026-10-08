@@ -243,7 +243,7 @@ export function buildJobEmailText(job: JobEmailInput): string {
 
 export type HostResponseInput = {
   action: "confirm" | "decline";
-  reason: string;
+  message: string; // optional note on a confirm; the reason on a decline
   propertyName: string;
   address: string;
   date: string;
@@ -291,7 +291,13 @@ export function buildHostResponseEmail(r: HostResponseInput): string {
                     ${detailRow("Property", escapeHtml(r.propertyName), true)}
                     ${r.address ? detailRow("Address", escapeHtml(r.address)) : ""}
                     ${detailRow("When", escapeHtml(when))}
-                    ${!confirmed ? detailRow("Reason", r.reason ? multiline(r.reason) : `<span style="color:${MUTED};">No reason given</span>`) : ""}
+                    ${
+                      confirmed
+                        ? r.message
+                          ? detailRow(`Message from ${escapeHtml(firstName(r.cleanerName))}`, multiline(r.message))
+                          : ""
+                        : detailRow("Reason", r.message ? multiline(r.message) : `<span style="color:${MUTED};">No reason given</span>`)
+                    }
                   </table>
                 </td>
               </tr>
@@ -316,7 +322,11 @@ export function buildHostResponseText(r: HostResponseInput): string {
     `Property: ${r.propertyName}`,
     r.address ? `Address: ${r.address}` : "",
     `When: ${whenText(r)}`,
-    confirmed ? "" : `Reason: ${r.reason || "No reason given"}`,
+    confirmed
+      ? r.message
+        ? `Message from ${firstName(r.cleanerName)}:\n${r.message}`
+        : ""
+      : `Reason: ${r.message || "No reason given"}`,
     "",
     `Reply to this email to reach ${r.cleanerName} (${r.cleanerEmail}).`,
   ]

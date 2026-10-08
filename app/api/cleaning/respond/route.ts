@@ -63,7 +63,8 @@ export async function POST(req: NextRequest) {
 
   const response = {
     action: p.action,
-    reason: p.action === "decline" ? cleanMultiline(body?.reason, 500) : "",
+    // Optional for both: "anything to know" on a confirm, the reason on a decline.
+    message: cleanMultiline(body?.message, 500),
     propertyName: p.propertyName,
     address: p.address,
     date: p.date,
