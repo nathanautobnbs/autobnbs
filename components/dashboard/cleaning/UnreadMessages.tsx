@@ -10,15 +10,25 @@ type UnreadState = {
   unread: Record<string, UnreadSummary>; // by job id
   total: number;
   refresh: () => Promise<void>;
+  // Drops a job from the counts straight away (its chat was just opened),
+  // without waiting for the server round trip.
+  clearJob: (jobId: string) => void;
 };
 
-const UnreadContext = createContext<UnreadState>({ unread: {}, total: 0, refresh: async () => {} });
+const UnreadContext = createContext<UnreadState>({
+  unread: {},
+  total: 0,
+  refresh: async () => {},
+  clearJob: () => {},
+});
 
 export const useUnreadMessages = () => useContext(UnreadContext);
 
 // Polls for unread cleaner messages every 15 seconds for as long as the
 // dashboard is open — on any section, and even in a background tab, since
-// the tab title's "(2)" is what catches the host's eye there.
+// the tab title's "(2)" is what catches the host's eye there. It also
+// checks straight away whenever the host comes back to the tab, so a reply
+// they've just been emailed about shows up without waiting for the timer.
 //
 // Only jobs the cleaner has been emailed about can have messages, so it
 // asks about jobs that were sent or have a chat (read fresh from storage
@@ -57,15 +67,31 @@ export function UnreadMessagesProvider({ children }: { children: React.ReactNode
   useEffect(() => {
     refresh();
     const timer = window.setInterval(refresh, POLL_MS);
+    const onReturn = () => {
+      if (!document.hidden) refresh();
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
     return () => {
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
       inFlight.current?.abort();
     };
   }, [refresh]);
 
+  const clearJob = useCallback((jobId: string) => {
+    setUnread((u) => {
+      if (!u[jobId]) return u;
+      const next = { ...u };
+      delete next[jobId];
+      return next;
+    });
+  }, []);
+
   const value = useMemo(
-    () => ({ unread, total: Object.values(unread).reduce((n, u) => n + u.count, 0), refresh }),
-    [unread, refresh]
+    () => ({ unread, total: Object.values(unread).reduce((n, u) => n + u.count, 0), refresh, clearJob }),
+    [unread, refresh, clearJob]
   );
 
   return <UnreadContext.Provider value={value}>{children}</UnreadContext.Provider>;

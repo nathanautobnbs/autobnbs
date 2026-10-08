@@ -10,7 +10,10 @@ import { useUnreadMessages } from "./UnreadMessages";
 const POLL_MS = 15_000;
 
 // Slide-out chat with the job's cleaner. Opening it marks the cleaner's
-// messages as read; while open it refreshes every 15 seconds.
+// messages as read; while open it refreshes every 15 seconds. New replies
+// only count as read while the tab is actually visible: if the host has
+// switched away, they stay unread (badge, sidebar dot, tab title) until
+// the host comes back and sees them.
 export default function ChatPanel({
   job,
   property,
@@ -27,7 +30,7 @@ export default function ChatPanel({
   onSent: (job: CleaningJob) => void; // records that this job has a chat
 }) {
   const titleId = useId();
-  const { refresh: refreshUnread } = useUnreadMessages();
+  const { refresh: refreshUnread, clearJob } = useUnreadMessages();
   const [thread, setThread] = useState<ChatThread | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
@@ -47,7 +50,8 @@ export default function ChatPanel({
       setThread(next);
       setError(null);
       // The host is looking at them, so any unread cleaner messages are read.
-      if (next.messages.some((m) => m.sender === "cleaner" && !m.readAt)) {
+      if (!document.hidden && next.messages.some((m) => m.sender === "cleaner" && !m.readAt)) {
+        clearJob(job.id);
         await fetch("/api/cleaning/messages/read", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -58,13 +62,23 @@ export default function ChatPanel({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't load messages.");
     }
-  }, [job.id, refreshUnread]);
+  }, [job.id, refreshUnread, clearJob]);
 
   useEffect(() => {
+    // Opening the chat clears this job's badge at once.
+    clearJob(job.id);
     load();
     const timer = window.setInterval(load, POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [load]);
+    // Coming back to the tab with the chat open: show (and read) what arrived.
+    const onReturn = () => {
+      if (!document.hidden) load();
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onReturn);
+    };
+  }, [load, clearJob, job.id]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

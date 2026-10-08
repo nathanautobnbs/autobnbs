@@ -254,7 +254,6 @@ function JobRow({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <p className={`font-semibold text-sm text-gray-900 ${done ? "line-through" : ""}`}>{property?.name}</p>
-            {manual && <span className={`${tagClass} border border-gray-900/30 text-gray-700`}>Manual</span>}
             {job.sameDay && (
               <span className={`${tagClass} inline-flex items-center gap-1 bg-red-600 text-white`}>
                 <AlertTriangle size={10} /> Same-day turnover
@@ -275,24 +274,20 @@ function JobRow({
           </div>
           <dl className="mt-1.5 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1 text-xs">
             <div>
-              <dt className="text-gray-500">{manual ? "Clean on" : "Checkout"}</dt>
-              <dd className="text-gray-900 font-medium">{formatDate(job.date)}</dd>
+              <dt className="text-gray-500">Clean</dt>
+              <dd className="text-gray-900 font-medium">
+                {formatDate(job.date)}
+                {job.time && `, ${formatTime(job.time)}`}
+              </dd>
             </div>
             <div>
               <dt className="text-gray-500">Next check-in</dt>
               <dd className="text-gray-900 font-medium">{job.nextCheckIn ? formatDate(job.nextCheckIn) : "None booked"}</dd>
             </div>
-            {manual ? (
-              <div>
-                <dt className="text-gray-500">Time</dt>
-                <dd className="text-gray-900 font-medium">{job.time ? formatTime(job.time) : "Any time"}</dd>
-              </div>
-            ) : (
-              <div>
-                <dt className="text-gray-500">Turnover window</dt>
-                <dd className={`font-medium ${job.sameDay ? "text-red-700" : "text-gray-900"}`}>{turnoverLabel(job)}</dd>
-              </div>
-            )}
+            <div>
+              <dt className="text-gray-500">Turnover window</dt>
+              <dd className={`font-medium ${job.sameDay ? "text-red-700" : "text-gray-900"}`}>{turnoverLabel(job)}</dd>
+            </div>
             <div>
               <dt className="text-gray-500">Cleaner</dt>
               <dd className={cleaner ? "text-gray-900 font-medium" : "text-gray-400"}>{cleaner?.name ?? "Not assigned"}</dd>
@@ -346,17 +341,13 @@ function JobRow({
             title={
               !cleaner ? noCleanerHint : !hostReady ? "Add your details under Your details first" : `Chat with ${cleaner.name}`
             }
-            className={`${smallButton} relative ${
-              unreadCount > 0
-                ? "bg-red-600 text-white hover:bg-red-700"
-                : "bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15"
-            }`}
+            className={`${smallButton} relative bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}
           >
             <MessageCircle size={13} /> Message
             {unreadCount > 0 && (
-              <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-white text-red-700 text-[10px] font-bold flex items-center justify-center">
-                {unreadCount}
-                <span className="sr-only"> unread</span>
+              <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-white">
+                {unreadCount > 99 ? "99+" : unreadCount}
+                <span className="sr-only"> unread {unreadCount === 1 ? "message" : "messages"}</span>
               </span>
             )}
           </button>
@@ -559,9 +550,7 @@ function MonthCalendar({
                                 ? "bg-gray-900/8 text-gray-500 line-through"
                                 : job.sameDay
                                   ? "bg-red-600 text-white"
-                                  : job.source === "manual"
-                                    ? "bg-white border border-gray-900 text-gray-900"
-                                    : "bg-gray-900 text-white"
+                                  : "bg-gray-900 text-white"
                             }`}
                           >
                             {job.time && `${formatTime(job.time)} `}
@@ -575,7 +564,7 @@ function MonthCalendar({
                             <span
                               key={job.id}
                               className={`w-1.5 h-1.5 rounded-full ${
-                                job.sameDay ? "bg-red-600" : job.source === "manual" ? "border border-gray-900" : "bg-gray-900"
+                                job.sameDay ? "bg-red-600" : "bg-gray-900"
                               }`}
                             />
                           ))}
@@ -619,13 +608,10 @@ function MonthCalendar({
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-gray-500">
         <span className="flex items-center gap-1.5">
-          <span className="w-5 h-2.5 rounded-full bg-pink-200/80" /> Guest stay (check-in to checkout)
+          <span className="w-5 h-2.5 rounded-full bg-pink-200/80" /> Guest stay
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm bg-gray-900" /> Checkout clean
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm border border-gray-900 bg-white" /> Manual clean
+          <span className="w-2.5 h-2.5 rounded-sm bg-gray-900" /> Clean
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-sm bg-red-600" /> Same-day turnover
