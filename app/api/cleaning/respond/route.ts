@@ -5,16 +5,18 @@ import {
   buildHostResponseText,
   cleanMultiline,
   hostResponseSubject,
+  type HostResponseInput,
 } from "@/lib/cleaning/jobEmail";
-import { LinkSecretMissingError, verifyResponseToken } from "@/lib/cleaning/responseToken";
+import { LinkSecretMissingError, verifyResponseToken, type ResponsePayload } from "@/lib/cleaning/responseToken";
+import { isSupabaseConfigured, saveCleaningResponse } from "@/lib/cleaning/responsesStore";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
 export const runtime = "nodejs";
 
 // Best-effort guard against the same link emailing the host twice (a
 // double tap, or the cleaner reopening the page). In-memory only, so it
-// resets when the server restarts — a proper "already answered" record
-// needs the database.
+// resets when the server restarts; a repeat after that just adds another
+// row, and the dashboard shows the latest.
 const answered = new Set<string>();
 
 function clientKey(req: NextRequest): string {
@@ -57,10 +59,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ sent: true, alreadySent: true });
   }
 
-  if (!process.env.RESEND_API_KEY) {
-    return NextResponse.json({ error: "Email isn't set up on the server. Please contact your host." }, { status: 503 });
-  }
-
   const response = {
     action: p.action,
     // Optional for both: "anything to know" on a confirm, the reason on a decline.
@@ -74,25 +72,54 @@ export async function POST(req: NextRequest) {
     hostName: p.hostName,
   };
 
+  // Record it for the dashboard and email the host, independently: if one
+  // channel fails the other still gets through, and the cleaner only sees
+  // an error when both do.
+  const [saved, emailed] = await Promise.all([saveResponse(p.jobId, response), emailHost(p, response)]);
+  if (!saved && !emailed) {
+    return NextResponse.json({ error: "Your reply couldn't be sent. Please try again shortly." }, { status: 502 });
+  }
+
+  answered.add(signature);
+  return NextResponse.json({ sent: true, saved, emailed });
+}
+
+async function saveResponse(jobId: string, r: HostResponseInput): Promise<boolean> {
+  if (!isSupabaseConfigured()) {
+    console.warn("Cleaner response not saved: Supabase isn't configured.");
+    return false;
+  }
+  try {
+    await saveCleaningResponse({ jobId, action: r.action, message: r.message, cleanerName: r.cleanerName });
+    return true;
+  } catch (err) {
+    console.error("Saving cleaner response failed:", err);
+    return false;
+  }
+}
+
+async function emailHost(p: ResponsePayload, r: HostResponseInput): Promise<boolean> {
+  if (!process.env.RESEND_API_KEY) {
+    console.warn("Host not emailed: RESEND_API_KEY isn't configured.");
+    return false;
+  }
   try {
     const resend = new Resend(process.env.RESEND_API_KEY);
     const { error } = await resend.emails.send({
       from: "AutoBNBs <contact@autobnbs.com>",
       to: [p.hostEmail],
       replyTo: `${p.cleanerName.replace(/[<>",]/g, "")} <${p.cleanerEmail}>`,
-      subject: hostResponseSubject(response),
-      html: buildHostResponseEmail(response),
-      text: buildHostResponseText(response),
+      subject: hostResponseSubject(r),
+      html: buildHostResponseEmail(r),
+      text: buildHostResponseText(r),
     });
     if (error) {
       console.error("Resend rejected cleaner response email:", error.message);
-      return NextResponse.json({ error: "Your reply couldn't be sent. Please try again shortly." }, { status: 502 });
+      return false;
     }
+    return true;
   } catch (err) {
     console.error("Cleaner response email failed:", err);
-    return NextResponse.json({ error: "Your reply couldn't be sent. Please try again shortly." }, { status: 502 });
+    return false;
   }
-
-  answered.add(signature);
-  return NextResponse.json({ sent: true });
 }

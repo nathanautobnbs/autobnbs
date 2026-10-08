@@ -70,6 +70,16 @@ export type CleaningJob = {
   sameDay: boolean; // checkout and next check-in on the same day (iCal only)
 };
 
+// A cleaner's answer to a job email, stored server-side in Supabase
+// (cleaning_responses) and fetched by the dashboard. The latest one per
+// job wins.
+export type CleanerResponse = {
+  action: "confirm" | "decline";
+  message: string; // "" when blank
+  cleanerName: string;
+  respondedAt: string; // ISO timestamp
+};
+
 // The host's own contact details, shown to cleaners in job emails and
 // used as the email's Reply-To. Required before anything can be sent.
 export type HostDetails = {

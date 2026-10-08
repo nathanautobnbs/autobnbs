@@ -14,8 +14,9 @@ import {
   Send,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
-import type { Cleaner, CleaningJob, JobStatus, ManualJob, SchedulerProperty, Stay } from "@/lib/cleaning/types";
+import type { Cleaner, CleanerResponse, CleaningJob, JobStatus, ManualJob, SchedulerProperty, Stay } from "@/lib/cleaning/types";
 import {
   addDays,
   daysBetween,
@@ -29,6 +30,7 @@ import {
   weekdayMondayFirst,
 } from "@/lib/cleaning/dates";
 import ManualJobForm from "./ManualJobForm";
+import { useCleanerResponses } from "./useCleanerResponses";
 import { iconButton, secondaryButton, smallButton, sectionHeading } from "./ui";
 
 const UPCOMING_DAYS = 30;
@@ -40,6 +42,7 @@ type JobActions = {
   properties: Record<string, SchedulerProperty>;
   cleaners: Record<string, Cleaner>;
   statuses: Record<string, JobStatus>;
+  responses: Record<string, CleanerResponse>; // latest cleaner response by job id
   send: Record<string, SendState>;
   hostReady: boolean; // host details filled in, so jobs can be sent
   onToggleDone: (job: CleaningJob) => void;
@@ -69,7 +72,7 @@ export default function JobsPanel({
   onSaveManual: (job: ManualJob) => Promise<void>;
   onDeleteManual: (id: string) => Promise<void>;
   onSaveAndSendManual: (job: ManualJob) => Promise<boolean>;
-} & Omit<JobActions, "onEdit" | "onDelete">) {
+} & Omit<JobActions, "onEdit" | "onDelete" | "responses">) {
   const [view, setView] = useState<"list" | "calendar">("list");
   // null = closed, "new" = scheduling, otherwise the job being edited.
   const [editing, setEditing] = useState<ManualJob | "new" | null>(null);
@@ -83,6 +86,20 @@ export default function JobsPanel({
   }, [jobs, today]);
   const sameDayCount = upcoming.filter((j) => j.sameDay).length;
 
+  // The calendar's month lives here so the panel knows which jobs are on screen.
+  const [cursor, setCursor] = useState(() => {
+    const [y, m] = today.split("-").map(Number);
+    return { year: y, month: m - 1 };
+  });
+
+  // Only jobs on screen that have been emailed can have a response.
+  const visibleSentIds = useMemo(() => {
+    const monthPrefix = monthStart(cursor.year, cursor.month).slice(0, 7);
+    const visible = view === "list" ? upcoming : jobs.filter((j) => j.date.startsWith(monthPrefix));
+    return visible.filter((j) => actions.statuses[j.id]?.sentAt).map((j) => j.id);
+  }, [view, upcoming, jobs, cursor, actions.statuses]);
+  const { responses, notConfigured } = useCleanerResponses(visibleSentIds);
+
   const openForm = (target: ManualJob | "new") => {
     setEditing(target);
     requestAnimationFrame(() => formAnchor.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
@@ -90,6 +107,7 @@ export default function JobsPanel({
 
   const rowActions: JobActions = {
     ...actions,
+    responses,
     onEdit: (job) => {
       const manual = manualJobs.find((m) => m.id === job.manualJobId);
       if (manual) openForm(manual);
@@ -110,6 +128,9 @@ export default function JobsPanel({
             {upcoming.length} in the next {UPCOMING_DAYS} days
             {sameDayCount > 0 && <span className="text-red-700 font-semibold"> · {sameDayCount} same-day</span>}
           </p>
+          {notConfigured && (
+            <p className="text-xs text-gray-400 mt-0.5">Cleaner responses aren&apos;t connected yet (Supabase keys missing).</p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <button
@@ -175,7 +196,7 @@ export default function JobsPanel({
           </div>
         )
       ) : (
-        <MonthCalendar jobs={jobs} stays={stays} today={today} {...rowActions} />
+        <MonthCalendar jobs={jobs} stays={stays} today={today} cursor={cursor} setCursor={setCursor} {...rowActions} />
       )}
     </div>
   );
@@ -190,6 +211,7 @@ function JobRow({
   statuses,
   send,
   hostReady,
+  responses,
   onToggleDone,
   onSend,
   onEdit,
@@ -201,6 +223,7 @@ function JobRow({
   const status = statuses[job.id];
   const sending = send[job.id];
   const done = status?.done ?? false;
+  const response = responses[job.id];
   const manual = job.source === "manual";
   const noCleanerHint = manual
     ? "Edit this clean to assign a cleaner"
@@ -223,6 +246,17 @@ function JobRow({
               </span>
             )}
             {done && <span className={`${tagClass} bg-gray-900 text-white`}>Done</span>}
+            {response && (
+              <span
+                className={`${tagClass} inline-flex items-center gap-1 ${
+                  response.action === "confirm" ? "bg-emerald-600 text-white" : "bg-red-600 text-white"
+                }`}
+                title={`${response.cleanerName}, ${formatDateTime(response.respondedAt)}`}
+              >
+                {response.action === "confirm" ? <Check size={10} /> : <X size={10} />}
+                {response.action === "confirm" ? "Confirmed" : "Can't make it"}
+              </span>
+            )}
           </div>
           <dl className="mt-1.5 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1 text-xs">
             <div>
@@ -250,6 +284,19 @@ function JobRow({
             </div>
           </dl>
           {job.note && <p className="mt-1.5 text-xs text-gray-700">Note: {job.note}</p>}
+          {response && (
+            <p
+              className={`mt-1.5 text-xs whitespace-pre-line ${
+                response.action === "confirm" ? "text-emerald-800" : "text-red-800"
+              }`}
+            >
+              {response.action === "confirm"
+                ? response.message
+                  ? `${response.cleanerName}: ${response.message}`
+                  : `${response.cleanerName} confirmed ${formatDateTime(response.respondedAt)}`
+                : `Reason: ${response.message || "none given"} (${response.cleanerName}, ${formatDateTime(response.respondedAt)})`}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 lg:justify-end">
@@ -375,16 +422,22 @@ function weekSegments(week: string[], inMonth: (d: string) => boolean, stays: St
   return { segments, lanes: laneEnds.length };
 }
 
+type MonthCursor = { year: number; month: number }; // month is 0-based
+
 function MonthCalendar({
   jobs,
   stays,
   today,
+  cursor,
+  setCursor,
   ...actions
-}: { jobs: CleaningJob[]; stays: Stay[]; today: string } & JobActions) {
-  const [cursor, setCursor] = useState(() => {
-    const [y, m] = today.split("-").map(Number);
-    return { year: y, month: m - 1 };
-  });
+}: {
+  jobs: CleaningJob[];
+  stays: Stay[];
+  today: string;
+  cursor: MonthCursor;
+  setCursor: React.Dispatch<React.SetStateAction<MonthCursor>>;
+} & JobActions) {
   const [selected, setSelected] = useState(today);
 
   const first = monthStart(cursor.year, cursor.month);
