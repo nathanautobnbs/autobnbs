@@ -3,17 +3,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, HelpCircle, Loader2 } from "lucide-react";
 import { cleaningRepository as repo } from "@/lib/cleaning/repository";
-import { buildJobs, buildStays } from "@/lib/cleaning/jobs";
-import type { Booking, Cleaner, CleaningData, CleaningJob, SchedulerProperty } from "@/lib/cleaning/types";
+import { buildJobs, buildStays, manualJobId } from "@/lib/cleaning/jobs";
+import type { Booking, Cleaner, CleaningData, CleaningJob, ManualJob, SchedulerProperty } from "@/lib/cleaning/types";
 import JobsPanel, { type SendState } from "./JobsPanel";
 import PropertySettings, { type SyncState } from "./PropertySettings";
 import CleanersManager from "./CleanersManager";
+import HostDetailsCard, { isHostComplete } from "./HostDetailsCard";
+import ConfirmSendDialog from "./ConfirmSendDialog";
 
 export default function CleaningScheduler() {
   const [data, setData] = useState<CleaningData | null>(null);
   const [sync, setSync] = useState<Record<string, SyncState>>({});
   const [send, setSend] = useState<Record<string, SendState>>({});
   const [error, setError] = useState<string | null>(null);
+  // The open "Send this cleaning job to …?" dialog, resolved with the answer.
+  const [pendingSend, setPendingSend] = useState<{ cleaner: Cleaner; resolve: (send: boolean) => void } | null>(null);
 
   const refresh = useCallback(async () => setData(await repo.load()), []);
 
@@ -86,10 +90,22 @@ export default function CleaningScheduler() {
     ).catch(() => {});
   };
 
+  const askToSend = (cleaner: Cleaner) =>
+    new Promise<boolean>((resolve) => setPendingSend({ cleaner, resolve }));
+
+  const answerSend = (send: boolean) => {
+    pendingSend?.resolve(send);
+    setPendingSend(null);
+  };
+
+  // Reads fresh data from the repository rather than render state, so a
+  // job saved a moment earlier (Send to cleaner in the form) is current.
   const sendToCleaner = async (job: CleaningJob) => {
-    const property = data?.properties.find((p) => p.id === job.propertyId);
-    const cleaner = data?.cleaners.find((c) => c.id === job.cleanerId);
-    if (!property?.address || !cleaner) return;
+    const current = await repo.load();
+    const property = current.properties.find((p) => p.id === job.propertyId);
+    const cleaner = current.cleaners.find((c) => c.id === job.cleanerId);
+    const host = current.host;
+    if (!property?.address || !cleaner || !isHostComplete(host)) return;
 
     setSend((s) => ({ ...s, [job.id]: { status: "sending" } }));
     try {
@@ -97,6 +113,7 @@ export default function CleaningScheduler() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          jobId: job.id,
           cleanerName: cleaner.name,
           cleanerEmail: cleaner.email,
           propertyName: property.name,
@@ -107,14 +124,15 @@ export default function CleaningScheduler() {
           time: job.time,
           jobNote: job.note,
           nextCheckIn: job.nextCheckIn,
+          host,
         }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error || `Sending failed (${res.status}).`);
 
-      const current = data?.statuses[job.id];
+      const status = current.statuses[job.id];
       await mutate(() =>
-        repo.saveJobStatus({ jobId: job.id, done: current?.done ?? false, sentAt: new Date().toISOString() })
+        repo.saveJobStatus({ jobId: job.id, done: status?.done ?? false, sentAt: new Date().toISOString() })
       );
       setSend((s) => {
         const next = { ...s };
@@ -127,6 +145,28 @@ export default function CleaningScheduler() {
         [job.id]: { status: "error", error: err instanceof Error ? err.message : "Sending failed." },
       }));
     }
+  };
+
+  // "Send to cleaner" on an existing job: confirm, then send.
+  const requestSend = async (job: CleaningJob) => {
+    const cleaner = data?.cleaners.find((c) => c.id === job.cleanerId);
+    if (!cleaner || !(await askToSend(cleaner))) return;
+    await sendToCleaner(job);
+  };
+
+  // "Send to cleaner" in the manual clean form: confirm, save, then send.
+  // Resolves false if the host cancelled (the form stays open). A send
+  // failure after saving shows on the job's row, like any other send.
+  const saveAndSendManual = async (manual: ManualJob): Promise<boolean> => {
+    const cleaner = data?.cleaners.find((c) => c.id === manual.cleanerId);
+    if (!cleaner || !(await askToSend(cleaner))) return false;
+    await mutate(() => repo.saveManualJob(manual));
+    const fresh = await repo.load();
+    const job = buildJobs(fresh.properties, fresh.bookings, fresh.manualJobs).find(
+      (j) => j.id === manualJobId(manual.id)
+    );
+    if (job) await sendToCleaner(job);
+    return true;
   };
 
   const jobs = useMemo(() => (data ? buildJobs(data.properties, data.bookings, data.manualJobs) : []), [data]);
@@ -162,14 +202,18 @@ export default function CleaningScheduler() {
         stays={stays}
         manualJobs={data.manualJobs}
         onSaveManual={(job) => mutate(() => repo.saveManualJob(job))}
+        onSaveAndSendManual={saveAndSendManual}
+        hostReady={isHostComplete(data.host)}
         onDeleteManual={(id) => mutate(() => repo.deleteManualJob(id))}
         properties={lookups.properties}
         cleaners={lookups.cleaners}
         statuses={data.statuses}
         send={send}
         onToggleDone={toggleDone}
-        onSend={sendToCleaner}
+        onSend={requestSend}
       />
+
+      <HostDetailsCard host={data.host} onSave={(host) => mutate(() => repo.saveHost(host))} />
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
         <PropertySettings
@@ -186,6 +230,14 @@ export default function CleaningScheduler() {
           onDelete={(id) => mutate(() => repo.deleteCleaner(id))}
         />
       </div>
+
+      {pendingSend && (
+        <ConfirmSendDialog
+          cleaner={pendingSend.cleaner}
+          onCancel={() => answerSend(false)}
+          onSend={() => answerSend(true)}
+        />
+      )}
     </div>
   );
 }

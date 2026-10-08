@@ -1,11 +1,12 @@
 import { manualJobId } from "./jobs";
-import type { Booking, Cleaner, CleaningData, JobStatus, ManualJob, SchedulerProperty } from "./types";
+import type { Booking, Cleaner, CleaningData, HostDetails, JobStatus, ManualJob, SchedulerProperty } from "./types";
 
 // Everything the scheduler reads or writes goes through this interface.
 // Methods are async and table-shaped so a Supabase implementation can drop
 // in by swapping `cleaningRepository` below — no component changes needed.
 export interface CleaningRepository {
   load(): Promise<CleaningData>;
+  saveHost(host: HostDetails): Promise<void>;
   saveProperty(property: SchedulerProperty): Promise<void>;
   // Cascades to the property's bookings, manual jobs and job statuses.
   deleteProperty(id: string): Promise<void>;
@@ -22,6 +23,7 @@ export interface CleaningRepository {
 }
 
 const KEYS = {
+  host: "autobnbs.cleaning.host",
   properties: "autobnbs.cleaning.properties",
   cleaners: "autobnbs.cleaning.cleaners",
   bookings: "autobnbs.cleaning.bookings",
@@ -62,6 +64,7 @@ function deleteStatuses(shouldDelete: (jobId: string) => boolean): void {
 export const localStorageRepository: CleaningRepository = {
   async load() {
     return {
+      host: read<HostDetails | null>(KEYS.host, null),
       // Properties saved before address/notes existed get empty defaults.
       properties: read<SchedulerProperty[]>(KEYS.properties, []).map((p) => ({ ...p, address: p.address ?? "", notes: p.notes ?? "" })),
       cleaners: read<Cleaner[]>(KEYS.cleaners, []),
@@ -69,6 +72,10 @@ export const localStorageRepository: CleaningRepository = {
       manualJobs: read<ManualJob[]>(KEYS.manualJobs, []),
       statuses: read<Record<string, JobStatus>>(KEYS.statuses, {}),
     };
+  },
+
+  async saveHost(host) {
+    write(KEYS.host, host);
   },
 
   async saveProperty(property) {

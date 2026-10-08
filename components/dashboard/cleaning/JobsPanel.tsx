@@ -41,6 +41,7 @@ type JobActions = {
   cleaners: Record<string, Cleaner>;
   statuses: Record<string, JobStatus>;
   send: Record<string, SendState>;
+  hostReady: boolean; // host details filled in, so jobs can be sent
   onToggleDone: (job: CleaningJob) => void;
   onSend: (job: CleaningJob) => void;
   onEdit: (job: CleaningJob) => void;
@@ -59,6 +60,7 @@ export default function JobsPanel({
   manualJobs,
   onSaveManual,
   onDeleteManual,
+  onSaveAndSendManual,
   ...actions
 }: {
   jobs: CleaningJob[];
@@ -66,6 +68,7 @@ export default function JobsPanel({
   manualJobs: ManualJob[];
   onSaveManual: (job: ManualJob) => Promise<void>;
   onDeleteManual: (id: string) => Promise<void>;
+  onSaveAndSendManual: (job: ManualJob) => Promise<boolean>;
 } & Omit<JobActions, "onEdit" | "onDelete">) {
   const [view, setView] = useState<"list" | "calendar">("list");
   // null = closed, "new" = scheduling, otherwise the job being edited.
@@ -145,9 +148,13 @@ export default function JobsPanel({
             initial={editing === "new" ? null : editing}
             properties={propertyList}
             cleaners={Object.values(actions.cleaners)}
+            hostReady={actions.hostReady}
             onSave={async (job) => {
               await onSaveManual(job);
               setEditing(null);
+            }}
+            onSaveAndSend={async (job) => {
+              if (await onSaveAndSendManual(job)) setEditing(null);
             }}
             onCancel={() => setEditing(null)}
           />
@@ -182,6 +189,7 @@ function JobRow({
   cleaners,
   statuses,
   send,
+  hostReady,
   onToggleDone,
   onSend,
   onEdit,
@@ -255,13 +263,15 @@ function JobRow({
           </button>
           <button
             onClick={() => onSend(job)}
-            disabled={!cleaner || !property?.address || sending?.status === "sending"}
+            disabled={!cleaner || !property?.address || !hostReady || sending?.status === "sending"}
             title={
               !cleaner
                 ? noCleanerHint
                 : !property?.address
                   ? "Add this property's street address first"
-                  : `Email ${cleaner.email}`
+                  : !hostReady
+                    ? "Add your details under Your details first"
+                    : `Email ${cleaner.email}`
             }
             className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}
           >
@@ -303,10 +313,14 @@ function JobRow({
           Sent to {cleaner?.name ?? "cleaner"}{" "}
           {formatDateTime(status.sentAt)}
         </p>
-      ) : !cleaner ? (
+      ) : null}
+      {/* Why sending is blocked, shown even if the job was sent before. */}
+      {!cleaner ? (
         <p className="mt-2 text-xs text-gray-500">{noCleanerHint} to send the job.</p>
       ) : !property?.address ? (
         <p className="mt-2 text-xs text-gray-500">Add this property&apos;s street address to send the job.</p>
+      ) : !hostReady ? (
+        <p className="mt-2 text-xs text-gray-500">Add your name, email and phone under Your details to send the job.</p>
       ) : null}
     </div>
   );

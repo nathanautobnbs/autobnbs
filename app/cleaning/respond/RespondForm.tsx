@@ -1,0 +1,126 @@
+"use client";
+
+import { useState } from "react";
+import { AlertCircle, CheckCircle2, Loader2, MapPin, CalendarDays, House } from "lucide-react";
+
+export default function RespondForm({
+  token,
+  action,
+  propertyName,
+  address,
+  when,
+  hostName,
+}: {
+  token: string;
+  action: "confirm" | "decline";
+  propertyName: string;
+  address: string;
+  when: string;
+  hostName: string;
+}) {
+  const [reason, setReason] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const confirm = action === "confirm";
+  const hostFirst = hostName.trim().split(/\s+/)[0] || "your host";
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setState("sending");
+    setError(null);
+    try {
+      const res = await fetch("/api/cleaning/respond", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, reason: confirm ? undefined : reason }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error || "Something went wrong. Please try again.");
+      setState("sent");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      setState("error");
+    }
+  };
+
+  if (state === "sent") {
+    return (
+      <div className="glass-card rounded-2xl p-8 text-center">
+        <CheckCircle2 size={36} className="mx-auto mb-3 text-emerald-600" />
+        <h1 className="font-display font-bold text-2xl text-gray-900 mb-2">Thanks, {hostFirst} has been told</h1>
+        <p className="text-gray-600 text-sm">
+          {confirm
+            ? `We've let ${hostFirst} know you'll be there.`
+            : `We've let ${hostFirst} know you can't make it.`}{" "}
+          You can close this page.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="glass-card rounded-2xl p-6 sm:p-8">
+      <h1 className="font-display font-bold text-2xl text-gray-900">
+        {confirm ? "Confirm this clean" : "Can't make this clean?"}
+      </h1>
+      <p className="text-gray-600 text-sm mt-1">
+        {confirm
+          ? `Press the button to let ${hostFirst} know you'll be there.`
+          : `Let ${hostFirst} know so they can arrange someone else.`}
+      </p>
+
+      <dl className="mt-5 rounded-xl bg-navy-800 border border-pink-200 p-4 space-y-2.5 text-sm">
+        <div className="flex gap-2.5">
+          <dt className="sr-only">Property</dt>
+          <House size={16} className="shrink-0 mt-0.5 text-gray-500" aria-hidden />
+          <dd className="font-semibold text-gray-900">{propertyName}</dd>
+        </div>
+        {address && (
+          <div className="flex gap-2.5">
+            <dt className="sr-only">Address</dt>
+            <MapPin size={16} className="shrink-0 mt-0.5 text-gray-500" aria-hidden />
+            <dd className="text-gray-700">{address}</dd>
+          </div>
+        )}
+        <div className="flex gap-2.5">
+          <dt className="sr-only">When</dt>
+          <CalendarDays size={16} className="shrink-0 mt-0.5 text-gray-500" aria-hidden />
+          <dd className="text-gray-700">{when}</dd>
+        </div>
+      </dl>
+
+      {!confirm && (
+        <label className="block mt-5">
+          <span className="block text-gray-600 font-medium text-sm mb-1.5">
+            Reason <span className="font-normal text-gray-400">(optional)</span>
+          </span>
+          <textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={3}
+            maxLength={500}
+            placeholder="e.g. I'm unwell, but could do Sunday instead"
+            className="w-full rounded-xl border border-pink-200 px-4 py-2.5 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900/20 resize-y"
+          />
+        </label>
+      )}
+
+      {error && (
+        <p className="mt-4 flex items-start gap-2 text-sm text-red-700">
+          <AlertCircle size={16} className="shrink-0 mt-0.5" /> {error}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={state === "sending"}
+        className={`mt-6 w-full inline-flex items-center justify-center gap-2 font-display font-semibold text-base px-5 py-3.5 rounded-full shadow-md transition-colors disabled:opacity-50 ${
+          confirm ? "bg-gray-900 text-white hover:bg-gray-800" : "bg-red-600 text-white hover:bg-red-700"
+        }`}
+      >
+        {state === "sending" && <Loader2 size={18} className="animate-spin" />}
+        {confirm ? "Confirm I'll be there" : `Tell ${hostFirst} I can't make it`}
+      </button>
+    </form>
+  );
+}

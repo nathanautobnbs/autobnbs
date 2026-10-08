@@ -1,26 +1,32 @@
 "use client";
 
 import { useId, useState } from "react";
-import { X } from "lucide-react";
+import { Send, X } from "lucide-react";
 import type { Cleaner, ManualJob, SchedulerProperty } from "@/lib/cleaning/types";
 import { isISODate, isTime, todayISO } from "@/lib/cleaning/dates";
 import DatePicker from "./DatePicker";
-import { iconButton, inputClass, labelClass, primaryButton } from "./ui";
+import { iconButton, inputClass, labelClass, primaryButton, secondaryButton } from "./ui";
 
 type Draft = { propertyId: string; date: string; time: string; cleanerId: string; note: string };
 
-// Adds a manual job, or edits one when `initial` is given.
+// Adds a manual job, or edits one when `initial` is given. The main
+// button saves and emails the cleaner (after a confirmation the parent
+// shows); "Save without sending" just logs the clean.
 export default function ManualJobForm({
   initial,
   properties,
   cleaners,
+  hostReady,
   onSave,
+  onSaveAndSend,
   onCancel,
 }: {
   initial: ManualJob | null;
   properties: SchedulerProperty[];
   cleaners: Cleaner[];
+  hostReady: boolean;
   onSave: (job: ManualJob) => Promise<void>;
+  onSaveAndSend: (job: ManualJob) => Promise<void>;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => {
@@ -52,15 +58,28 @@ export default function ManualJobForm({
     setDraft({ ...draft, propertyId, cleanerId: property?.defaultCleanerId ?? "" });
   };
 
-  const submit = async (e: React.FormEvent) => {
+  const property = properties.find((p) => p.id === draft.propertyId);
+  // Why the job can't be emailed yet, if it can't.
+  const sendBlocker = !draft.cleanerId
+    ? "Choose a cleaner to send this clean to."
+    : !property?.address
+      ? "Add this property's street address to send the clean."
+      : !hostReady
+        ? "Add your name, email and phone under Your details to send the clean."
+        : null;
+
+  const submit = async (e: React.FormEvent, mode: "send" | "save") => {
     e.preventDefault();
     if (!properties.some((p) => p.id === draft.propertyId)) return setError("Choose a property.");
     if (!isISODate(draft.date)) return setError("Choose a date for the clean (DD/MM/YYYY).");
     if (draft.time && !isTime(draft.time)) return setError("That time isn't valid.");
 
+    if (mode === "send" && sendBlocker) return setError(sendBlocker);
+
     setSaving(true);
+    setError(null);
     try {
-      await onSave({
+      await (mode === "send" ? onSaveAndSend : onSave)({
         id: initial?.id ?? crypto.randomUUID(),
         propertyId: draft.propertyId,
         date: draft.date,
@@ -70,12 +89,13 @@ export default function ManualJobForm({
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save the clean.");
-      setSaving(false);
     }
+    // Still mounted if the host cancelled the send confirmation.
+    setSaving(false);
   };
 
   return (
-    <form onSubmit={submit} className="rounded-xl bg-gold-600/40 border border-pink-200 p-4 mb-5 space-y-3">
+    <form onSubmit={(e) => submit(e, "send")} className="rounded-xl bg-gold-600/40 border border-pink-200 p-4 mb-5 space-y-3">
       <div className="flex items-center justify-between">
         <p className="font-display font-semibold text-sm text-gray-900">
           {initial ? "Edit scheduled clean" : "Schedule a clean"}
@@ -150,9 +170,15 @@ export default function ManualJobForm({
       </label>
 
       {error && <p className="text-sm text-red-700">{error}</p>}
-      <button type="submit" disabled={saving} className={primaryButton}>
-        {initial ? "Save changes" : "Schedule clean"}
-      </button>
+      {!error && sendBlocker && <p className="text-xs text-gray-600">{sendBlocker}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" disabled={saving || !!sendBlocker} className={primaryButton}>
+          <Send size={15} /> Send to cleaner
+        </button>
+        <button type="button" onClick={(e) => submit(e, "save")} disabled={saving} className={secondaryButton}>
+          Save without sending
+        </button>
+      </div>
     </form>
   );
 }

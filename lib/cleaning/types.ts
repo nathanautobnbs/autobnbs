@@ -70,7 +70,16 @@ export type CleaningJob = {
   sameDay: boolean; // checkout and next check-in on the same day (iCal only)
 };
 
+// The host's own contact details, shown to cleaners in job emails and
+// used as the email's Reply-To. Required before anything can be sent.
+export type HostDetails = {
+  name: string;
+  email: string;
+  phone: string;
+};
+
 export type CleaningData = {
+  host: HostDetails | null;
   properties: SchedulerProperty[];
   cleaners: Cleaner[];
   bookings: Record<string, Booking[]>; // by property id

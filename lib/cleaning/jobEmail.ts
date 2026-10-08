@@ -1,7 +1,11 @@
 import { formatDate, formatTime } from "./dates";
 import { describeTurnover } from "./jobs";
 
-const escapeHtml = (s: string) =>
+// Email HTML is table-based with inline styles only — Gmail strips <style>
+// blocks in many cases and ignores most modern layout CSS. Everything
+// user-supplied goes through escapeHtml before it reaches the markup.
+
+export const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 // Single line, bounded length — keeps user text out of headers and layout.
@@ -17,86 +21,305 @@ export const cleanMultiline = (value: unknown, max: number) =>
 const mapsUrl = (address: string) =>
   `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 
-export function buildJobEmail(job: {
+const telUrl = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
+
+const multiline = (s: string) => escapeHtml(s).replace(/\n/g, "<br />");
+
+const LOGO_URL = "https://www.autobnbs.com/logoman.png";
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const INK = "#111827";
+const MUTED = "#6b7280";
+const LINE = "#F3D9E7";
+const TINT = "#FFF7FB";
+
+export type HostContact = { name: string; email: string; phone: string };
+
+// White page, logo, then the caller's content in a 560px column.
+function emailShell(preheader: string, content: string): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="light" />
+<meta name="supported-color-schemes" content="light" />
+<title>AutoBNBs</title>
+</head>
+<body style="margin:0;padding:0;background-color:#ffffff;-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${escapeHtml(preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#ffffff;">
+  <tr>
+    <td align="center" style="padding:28px 16px 40px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;font-family:${FONT};color:${INK};">
+        <tr>
+          <td style="padding:0 4px 28px;">
+            <img src="${LOGO_URL}" alt="AutoBNBs" width="132" style="display:block;width:132px;max-width:132px;height:auto;border:0;" />
+          </td>
+        </tr>
+${content}
+        <tr>
+          <td style="padding:28px 4px 0;font-size:12px;line-height:18px;color:#9ca3af;">
+            Sent with AutoBNBs Host Tools.
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>`;
+}
+
+// A "bulletproof" button: the whole cell is the link, so it renders as a
+// button in Gmail, Outlook and Apple Mail alike.
+function button(href: string, label: string, variant: "primary" | "secondary" | "small"): string {
+  const styles = {
+    primary: { bg: INK, fg: "#ffffff", border: INK, pad: "15px 20px", size: "16px" },
+    secondary: { bg: "#ffffff", fg: INK, border: "#D1D5DB", pad: "14px 20px", size: "16px" },
+    small: { bg: "#ffffff", fg: INK, border: "#D1D5DB", pad: "9px 14px", size: "14px" },
+  }[variant];
+  const width = variant === "small" ? "" : ` width="100%"`;
+  return `<table role="presentation"${width} cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td align="center" bgcolor="${styles.bg}" style="border-radius:10px;border:1px solid ${styles.border};">
+      <a href="${escapeHtml(href)}" target="_blank" style="display:block;padding:${styles.pad};font-family:${FONT};font-size:${styles.size};font-weight:600;line-height:20px;color:${styles.fg};text-decoration:none;border-radius:10px;">${escapeHtml(label)}</a>
+    </td>
+  </tr>
+</table>`;
+}
+
+// One label-over-value row inside the details card. `valueHtml` must
+// already be escaped.
+function detailRow(label: string, valueHtml: string, first = false): string {
+  return `<tr>
+  <td style="padding:${first ? "0" : "16px"} 0 0;">
+    <div style="font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:${MUTED};">${label}</div>
+    <div style="padding-top:4px;font-size:16px;line-height:24px;color:${INK};">${valueHtml}</div>
+  </td>
+</tr>`;
+}
+
+function hostBlock(host: HostContact, intro: string): string {
+  return `<tr>
+  <td style="padding:28px 4px 0;border-top:1px solid ${LINE};">
+    <div style="font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:${MUTED};">${intro}</div>
+    <div style="padding-top:6px;font-size:16px;line-height:24px;font-weight:600;">${escapeHtml(host.name)}</div>
+    <div style="font-size:15px;line-height:24px;">
+      <a href="${escapeHtml(telUrl(host.phone))}" style="color:${INK};text-decoration:underline;">${escapeHtml(host.phone)}</a>
+    </div>
+    <div style="font-size:15px;line-height:24px;">
+      <a href="mailto:${escapeHtml(host.email)}" style="color:${INK};text-decoration:underline;">${escapeHtml(host.email)}</a>
+    </div>
+  </td>
+</tr>`;
+}
+
+export type JobEmailInput = {
   cleanerName: string;
   propertyName: string;
   address: string;
-  notes: string;
+  notes: string; // the property's standing notes for cleaners
   kind: "ical" | "manual";
   date: string; // checkout date for iCal jobs
   time: string | null;
   jobNote: string;
   nextCheckIn: string | null;
-}): string {
-  const manual = job.kind === "manual";
-  // Values are HTML, so everything user-supplied is escaped here.
-  const rows: [string, string][] = [
-    ["Property", escapeHtml(job.propertyName)],
-    ...(job.address
-      ? ([
-          [
-            "Address",
-            `<a href="${escapeHtml(mapsUrl(job.address))}" style="color:#111827;">${escapeHtml(job.address)}</a>`,
-          ],
-        ] as [string, string][])
-      : []),
-    [manual ? "Clean on" : "Checkout", formatDate(job.date)],
-    ...(job.time ? ([["Time", formatTime(job.time)]] as [string, string][]) : []),
-    ...(job.jobNote ? ([["This clean", escapeHtml(job.jobNote)]] as [string, string][]) : []),
-    ["Next check-in", job.nextCheckIn ? formatDate(job.nextCheckIn) : "None booked yet"],
-    // A turnover window only applies to a checkout clean.
-    ...(manual
-      ? []
-      : ([["Turnover window", describeTurnover(job.date, job.nextCheckIn)]] as [string, string][])),
-  ];
-  const sameDay = !manual && job.nextCheckIn === job.date;
+  host: HostContact;
+  confirmUrl: string;
+  declineUrl: string;
+};
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<body style="margin:0;padding:0;background-color:#f5eff3;font-family:Georgia,'Times New Roman',serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f5eff3;">
-    <tr>
-      <td align="center" style="padding:32px 16px;">
-        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:#ffffff;border-radius:16px;">
-          <tr>
-            <td style="background-color:#FFDEF0;border-radius:16px 16px 0 0;padding:24px 32px;">
-              <p style="margin:0;font-size:20px;font-weight:bold;color:#111827;">New cleaning job</p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:28px 32px;color:#374151;font-size:15px;line-height:1.6;">
-              <p style="margin:0 0 16px;">Hi ${escapeHtml(job.cleanerName.split(" ")[0] || "there")},</p>
-              <p style="margin:0 0 20px;">Here are the details for your next clean.</p>
-              ${
-                sameDay
-                  ? `<p style="margin:0 0 20px;padding:12px 16px;background-color:#fef2f2;border:1px solid #fecaca;border-radius:10px;color:#991b1b;font-weight:bold;">Same-day turnover: new guests arrive the same day.</p>`
-                  : ""
-              }
-              <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                ${rows
-                  .map(
-                    ([label, value]) => `<tr>
-                  <td style="padding:8px 0;border-bottom:1px solid #FFDEF0;color:#6b7280;width:45%;">${label}</td>
-                  <td style="padding:8px 0;border-bottom:1px solid #FFDEF0;color:#111827;font-weight:bold;">${value}</td>
-                </tr>`
-                  )
-                  .join("")}
-              </table>
-              ${
-                job.notes
-                  ? `<p style="margin:24px 0 6px;color:#6b7280;">Notes from your host</p>
-              <p style="margin:0;padding:12px 16px;background-color:#FFF7FB;border:1px solid #FFDEF0;border-radius:10px;color:#111827;">${escapeHtml(job.notes).replace(/\n/g, "<br />")}</p>`
-                  : ""
-              }
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:0 32px 28px;color:#9ca3af;font-size:12px;">Sent from AutoBNBs Host Tools.</td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || "there";
+
+function whenText(job: Pick<JobEmailInput, "date" | "time">): string {
+  return job.time ? `${formatDate(job.date)} at ${formatTime(job.time)}` : formatDate(job.date);
+}
+
+export function buildJobEmail(job: JobEmailInput): string {
+  const manual = job.kind === "manual";
+  const sameDay = !manual && job.nextCheckIn === job.date;
+  const when = whenText(job);
+
+  const rows = [
+    detailRow("Property", escapeHtml(job.propertyName), true),
+    job.address
+      ? detailRow(
+          "Address",
+          `${escapeHtml(job.address)}<div style="padding-top:10px;">${button(mapsUrl(job.address), "Open in Google Maps", "small")}</div>`
+        )
+      : "",
+    detailRow(manual ? "Date and time" : "Checkout clean", escapeHtml(job.time ? when : `${when}, any time`)),
+    job.jobNote ? detailRow("About this clean", escapeHtml(job.jobNote)) : "",
+    job.notes ? detailRow("Notes from your host", multiline(job.notes)) : "",
+    detailRow(
+      "Next check-in",
+      job.nextCheckIn
+        ? `${escapeHtml(formatDate(job.nextCheckIn))}${
+            manual ? "" : `<span style="color:${MUTED};"> &middot; ${escapeHtml(describeTurnover(job.date, job.nextCheckIn))}</span>`
+          }`
+        : "None booked yet"
+    ),
+  ].join("");
+
+  const content = `
+        <tr>
+          <td style="padding:0 4px;">
+            <div style="font-size:13px;line-height:18px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:${MUTED};">New cleaning job</div>
+            <h1 style="margin:8px 0 0;font-size:28px;line-height:34px;font-weight:700;color:${INK};">${escapeHtml(when)}</h1>
+            <p style="margin:12px 0 0;font-size:16px;line-height:24px;color:#374151;">Hi ${escapeHtml(firstName(job.cleanerName))}, here are the details for your next clean at ${escapeHtml(job.propertyName)}. Please let ${escapeHtml(firstName(job.host.name))} know if you can make it.</p>
+          </td>
+        </tr>
+        ${
+          sameDay
+            ? `<tr>
+          <td style="padding:20px 4px 0;">
+            <div style="padding:12px 16px;background-color:#FEF2F2;border:1px solid #FECACA;border-radius:10px;font-size:15px;line-height:22px;font-weight:600;color:#991B1B;">Same-day turnover: new guests check in the same day.</div>
+          </td>
+        </tr>`
+            : ""
+        }
+        <tr>
+          <td style="padding:24px 0 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${TINT};border:1px solid ${LINE};border-radius:14px;">
+              <tr>
+                <td style="padding:22px 20px;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    ${rows}
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:28px 4px 0;">
+            ${button(job.confirmUrl, "Confirm I'll be there", "primary")}
+            <div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>
+            ${button(job.declineUrl, "I can't make it", "secondary")}
+          </td>
+        </tr>
+        ${hostBlock(job.host, "Your host")}
+        <tr>
+          <td style="padding:12px 4px 0;font-size:14px;line-height:20px;color:${MUTED};">
+            Questions? Reply to this email and it will go straight to ${escapeHtml(firstName(job.host.name))}.
+          </td>
+        </tr>`;
+
+  return emailShell(`${when} at ${job.propertyName}. Tap to confirm or let your host know.`, content);
+}
+
+export function buildJobEmailText(job: JobEmailInput): string {
+  const manual = job.kind === "manual";
+  const lines = [
+    `New cleaning job: ${whenText(job)}`,
+    "",
+    `Hi ${firstName(job.cleanerName)}, here are the details for your next clean.`,
+    "",
+    !manual && job.nextCheckIn === job.date ? "SAME-DAY TURNOVER: new guests check in the same day.\n" : "",
+    `Property: ${job.propertyName}`,
+    job.address ? `Address: ${job.address}\nMap: ${mapsUrl(job.address)}` : "",
+    `When: ${whenText(job)}${job.time ? "" : ", any time"}`,
+    job.jobNote ? `About this clean: ${job.jobNote}` : "",
+    job.notes ? `Notes from your host:\n${job.notes}` : "",
+    `Next check-in: ${
+      job.nextCheckIn
+        ? `${formatDate(job.nextCheckIn)}${manual ? "" : ` (${describeTurnover(job.date, job.nextCheckIn)})`}`
+        : "None booked yet"
+    }`,
+    "",
+    `Confirm I'll be there: ${job.confirmUrl}`,
+    `I can't make it: ${job.declineUrl}`,
+    "",
+    `Your host: ${job.host.name}`,
+    `Phone: ${job.host.phone}`,
+    `Email: ${job.host.email}`,
+    "",
+    `Reply to this email to reach ${firstName(job.host.name)} directly.`,
+  ];
+  return lines.filter((l, i) => l !== "" || lines[i - 1] !== "").join("\n");
+}
+
+// ---------- Cleaner's response, emailed to the host ----------
+
+export type HostResponseInput = {
+  action: "confirm" | "decline";
+  reason: string;
+  propertyName: string;
+  address: string;
+  date: string;
+  time: string | null;
+  cleanerName: string;
+  cleanerEmail: string;
+  hostName: string;
+};
+
+export function hostResponseSubject(r: HostResponseInput): string {
+  return r.action === "confirm"
+    ? `${r.cleanerName} confirmed: ${r.propertyName}, ${whenText(r)}`
+    : `${r.cleanerName} can't make it: ${r.propertyName}, ${whenText(r)}`;
+}
+
+export function buildHostResponseEmail(r: HostResponseInput): string {
+  const confirmed = r.action === "confirm";
+  const when = whenText(r);
+  const accent = confirmed
+    ? { bg: "#ECFDF5", border: "#A7F3D0", fg: "#065F46", text: "Confirmed" }
+    : { bg: "#FEF2F2", border: "#FECACA", fg: "#991B1B", text: "Can't make it" };
+
+  const content = `
+        <tr>
+          <td style="padding:0 4px;">
+            <div style="display:inline-block;padding:4px 10px;background-color:${accent.bg};border:1px solid ${accent.border};border-radius:999px;font-size:13px;line-height:18px;font-weight:600;color:${accent.fg};">${accent.text}</div>
+            <h1 style="margin:12px 0 0;font-size:26px;line-height:32px;font-weight:700;color:${INK};">${
+              confirmed
+                ? `${escapeHtml(r.cleanerName)} will be there`
+                : `${escapeHtml(r.cleanerName)} can't make it`
+            }</h1>
+            <p style="margin:12px 0 0;font-size:16px;line-height:24px;color:#374151;">Hi ${escapeHtml(firstName(r.hostName))}, ${
+              confirmed
+                ? `${escapeHtml(firstName(r.cleanerName))} confirmed the clean below.`
+                : `${escapeHtml(firstName(r.cleanerName))} let you know they can't do the clean below. You may need to arrange someone else.`
+            }</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px 0 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${TINT};border:1px solid ${LINE};border-radius:14px;">
+              <tr>
+                <td style="padding:22px 20px;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    ${detailRow("Property", escapeHtml(r.propertyName), true)}
+                    ${r.address ? detailRow("Address", escapeHtml(r.address)) : ""}
+                    ${detailRow("When", escapeHtml(when))}
+                    ${!confirmed ? detailRow("Reason", r.reason ? multiline(r.reason) : `<span style="color:${MUTED};">No reason given</span>`) : ""}
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 4px 0;font-size:14px;line-height:20px;color:${MUTED};">
+            Reply to this email to reach ${escapeHtml(r.cleanerName)} at
+            <a href="mailto:${escapeHtml(r.cleanerEmail)}" style="color:${INK};">${escapeHtml(r.cleanerEmail)}</a>.
+          </td>
+        </tr>`;
+
+  return emailShell(hostResponseSubject(r), content);
+}
+
+export function buildHostResponseText(r: HostResponseInput): string {
+  const confirmed = r.action === "confirm";
+  return [
+    confirmed ? `${r.cleanerName} confirmed they'll be there.` : `${r.cleanerName} can't make it.`,
+    "",
+    `Property: ${r.propertyName}`,
+    r.address ? `Address: ${r.address}` : "",
+    `When: ${whenText(r)}`,
+    confirmed ? "" : `Reason: ${r.reason || "No reason given"}`,
+    "",
+    `Reply to this email to reach ${r.cleanerName} (${r.cleanerEmail}).`,
+  ]
+    .filter((l, i, all) => l !== "" || all[i - 1] !== "")
+    .join("\n");
 }
