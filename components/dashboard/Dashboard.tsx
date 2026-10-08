@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import WalkthroughBuilder from "@/components/dashboard/WalkthroughBuilder";
 import CleaningScheduler from "@/components/dashboard/cleaning/CleaningScheduler";
+import ListingOptimiser from "@/components/dashboard/listing/ListingOptimiser";
 import {
   UnreadMessagesProvider,
   useUnreadMessages,
@@ -151,6 +152,8 @@ function DashboardContent() {
               <PropertiesPanel />
             ) : active === "cleaning" ? (
               <CleaningScheduler />
+            ) : active === "listing" ? (
+              <ListingOptimiser />
             ) : active === "walkthrough" ? (
               <WalkthroughBuilder />
             ) : (
