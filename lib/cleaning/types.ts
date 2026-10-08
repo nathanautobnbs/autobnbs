@@ -30,6 +30,9 @@ export type Booking = {
   kind: "reserved" | "blocked";
 };
 
+// A guest booking tagged with its property, for the calendar's stay bars.
+export type Stay = Booking & { propertyId: string };
+
 export type JobStatus = {
   jobId: string;
   done: boolean;

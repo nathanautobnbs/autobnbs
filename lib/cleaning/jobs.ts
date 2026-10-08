@@ -1,5 +1,17 @@
 import { daysBetween } from "./dates";
-import type { Booking, CleaningJob, ISODate, SchedulerProperty } from "./types";
+import type { Booking, CleaningJob, ISODate, SchedulerProperty, Stay } from "./types";
+
+// Guest stays only — host-blocked periods aren't shown as stays.
+export function buildStays(
+  properties: SchedulerProperty[],
+  bookingsByProperty: Record<string, Booking[]>
+): Stay[] {
+  return properties.flatMap((p) =>
+    (bookingsByProperty[p.id] ?? [])
+      .filter((b) => b.kind === "reserved")
+      .map((b) => ({ ...b, propertyId: p.id }))
+  );
+}
 
 // One job per guest checkout. The turnover window runs from that checkout
 // to the property's next guest check-in.

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, HelpCircle, Loader2 } from "lucide-react";
 import { cleaningRepository as repo } from "@/lib/cleaning/repository";
-import { buildJobs } from "@/lib/cleaning/jobs";
+import { buildJobs, buildStays } from "@/lib/cleaning/jobs";
 import type { Booking, Cleaner, CleaningData, CleaningJob, SchedulerProperty } from "@/lib/cleaning/types";
 import JobsPanel, { type SendState } from "./JobsPanel";
 import PropertySettings, { type SyncState } from "./PropertySettings";
@@ -125,6 +125,7 @@ export default function CleaningScheduler() {
   };
 
   const jobs = useMemo(() => (data ? buildJobs(data.properties, data.bookings) : []), [data]);
+  const stays = useMemo(() => (data ? buildStays(data.properties, data.bookings) : []), [data]);
   const lookups = useMemo(
     () => ({
       properties: Object.fromEntries((data?.properties ?? []).map((p) => [p.id, p])),
@@ -153,6 +154,7 @@ export default function CleaningScheduler() {
 
       <JobsPanel
         jobs={jobs}
+        stays={stays}
         properties={lookups.properties}
         cleaners={lookups.cleaners}
         statuses={data.statuses}

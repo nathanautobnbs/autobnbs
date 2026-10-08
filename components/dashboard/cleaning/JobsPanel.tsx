@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { AlertTriangle, CalendarDays, Check, ChevronLeft, ChevronRight, List, Loader2, Send, Sparkles } from "lucide-react";
-import type { Cleaner, CleaningJob, JobStatus, SchedulerProperty } from "@/lib/cleaning/types";
+import type { Cleaner, CleaningJob, JobStatus, SchedulerProperty, Stay } from "@/lib/cleaning/types";
 import {
   addDays,
+  daysBetween,
   daysInMonth,
   formatDate,
   monthStart,
@@ -33,7 +34,11 @@ function turnoverLabel(job: CleaningJob): string {
   return `${job.turnoverDays} day${job.turnoverDays === 1 ? "" : "s"}`;
 }
 
-export default function JobsPanel({ jobs, ...actions }: { jobs: CleaningJob[] } & JobActions) {
+export default function JobsPanel({
+  jobs,
+  stays,
+  ...actions
+}: { jobs: CleaningJob[]; stays: Stay[] } & JobActions) {
   const [view, setView] = useState<"list" | "calendar">("list");
   const today = todayISO();
 
@@ -87,7 +92,7 @@ export default function JobsPanel({ jobs, ...actions }: { jobs: CleaningJob[] } 
           </div>
         )
       ) : (
-        <MonthCalendar jobs={jobs} today={today} {...actions} />
+        <MonthCalendar jobs={jobs} stays={stays} today={today} {...actions} />
       )}
     </div>
   );
@@ -178,7 +183,61 @@ function JobRow({ job, properties, cleaners, statuses, send, onToggleDone, onSen
   );
 }
 
-function MonthCalendar({ jobs, today, ...actions }: { jobs: CleaningJob[]; today: string } & JobActions) {
+// Stay bars run from midday of check-in to midday of checkout, so the
+// grid behind them has two columns per day. That lets a same-day
+// turnover's outgoing and incoming stays share a lane without overlapping.
+const BAR_PX = 16;
+const LANE_PX = 18;
+const STAY_COLOURS = [
+  "bg-pink-200/80 text-pink-950",
+  "bg-sky-100 text-sky-900",
+  "bg-emerald-100 text-emerald-900",
+  "bg-amber-100 text-amber-900",
+  "bg-violet-100 text-violet-900",
+  "bg-teal-100 text-teal-900",
+];
+
+type StaySegment = {
+  stay: Stay;
+  from: number; // half-day column, inclusive
+  to: number; // half-day column, exclusive
+  startsHere: boolean;
+  endsHere: boolean;
+  lane: number;
+};
+
+// Clips each stay to the in-month days of one week and stacks overlapping
+// ones into lanes.
+function weekSegments(week: string[], inMonth: (d: string) => boolean, stays: Stay[]) {
+  const lo = week.findIndex(inMonth);
+  const hi = week.length - 1 - [...week].reverse().findIndex(inMonth);
+  const segments: StaySegment[] = [];
+
+  for (const stay of stays) {
+    if (stay.end < week[lo] || stay.start > week[hi]) continue;
+    const startsHere = stay.start >= week[lo];
+    const endsHere = stay.end <= week[hi];
+    const from = startsHere ? daysBetween(week[0], stay.start) * 2 + 1 : lo * 2;
+    const to = endsHere ? daysBetween(week[0], stay.end) * 2 + 1 : hi * 2 + 2;
+    if (to > from) segments.push({ stay, from, to, startsHere, endsHere, lane: 0 });
+  }
+
+  const laneEnds: number[] = [];
+  segments.sort((a, b) => a.from - b.from || b.to - a.to);
+  for (const seg of segments) {
+    const lane = laneEnds.findIndex((end) => end <= seg.from);
+    seg.lane = lane === -1 ? laneEnds.length : lane;
+    laneEnds[seg.lane] = seg.to;
+  }
+  return { segments, lanes: laneEnds.length };
+}
+
+function MonthCalendar({
+  jobs,
+  stays,
+  today,
+  ...actions
+}: { jobs: CleaningJob[]; stays: Stay[]; today: string } & JobActions) {
   const [cursor, setCursor] = useState(() => {
     const [y, m] = today.split("-").map(Number);
     return { year: y, month: m - 1 };
@@ -188,17 +247,23 @@ function MonthCalendar({ jobs, today, ...actions }: { jobs: CleaningJob[]; today
   const first = monthStart(cursor.year, cursor.month);
   const leading = weekdayMondayFirst(first);
   const total = daysInMonth(cursor.year, cursor.month);
-  const cells: (string | null)[] = [
-    ...Array<null>(leading).fill(null),
-    ...Array.from({ length: total }, (_, i) => addDays(first, i)),
-  ];
-  while (cells.length % 7 !== 0) cells.push(null);
+  const inMonth = (d: string) => d.slice(0, 7) === first.slice(0, 7);
+  const weeks: string[][] = [];
+  for (let i = 0; i < Math.ceil((leading + total) / 7) * 7; i++) {
+    if (i % 7 === 0) weeks.push([]);
+    weeks[weeks.length - 1].push(addDays(first, i - leading));
+  }
 
   const byDate = useMemo(() => {
     const map: Record<string, CleaningJob[]> = {};
     for (const job of jobs) (map[job.checkout] ??= []).push(job);
     return map;
   }, [jobs]);
+
+  const colourFor = useMemo(() => {
+    const ids = Object.keys(actions.properties);
+    return (propertyId: string) => STAY_COLOURS[Math.max(0, ids.indexOf(propertyId)) % STAY_COLOURS.length];
+  }, [actions.properties]);
 
   const shiftMonth = (delta: number) =>
     setCursor(({ year, month }) => {
@@ -230,55 +295,103 @@ function MonthCalendar({ jobs, today, ...actions }: { jobs: CleaningJob[]; today
           <div key={d}>{d}</div>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-1">
-        {cells.map((date, i) => {
-          if (!date) return <div key={i} />;
-          const dayJobs = byDate[date] ?? [];
-          const isToday = date === today;
-          const isSelected = date === selected;
+      <div className="space-y-1">
+        {weeks.map((week) => {
+          const { segments, lanes } = weekSegments(week, inMonth, stays);
           return (
-            <button
-              key={date}
-              onClick={() => setSelected(date)}
-              className={`min-h-[64px] sm:min-h-[84px] rounded-lg border p-1 sm:p-1.5 text-left flex flex-col gap-1 transition-colors ${
-                isSelected ? "border-gray-900 bg-gold-600/40" : "border-pink-100 hover:bg-navy-800"
-              }`}
-            >
-              <span
-                className={`text-[11px] font-semibold w-5 h-5 rounded-full flex items-center justify-center ${
-                  isToday ? "bg-gray-900 text-white" : "text-gray-700"
-                }`}
-              >
-                {Number(date.slice(8))}
-              </span>
-              {dayJobs.slice(0, 2).map((job) => {
-                const done = actions.statuses[job.id]?.done;
-                return (
-                  <span
-                    key={job.id}
-                    className={`hidden sm:block truncate text-[10px] font-medium px-1.5 py-0.5 rounded ${
-                      done
-                        ? "bg-gray-900/8 text-gray-500 line-through"
-                        : job.sameDay
-                          ? "bg-red-600 text-white"
-                          : "bg-gray-900 text-white"
-                    }`}
-                  >
-                    {actions.properties[job.propertyId]?.name}
-                  </span>
-                );
-              })}
-              {dayJobs.length > 0 && (
-                <span className="sm:hidden flex gap-0.5">
-                  {dayJobs.map((job) => (
-                    <span key={job.id} className={`w-1.5 h-1.5 rounded-full ${job.sameDay ? "bg-red-600" : "bg-gray-900"}`} />
+            <div key={week[0]} className="relative">
+              <div className="grid grid-cols-7 gap-1">
+                {week.map((date) => {
+                  if (!inMonth(date)) return <div key={date} />;
+                  const dayJobs = byDate[date] ?? [];
+                  const isToday = date === today;
+                  const isSelected = date === selected;
+                  return (
+                    <button
+                      key={date}
+                      onClick={() => setSelected(date)}
+                      className={`min-h-[64px] sm:min-h-[84px] rounded-lg border p-1.5 text-left flex flex-col gap-1 transition-colors ${
+                        isSelected ? "border-gray-900 bg-gold-600/40" : "border-pink-100 hover:bg-navy-800"
+                      }`}
+                    >
+                      <span
+                        className={`text-[11px] font-semibold w-5 h-5 shrink-0 rounded-full flex items-center justify-center ${
+                          isToday ? "bg-gray-900 text-white" : "text-gray-700"
+                        }`}
+                      >
+                        {Number(date.slice(8))}
+                      </span>
+                      {lanes > 0 && <span className="shrink-0" style={{ height: lanes * LANE_PX - 4 }} />}
+                      {dayJobs.slice(0, 2).map((job) => {
+                        const done = actions.statuses[job.id]?.done;
+                        return (
+                          <span
+                            key={job.id}
+                            className={`hidden sm:block truncate text-[10px] font-medium px-1.5 py-0.5 rounded ${
+                              done
+                                ? "bg-gray-900/8 text-gray-500 line-through"
+                                : job.sameDay
+                                  ? "bg-red-600 text-white"
+                                  : "bg-gray-900 text-white"
+                            }`}
+                          >
+                            {actions.properties[job.propertyId]?.name}
+                          </span>
+                        );
+                      })}
+                      {dayJobs.length > 0 && (
+                        <span className="sm:hidden flex gap-0.5">
+                          {dayJobs.map((job) => (
+                            <span key={job.id} className={`w-1.5 h-1.5 rounded-full ${job.sameDay ? "bg-red-600" : "bg-gray-900"}`} />
+                          ))}
+                        </span>
+                      )}
+                      {dayJobs.length > 2 && <span className="hidden sm:block text-[10px] text-gray-500">+{dayJobs.length - 2} more</span>}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {segments.length > 0 && (
+                // Sits just under the day numbers (1px border + 6px padding +
+                // 20px number + 4px gap); clicks pass through to the days.
+                <div
+                  aria-hidden
+                  className="absolute inset-x-0 top-[31px] grid pointer-events-none"
+                  style={{
+                    gridTemplateColumns: "repeat(14, minmax(0, 1fr))",
+                    gridAutoRows: `${BAR_PX}px`,
+                    rowGap: LANE_PX - BAR_PX,
+                  }}
+                >
+                  {segments.map((seg) => (
+                    <div
+                      key={`${seg.stay.propertyId}:${seg.stay.uid}`}
+                      style={{ gridColumn: `${seg.from + 1} / ${seg.to + 1}`, gridRow: seg.lane + 1 }}
+                      className={`truncate text-[10px] font-medium leading-4 px-1.5 ${colourFor(seg.stay.propertyId)} ${
+                        seg.startsHere ? "rounded-l-full ml-px" : ""
+                      } ${seg.endsHere ? "rounded-r-full mr-px" : ""}`}
+                    >
+                      {actions.properties[seg.stay.propertyId]?.name}
+                    </div>
                   ))}
-                </span>
+                </div>
               )}
-              {dayJobs.length > 2 && <span className="hidden sm:block text-[10px] text-gray-500">+{dayJobs.length - 2} more</span>}
-            </button>
+            </div>
           );
         })}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-gray-500">
+        <span className="flex items-center gap-1.5">
+          <span className="w-5 h-2.5 rounded-full bg-pink-200/80" /> Guest stay (check-in to checkout)
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-sm bg-gray-900" /> Cleaning job
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-sm bg-red-600" /> Same-day turnover
+        </span>
       </div>
 
       <div className="mt-5">
