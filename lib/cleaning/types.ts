@@ -10,6 +10,8 @@ export type SchedulerProperty = {
   id: string;
   name: string;
   icalUrl: string;
+  address: string;
+  notes: string; // for the cleaner, e.g. lockbox code — sent in job emails
   defaultCleanerId: string | null;
   lastSyncedAt: string | null; // ISO timestamp
 };

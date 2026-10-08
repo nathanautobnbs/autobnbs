@@ -1,14 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, CheckCircle2, House, Link2, Loader2, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  House,
+  Link2,
+  Loader2,
+  MapPin,
+  Pencil,
+  Plus,
+  RefreshCw,
+  StickyNote,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { Cleaner, SchedulerProperty } from "@/lib/cleaning/types";
 import { validateICalUrl } from "@/lib/cleaning/icalUrl";
 import { iconButton, inputClass, labelClass, primaryButton, secondaryButton, sectionHeading, smallButton } from "./ui";
 
 export type SyncState = { status: "idle" | "syncing" | "error"; error?: string };
 
-type Draft = { id: string | null; name: string; icalUrl: string };
+type Draft = { id: string | null; name: string; icalUrl: string; address: string; notes: string };
 
 function syncedAgo(iso: string): string {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -39,7 +52,11 @@ export default function PropertySettings({
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   const startEdit = (p: SchedulerProperty | null) => {
-    setDraft(p ? { id: p.id, name: p.name, icalUrl: p.icalUrl } : { id: null, name: "", icalUrl: "" });
+    setDraft(
+      p
+        ? { id: p.id, name: p.name, icalUrl: p.icalUrl, address: p.address, notes: p.notes }
+        : { id: null, name: "", icalUrl: "", address: "", notes: "" }
+    );
     setError(null);
   };
 
@@ -58,6 +75,8 @@ export default function PropertySettings({
       id: existing?.id ?? crypto.randomUUID(),
       name,
       icalUrl,
+      address: draft.address.trim(),
+      notes: draft.notes.trim(),
       defaultCleanerId: existing?.defaultCleanerId ?? null,
       // A new link means the cached bookings are for a different calendar.
       lastSyncedAt: existing && existing.icalUrl === icalUrl ? existing.lastSyncedAt : null,
@@ -97,7 +116,32 @@ export default function PropertySettings({
               className={inputClass}
             />
           </label>
-          {error && <p className="text-sm text-red-700">{error}</p>}
+          <label className="block">
+            <span className={labelClass}>Street address</span>
+            <input
+              value={draft.address}
+              onChange={(e) => setDraft({ ...draft, address: e.target.value })}
+              placeholder="e.g. 12 Harbour Road, Lyttelton 8082"
+              maxLength={200}
+              autoComplete="street-address"
+              className={inputClass}
+            />
+          </label>
+          <label className="block">
+            <span className={labelClass}>
+              Notes for cleaner <span className="font-normal text-gray-400">(optional)</span>
+            </span>
+            <textarea
+              value={draft.notes}
+              onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
+              placeholder="e.g. Lockbox code 4821 by the side gate. Spare linen and supplies in the hallway cupboard."
+              rows={3}
+              maxLength={1000}
+              className={`${inputClass} resize-y`}
+            />
+            <span className="block text-xs text-gray-500 mt-1">Included in every job email sent to the cleaner.</span>
+          </label>
+          {error &&<p className="text-sm text-red-700">{error}</p>}
           <div className="flex gap-2">
             <button type="submit" className={primaryButton}>
               {draft.id ? "Save changes" : "Add property"}
@@ -124,6 +168,17 @@ export default function PropertySettings({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-semibold text-gray-900 text-sm">{p.name}</p>
+                    {p.address && (
+                      <p className="flex items-center gap-1.5 text-xs text-gray-500 mt-0.5">
+                        <MapPin size={12} className="shrink-0" />
+                        <span className="truncate">{p.address}</span>
+                      </p>
+                    )}
+                    {p.notes && (
+                      <p className="flex items-center gap-1.5 text-xs text-gray-500 mt-0.5">
+                        <StickyNote size={12} className="shrink-0" /> Has notes for cleaner
+                      </p>
+                    )}
                     <p className="flex items-center gap-1.5 text-xs text-gray-500 mt-0.5 truncate">
                       <Link2 size={12} className="shrink-0" />
                       {p.icalUrl ? <span className="truncate">{p.icalUrl}</span> : "No iCal link yet"}

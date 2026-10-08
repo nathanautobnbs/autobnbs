@@ -48,7 +48,8 @@ const upsert = <T extends { id: string }>(rows: T[], row: T): T[] =>
 export const localStorageRepository: CleaningRepository = {
   async load() {
     return {
-      properties: read<SchedulerProperty[]>(KEYS.properties, []),
+      // Properties saved before address/notes existed get empty defaults.
+      properties: read<SchedulerProperty[]>(KEYS.properties, []).map((p) => ({ ...p, address: p.address ?? "", notes: p.notes ?? "" })),
       cleaners: read<Cleaner[]>(KEYS.cleaners, []),
       bookings: read<Record<string, Booking[]>>(KEYS.bookings, {}),
       statuses: read<Record<string, JobStatus>>(KEYS.statuses, {}),

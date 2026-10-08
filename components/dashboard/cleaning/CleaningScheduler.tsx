@@ -100,6 +100,8 @@ export default function CleaningScheduler() {
           cleanerName: cleaner.name,
           cleanerEmail: cleaner.email,
           propertyName: property.name,
+          propertyAddress: property.address,
+          propertyNotes: property.notes,
           checkout: job.checkout,
           nextCheckIn: job.nextCheckIn,
         }),
