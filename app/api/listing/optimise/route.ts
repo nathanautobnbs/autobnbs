@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GatewayBillingError, GatewayNotConfiguredError } from "@/lib/listing/gateway";
+import { GATEWAY_BILLING_MESSAGE, GatewayBillingError, GatewayNotConfiguredError } from "@/lib/ai/gateway";
 import { generateSection } from "@/lib/listing/sections";
 import {
   INPUT_LIMITS,
@@ -61,8 +61,7 @@ export async function POST(req: NextRequest) {
   if (settled.some((s) => s.status === "rejected" && s.reason instanceof GatewayBillingError)) {
     return NextResponse.json(
       {
-        error:
-          "The AI service isn't active yet: Vercel's AI Gateway needs a credit card on the Vercel account. Add one under AI Gateway in the Vercel dashboard, then try again.",
+        error: GATEWAY_BILLING_MESSAGE,
         code: "gateway_billing",
       },
       { status: 503 }

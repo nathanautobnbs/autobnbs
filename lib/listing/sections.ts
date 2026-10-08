@@ -2,7 +2,7 @@
 // each can be regenerated on its own. Prompts, JSON schemas and the checks
 // applied to what comes back all live here.
 
-import { generateJson } from "./gateway";
+import { generateJson } from "@/lib/ai/gateway";
 import { charCount } from "./text";
 import {
   HOOK_MAX,

@@ -1,0 +1,29 @@
+import { NextRequest, NextResponse } from "next/server";
+import { AiEditRejectedError, aiEnhance } from "@/lib/images/ai";
+import { PhotoInputError, readPhoto } from "@/lib/images/enhance";
+import { aiSetupError, clientKey, jpegResponse } from "@/lib/images/http";
+import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+
+export const runtime = "nodejs";
+export const maxDuration = 120;
+
+// Optional AI enhance for one photo: lighting, colour, clarity and
+// straight verticals only (see lib/images/ai.ts for the rules).
+export async function POST(req: NextRequest) {
+  if (isRateLimited(`images:ai:${clientKey(req)}`, { windowMs: 10 * 60 * 1000, max: 40 })) {
+    return NextResponse.json({ error: "Too many AI requests. Please wait a few minutes." }, { status: 429 });
+  }
+  const form = await req.formData().catch(() => null);
+  try {
+    const input = await readPhoto(form?.get("photo"));
+    const { jpeg, width, height } = await aiEnhance(input);
+    return jpegResponse(jpeg, width, height);
+  } catch (err) {
+    const setup = aiSetupError(err);
+    if (setup) return setup;
+    if (err instanceof PhotoInputError) return NextResponse.json({ error: err.message }, { status: 400 });
+    if (err instanceof AiEditRejectedError) return NextResponse.json({ error: err.message, code: "rejected" }, { status: 422 });
+    console.error("AI enhance failed:", err);
+    return NextResponse.json({ error: "AI enhance didn't work for this photo. Try again, or use Auto enhance." }, { status: 502 });
+  }
+}

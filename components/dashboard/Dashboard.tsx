@@ -20,6 +20,7 @@ import {
 import WalkthroughBuilder from "@/components/dashboard/WalkthroughBuilder";
 import CleaningScheduler from "@/components/dashboard/cleaning/CleaningScheduler";
 import ListingOptimiser from "@/components/dashboard/listing/ListingOptimiser";
+import ImageRefinery from "@/components/dashboard/images/ImageRefinery";
 import {
   UnreadMessagesProvider,
   useUnreadMessages,
@@ -154,6 +155,8 @@ function DashboardContent() {
               <CleaningScheduler />
             ) : active === "listing" ? (
               <ListingOptimiser />
+            ) : active === "images" ? (
+              <ImageRefinery />
             ) : active === "walkthrough" ? (
               <WalkthroughBuilder />
             ) : (
