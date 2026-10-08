@@ -21,6 +21,8 @@ import {
   daysBetween,
   daysInMonth,
   formatDate,
+  formatDateTime,
+  formatMonthYear,
   formatTime,
   monthStart,
   todayISO,
@@ -299,7 +301,7 @@ function JobRow({
       ) : status?.sentAt ? (
         <p className="mt-2 text-xs text-gray-500">
           Sent to {cleaner?.name ?? "cleaner"}{" "}
-          {new Date(status.sentAt).toLocaleString("en-NZ", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+          {formatDateTime(status.sentAt)}
         </p>
       ) : !cleaner ? (
         <p className="mt-2 text-xs text-gray-500">{noCleanerHint} to send the job.</p>
@@ -398,11 +400,7 @@ function MonthCalendar({
       return { year: year + Math.floor(m / 12), month: ((m % 12) + 12) % 12 };
     });
 
-  const monthLabel = new Date(Date.UTC(cursor.year, cursor.month, 1)).toLocaleDateString("en-NZ", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  const monthLabel = formatMonthYear(cursor.year, cursor.month);
   const selectedJobs = byDate[selected] ?? [];
 
   return (
@@ -534,7 +532,7 @@ function MonthCalendar({
 
       <div className="mt-5">
         <p className="text-xs font-display font-semibold text-gray-500 uppercase tracking-widest mb-2">
-          {formatDate(selected, true)}
+          {formatDate(selected)}
         </p>
         {selectedJobs.length === 0 ? (
           <p className="text-sm text-gray-500">No cleans on this day.</p>

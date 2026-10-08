@@ -40,10 +40,10 @@ export function buildJobEmail(job: {
           ],
         ] as [string, string][])
       : []),
-    [manual ? "Clean on" : "Checkout", formatDate(job.date, true)],
+    [manual ? "Clean on" : "Checkout", formatDate(job.date)],
     ...(job.time ? ([["Time", formatTime(job.time)]] as [string, string][]) : []),
     ...(job.jobNote ? ([["This clean", escapeHtml(job.jobNote)]] as [string, string][]) : []),
-    ["Next check-in", job.nextCheckIn ? formatDate(job.nextCheckIn, true) : "None booked yet"],
+    ["Next check-in", job.nextCheckIn ? formatDate(job.nextCheckIn) : "None booked yet"],
     // A turnover window only applies to a checkout clean.
     ...(manual
       ? []

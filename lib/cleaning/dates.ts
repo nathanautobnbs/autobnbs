@@ -34,15 +34,46 @@ export function isISODate(value: unknown): value is ISODate {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && fromUTC(toUTC(value)) === value;
 }
 
-// e.g. "Fri 10 Oct"
-export function formatDate(iso: ISODate, withYear = false): string {
-  return new Date(toUTC(iso)).toLocaleDateString("en-NZ", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    ...(withYear ? { year: "numeric" } : {}),
-    timeZone: "UTC",
-  });
+// Dates are formatted by hand, not with toLocaleDateString, so the output
+// is always NZ style whatever the browser's or server's language settings.
+const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_NAMES_LONG = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+// e.g. "Sat 17 Oct 2026"
+export function formatDate(iso: ISODate): string {
+  const d = new Date(toUTC(iso));
+  return `${WEEKDAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+// A timestamp in the viewer's local time, e.g. "Sat 17 Oct 2026, 9:05 am"
+export function formatDateTime(timestamp: string | number | Date): string {
+  const d = new Date(timestamp);
+  const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return `${formatDate(day)}, ${formatTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`)}`;
+}
+
+// e.g. "October 2026" (month is 0-based)
+export function formatMonthYear(year: number, month: number): string {
+  return `${MONTH_NAMES_LONG[month]} ${year}`;
+}
+
+// "2026-10-17" -> "17/10/2026"
+export function toNZNumeric(iso: ISODate): string {
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+// "17/10/2026" (also accepts 1-digit day/month and . or - separators)
+// -> "2026-10-17", or null if it isn't a real date.
+export function parseNZNumeric(text: string): ISODate | null {
+  const m = text.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+  if (!m) return null;
+  const iso = `${m[3]}-${pad(Number(m[2]))}-${pad(Number(m[1]))}`;
+  return isISODate(iso) ? iso : null;
 }
 
 export function isTime(value: unknown): value is string {

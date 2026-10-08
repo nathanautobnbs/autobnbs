@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { X } from "lucide-react";
 import type { Cleaner, ManualJob, SchedulerProperty } from "@/lib/cleaning/types";
 import { isISODate, isTime, todayISO } from "@/lib/cleaning/dates";
+import DatePicker from "./DatePicker";
 import { iconButton, inputClass, labelClass, primaryButton } from "./ui";
 
 type Draft = { propertyId: string; date: string; time: string; cleanerId: string; note: string };
@@ -42,6 +43,7 @@ export default function ManualJobForm({
     };
   });
   const [error, setError] = useState<string | null>(null);
+  const dateId = useId();
   const [saving, setSaving] = useState(false);
 
   // Picking a property resets the cleaner to that property's default.
@@ -53,7 +55,7 @@ export default function ManualJobForm({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!properties.some((p) => p.id === draft.propertyId)) return setError("Choose a property.");
-    if (!isISODate(draft.date)) return setError("Choose a date for the clean.");
+    if (!isISODate(draft.date)) return setError("Choose a date for the clean (DD/MM/YYYY).");
     if (draft.time && !isTime(draft.time)) return setError("That time isn't valid.");
 
     setSaving(true);
@@ -109,16 +111,18 @@ export default function ManualJobForm({
             ))}
           </select>
         </label>
-        <label className="block">
-          <span className={labelClass}>Date</span>
-          <input
-            type="date"
+        {/* Not a wrapping <label>: the picker contains its own buttons. */}
+        <div>
+          <label htmlFor={dateId} className={labelClass}>
+            Date
+          </label>
+          <DatePicker
+            id={dateId}
             required
             value={draft.date}
-            onChange={(e) => setDraft({ ...draft, date: e.target.value })}
-            className={inputClass}
+            onChange={(date) => setDraft((d) => ({ ...d, date }))}
           />
-        </label>
+        </div>
         <label className="block">
           <span className={labelClass}>
             Time <span className="font-normal text-gray-400">(optional)</span>

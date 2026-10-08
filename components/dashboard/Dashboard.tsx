@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import WalkthroughBuilder from "@/components/dashboard/WalkthroughBuilder";
 import CleaningScheduler from "@/components/dashboard/cleaning/CleaningScheduler";
+import { formatDate } from "@/lib/cleaning/dates";
 
 type SectionId =
   | "properties"
@@ -45,7 +46,7 @@ type Property = {
   location: string;
   bedrooms: number;
   rating: number;
-  nextCheckIn: string;
+  nextCheckIn: string | null; // YYYY-MM-DD
   status: "Active" | "Paused";
 };
 
@@ -56,7 +57,7 @@ const initialProperties: Property[] = [
     location: "Lyttelton, Canterbury",
     bedrooms: 2,
     rating: 4.92,
-    nextCheckIn: "Fri 27 Sep",
+    nextCheckIn: "2024-09-27",
     status: "Active",
   },
   {
@@ -65,7 +66,7 @@ const initialProperties: Property[] = [
     location: "Riccarton, Christchurch",
     bedrooms: 3,
     rating: 4.85,
-    nextCheckIn: "Mon 30 Sep",
+    nextCheckIn: "2024-09-30",
     status: "Active",
   },
   {
@@ -74,7 +75,7 @@ const initialProperties: Property[] = [
     location: "Queenstown, Otago",
     bedrooms: 4,
     rating: 4.97,
-    nextCheckIn: "—",
+    nextCheckIn: null,
     status: "Paused",
   },
 ];
@@ -156,7 +157,7 @@ function PropertiesPanel() {
         location: location.trim() || "Location not set",
         bedrooms: 1,
         rating: 0,
-        nextCheckIn: "—",
+        nextCheckIn: null,
         status: "Paused",
       },
     ]);
@@ -252,7 +253,7 @@ function PropertiesPanel() {
                 <Star size={14} /> {p.rating ? p.rating.toFixed(2) : "New"}
               </span>
               <span className="flex items-center gap-1.5">
-                <Clock size={14} /> {p.nextCheckIn}
+                <Clock size={14} /> {p.nextCheckIn ? formatDate(p.nextCheckIn) : "—"}
               </span>
             </div>
           </div>

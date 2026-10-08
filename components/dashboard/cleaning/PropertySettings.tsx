@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { Cleaner, SchedulerProperty } from "@/lib/cleaning/types";
 import { validateICalUrl } from "@/lib/cleaning/icalUrl";
+import { formatDateTime } from "@/lib/cleaning/dates";
 import { iconButton, inputClass, labelClass, primaryButton, secondaryButton, sectionHeading, smallButton } from "./ui";
 
 export type SyncState = { status: "idle" | "syncing" | "error"; error?: string };
@@ -29,7 +30,7 @@ function syncedAgo(iso: string): string {
   if (mins < 60) return `${mins} min ago`;
   const hours = Math.round(mins / 60);
   if (hours < 24) return `${hours} h ago`;
-  return new Date(iso).toLocaleDateString("en-NZ", { day: "numeric", month: "short" });
+  return `on ${formatDateTime(iso)}`;
 }
 
 export default function PropertySettings({
