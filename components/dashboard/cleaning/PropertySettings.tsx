@@ -66,6 +66,7 @@ export default function PropertySettings({
     const name = draft.name.trim();
     const icalUrl = draft.icalUrl.trim();
     if (!name) return setError("Add a property name.");
+    if (!draft.address.trim()) return setError("Add the property's street address so cleaners can find it.");
     if (icalUrl) {
       const check = validateICalUrl(icalUrl);
       if (!check.ok) return setError(check.error);
@@ -168,10 +169,15 @@ export default function PropertySettings({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-semibold text-gray-900 text-sm">{p.name}</p>
-                    {p.address && (
+                    {p.address ? (
                       <p className="flex items-center gap-1.5 text-xs text-gray-500 mt-0.5">
                         <MapPin size={12} className="shrink-0" />
                         <span className="truncate">{p.address}</span>
+                      </p>
+                    ) : (
+                      // Properties saved before the address was required.
+                      <p className="flex items-center gap-1.5 text-xs text-red-700 mt-0.5">
+                        <MapPin size={12} className="shrink-0" /> No address yet. Edit to add one.
                       </p>
                     )}
                     {p.notes && (

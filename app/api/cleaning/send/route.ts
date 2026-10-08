@@ -43,6 +43,12 @@ export async function POST(req: NextRequest) {
   if (!propertyName || !isISODate(checkout) || (nextCheckIn !== null && !isISODate(nextCheckIn))) {
     return NextResponse.json({ error: "Job details are incomplete." }, { status: 400 });
   }
+  if (!address) {
+    return NextResponse.json(
+      { error: "Add this property's street address before sending jobs to a cleaner." },
+      { status: 400 }
+    );
+  }
 
   try {
     const resend = new Resend(process.env.RESEND_API_KEY);

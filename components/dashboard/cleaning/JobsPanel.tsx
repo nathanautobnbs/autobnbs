@@ -157,8 +157,14 @@ function JobRow({ job, properties, cleaners, statuses, send, onToggleDone, onSen
           </button>
           <button
             onClick={() => onSend(job)}
-            disabled={!cleaner || sending?.status === "sending"}
-            title={cleaner ? `Email ${cleaner.email}` : "Assign a default cleaner to this property first"}
+            disabled={!cleaner || !property?.address || sending?.status === "sending"}
+            title={
+              !cleaner
+                ? "Assign a default cleaner to this property first"
+                : !property?.address
+                  ? "Add this property's street address first"
+                  : `Email ${cleaner.email}`
+            }
             className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}
           >
             {sending?.status === "sending" ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
@@ -178,6 +184,8 @@ function JobRow({ job, properties, cleaners, statuses, send, onToggleDone, onSen
         </p>
       ) : !cleaner ? (
         <p className="mt-2 text-xs text-gray-500">Assign a default cleaner to this property to send the job.</p>
+      ) : !property?.address ? (
+        <p className="mt-2 text-xs text-gray-500">Add this property&apos;s street address to send the job.</p>
       ) : null}
     </div>
   );

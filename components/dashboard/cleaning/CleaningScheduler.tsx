@@ -89,7 +89,7 @@ export default function CleaningScheduler() {
   const sendToCleaner = async (job: CleaningJob) => {
     const property = data?.properties.find((p) => p.id === job.propertyId);
     const cleaner = data?.cleaners.find((c) => c.id === property?.defaultCleanerId);
-    if (!property || !cleaner) return;
+    if (!property?.address || !cleaner) return;
 
     setSend((s) => ({ ...s, [job.id]: { status: "sending" } }));
     try {
