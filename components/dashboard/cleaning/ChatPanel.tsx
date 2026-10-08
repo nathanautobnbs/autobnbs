@@ -1,0 +1,163 @@
+"use client";
+
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { AlertTriangle, Loader2, X } from "lucide-react";
+import type { ChatThread, Cleaner, CleaningJob, HostDetails, SchedulerProperty } from "@/lib/cleaning/types";
+import { formatDate, formatTime } from "@/lib/cleaning/dates";
+import { ChatComposer, ChatMessages } from "./ChatMessages";
+import { useUnreadMessages } from "./UnreadMessages";
+
+const POLL_MS = 15_000;
+
+// Slide-out chat with the job's cleaner. Opening it marks the cleaner's
+// messages as read; while open it refreshes every 15 seconds.
+export default function ChatPanel({
+  job,
+  property,
+  cleaner,
+  host,
+  onClose,
+  onSent,
+}: {
+  job: CleaningJob;
+  property: SchedulerProperty;
+  cleaner: Cleaner;
+  host: HostDetails;
+  onClose: () => void;
+  onSent: (job: CleaningJob) => void; // records that this job has a chat
+}) {
+  const titleId = useId();
+  const { refresh: refreshUnread } = useUnreadMessages();
+  const [thread, setThread] = useState<ChatThread | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/cleaning/messages/thread", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId: job.id }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error || "Couldn't load messages.");
+      const next = json as ChatThread;
+      setThread(next);
+      setError(null);
+      // The host is looking at them, so any unread cleaner messages are read.
+      if (next.messages.some((m) => m.sender === "cleaner" && !m.readAt)) {
+        await fetch("/api/cleaning/messages/read", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jobId: job.id }),
+        }).catch(() => {});
+        refreshUnread();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't load messages.");
+    }
+  }, [job.id, refreshUnread]);
+
+  useEffect(() => {
+    load();
+    const timer = window.setInterval(load, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [load]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseRef.current();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const send = async (message: string): Promise<boolean> => {
+    setWarning(null);
+    try {
+      const res = await fetch("/api/cleaning/messages/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jobId: job.id,
+          message,
+          host: { name: host.name, email: host.email },
+          cleaner: { name: cleaner.name, email: cleaner.email },
+          propertyName: property.name,
+          propertyAddress: property.address,
+          date: job.date,
+          time: job.time,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error || "Your message couldn't be sent.");
+      setThread((t) => (t ? { ...t, messages: [...t.messages, json.message] } : t));
+      if (!json.emailed) {
+        setWarning(`Saved, but the email to ${cleaner.name} couldn't be sent. They'll see it next time they open the chat.`);
+      }
+      onSent(job);
+      return true;
+    } catch (err) {
+      setWarning(err instanceof Error ? err.message : "Your message couldn't be sent.");
+      return false;
+    }
+  };
+
+  const when = job.time ? `${formatDate(job.date)}, ${formatTime(job.time)}` : formatDate(job.date);
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="absolute inset-0 bg-gray-900/40" onClick={onClose} aria-hidden />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="relative flex flex-col w-full sm:w-[420px] h-full bg-white shadow-2xl"
+      >
+        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-pink-100">
+          <div className="min-w-0">
+            <h2 id={titleId} className="font-display font-bold text-lg text-gray-900 truncate">
+              {cleaner.name}
+            </h2>
+            <p className="text-xs text-gray-500 truncate">
+              {property.name} · {when}
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-2 rounded-full text-gray-500 hover:bg-gold-600 hover:text-gray-900"
+            aria-label="Close chat"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-4 bg-navy-800" aria-live="polite">
+          {thread ? (
+            <ChatMessages
+              thread={thread}
+              viewer="host"
+              emptyText={`No messages yet. Say hi to ${cleaner.name}. They'll get it by email.`}
+            />
+          ) : error ? null : (
+            <div className="flex justify-center py-10 text-gray-500">
+              <Loader2 size={18} className="animate-spin" />
+            </div>
+          )}
+          {error && (
+            <p className="mt-3 flex items-start gap-1.5 text-xs text-red-700">
+              <AlertTriangle size={13} className="shrink-0 mt-px" /> {error}
+            </p>
+          )}
+        </div>
+
+        <div className="border-t border-pink-100 px-4 py-3 bg-white">
+          {warning && <p className="mb-2 text-xs text-red-700">{warning}</p>}
+          <ChatComposer onSend={send} placeholder={`Message ${cleaner.name}…`} autoFocus />
+        </div>
+      </div>
+    </div>
+  );
+}

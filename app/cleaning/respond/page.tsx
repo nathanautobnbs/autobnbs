@@ -19,6 +19,8 @@ export default function RespondPage({ searchParams }: { searchParams: { t?: stri
   let result: VerifyResult | "unavailable";
   try {
     result = verifyResponseToken(searchParams.t ?? "");
+    // Chat links open /cleaning/chat, never this page.
+    if (result.ok && result.payload.action === "chat") result = { ok: false, reason: "invalid" };
   } catch (err) {
     if (!(err instanceof LinkSecretMissingError)) throw err;
     result = "unavailable";
@@ -43,7 +45,7 @@ export default function RespondPage({ searchParams }: { searchParams: { t?: stri
         ) : (
           <RespondForm
             token={searchParams.t!}
-            action={result.payload.action}
+            action={result.payload.action as "confirm" | "decline"}
             propertyName={result.payload.propertyName}
             address={result.payload.address}
             when={

@@ -10,13 +10,23 @@ import {
   ChevronRight,
   List,
   Loader2,
+  MessageCircle,
   Pencil,
   Send,
   Sparkles,
   Trash2,
   X,
 } from "lucide-react";
-import type { Cleaner, CleanerResponse, CleaningJob, JobStatus, ManualJob, SchedulerProperty, Stay } from "@/lib/cleaning/types";
+import type {
+  Cleaner,
+  CleanerResponse,
+  CleaningJob,
+  JobStatus,
+  ManualJob,
+  SchedulerProperty,
+  Stay,
+  UnreadSummary,
+} from "@/lib/cleaning/types";
 import {
   addDays,
   daysBetween,
@@ -43,6 +53,8 @@ type JobActions = {
   cleaners: Record<string, Cleaner>;
   statuses: Record<string, JobStatus>;
   responses: Record<string, CleanerResponse>; // latest cleaner response by job id
+  unread: Record<string, UnreadSummary>; // unread cleaner messages by job id
+  onMessage: (job: CleaningJob) => void; // opens the chat
   send: Record<string, SendState>;
   hostReady: boolean; // host details filled in, so jobs can be sent
   onToggleDone: (job: CleaningJob) => void;
@@ -212,6 +224,8 @@ function JobRow({
   send,
   hostReady,
   responses,
+  unread,
+  onMessage,
   onToggleDone,
   onSend,
   onEdit,
@@ -224,6 +238,7 @@ function JobRow({
   const sending = send[job.id];
   const done = status?.done ?? false;
   const response = responses[job.id];
+  const unreadCount = unread[job.id]?.count ?? 0;
   const manual = job.source === "manual";
   const noCleanerHint = manual
     ? "Edit this clean to assign a cleaner"
@@ -324,6 +339,26 @@ function JobRow({
           >
             {sending?.status === "sending" ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
             {status?.sentAt ? "Resend" : "Send to cleaner"}
+          </button>
+          <button
+            onClick={() => onMessage(job)}
+            disabled={!cleaner || !hostReady}
+            title={
+              !cleaner ? noCleanerHint : !hostReady ? "Add your details under Your details first" : `Chat with ${cleaner.name}`
+            }
+            className={`${smallButton} relative ${
+              unreadCount > 0
+                ? "bg-red-600 text-white hover:bg-red-700"
+                : "bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15"
+            }`}
+          >
+            <MessageCircle size={13} /> Message
+            {unreadCount > 0 && (
+              <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-white text-red-700 text-[10px] font-bold flex items-center justify-center">
+                {unreadCount}
+                <span className="sr-only"> unread</span>
+              </span>
+            )}
           </button>
           {manual &&
             (confirmDelete ? (

@@ -3,13 +3,14 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { addDays, isISODate } from "./dates";
 
 // Signed links for the cleaner's "Confirm I'll be there" / "I can't make
-// it" buttons. There's no database yet, so the token itself carries
-// everything needed to email the host. The HMAC means none of it can be
-// altered (in particular, who the host email goes to), and the action and
-// job are part of what's signed, so a link can't be reused for the other
-// action or for a different job.
+// it" buttons and the "Reply" button in chat emails. The cleaner has no
+// login, so the token carries what's needed to act and to email the host.
+// The HMAC means none of it can be altered (in particular, who the host
+// email goes to), and the action and job are part of what's signed, so a
+// link can't be reused for another action or a different job: a chat link
+// only opens that job's chat, and confirm/decline links can't open it.
 
-export type ResponseAction = "confirm" | "decline";
+export type ResponseAction = "confirm" | "decline" | "chat";
 
 export type ResponsePayload = {
   v: 1;
@@ -74,7 +75,7 @@ export function verifyResponseToken(token: string, now = Date.now()): VerifyResu
   }
   if (
     payload?.v !== 1 ||
-    (payload.action !== "confirm" && payload.action !== "decline") ||
+    !["confirm", "decline", "chat"].includes(payload.action) ||
     !isISODate(payload.date) ||
     typeof payload.exp !== "number"
   ) {

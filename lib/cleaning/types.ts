@@ -39,6 +39,10 @@ export type JobStatus = {
   jobId: string;
   done: boolean;
   sentAt: string | null; // ISO timestamp of the last "Send to cleaner"
+  // When the host last sent a chat message. With sentAt, this decides which
+  // jobs the dashboard polls for unread messages (a cleaner can only reply
+  // to a job they've been emailed about).
+  chatAt?: string | null;
 };
 
 // A clean the host schedules by hand (e.g. a deep clean), as opposed to
@@ -78,6 +82,31 @@ export type CleanerResponse = {
   message: string; // "" when blank
   cleanerName: string;
   respondedAt: string; // ISO timestamp
+};
+
+// One chat message between the host and the cleaner about a job, stored
+// server-side in Supabase (cleaning_messages).
+export type ChatMessage = {
+  id: number;
+  sender: "host" | "cleaner";
+  name: string;
+  message: string;
+  sentAt: string; // ISO timestamp
+  readAt: string | null; // when the host read it (cleaner messages only)
+};
+
+// A job's whole conversation: confirm/decline responses shown first, then
+// the chat, both oldest first.
+export type ChatThread = {
+  responses: CleanerResponse[];
+  messages: ChatMessage[];
+};
+
+// Unread cleaner messages on one job, for the dashboard's alerts.
+export type UnreadSummary = {
+  count: number;
+  latestName: string;
+  latestAt: string;
 };
 
 // The host's own contact details, shown to cleaners in job emails and

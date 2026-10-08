@@ -1,43 +1,26 @@
-// Server-only: uses SUPABASE_SECRET_KEY. Never import from a client component.
-//
-// Talks to Supabase's REST API (PostgREST) directly rather than through
-// supabase-js. New-style secret keys (sb_secret_…) go in the `apikey`
-// header only — they aren't JWTs, so not `Authorization: Bearer`.
+// Server-only: cleaner confirm/decline responses (cleaning_responses).
 
 import type { CleanerResponse } from "./types";
+import { JOB_ID_RE, jobIdList, supabaseRest, validJobIds } from "./supabase";
 
-export class SupabaseNotConfiguredError extends Error {}
+export { isSupabaseConfigured, SupabaseNotConfiguredError } from "./supabase";
 
-const JOB_ID_RE = /^[\w:-]{1,120}$/;
-const TIMEOUT_MS = 8000;
+type Row = {
+  job_id: string;
+  action: "confirm" | "decline";
+  message: string;
+  cleaner_name: string;
+  responded_at: string;
+};
 
-function config(): { url: string; key: string } {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "");
-  const key = process.env.SUPABASE_SECRET_KEY;
-  if (!url || !key) {
-    throw new SupabaseNotConfiguredError("NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SECRET_KEY is missing.");
-  }
-  return { url, key };
-}
+const SELECT = "job_id,action,message,cleaner_name,responded_at";
 
-export function isSupabaseConfigured(): boolean {
-  return !!process.env.NEXT_PUBLIC_SUPABASE_URL && !!process.env.SUPABASE_SECRET_KEY;
-}
-
-async function rest(path: string, init: RequestInit): Promise<Response> {
-  const { url, key } = config();
-  const res = await fetch(`${url}/rest/v1/${path}`, {
-    ...init,
-    headers: { apikey: key, "Content-Type": "application/json", ...init.headers },
-    cache: "no-store",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(`Supabase ${init.method ?? "GET"} ${path.split("?")[0]} failed (${res.status}): ${body.slice(0, 200)}`);
-  }
-  return res;
-}
+const toResponse = (row: Row): CleanerResponse => ({
+  action: row.action,
+  message: row.message,
+  cleanerName: row.cleaner_name,
+  respondedAt: row.responded_at,
+});
 
 export async function saveCleaningResponse(r: {
   jobId: string;
@@ -45,7 +28,7 @@ export async function saveCleaningResponse(r: {
   message: string;
   cleanerName: string;
 }): Promise<void> {
-  await rest("cleaning_responses", {
+  await supabaseRest("cleaning_responses", {
     method: "POST",
     headers: { Prefer: "return=minimal" },
     body: JSON.stringify({
@@ -57,36 +40,26 @@ export async function saveCleaningResponse(r: {
   });
 }
 
-// Latest response per job, keyed by job id. Job ids are validated before
-// they go into the query, so nothing needs escaping inside the quotes.
+// Latest response per job, keyed by job id.
 export async function fetchLatestResponses(jobIds: string[]): Promise<Record<string, CleanerResponse>> {
-  const ids = Array.from(new Set(jobIds)).filter((id) => JOB_ID_RE.test(id));
+  const ids = validJobIds(jobIds);
   if (ids.length === 0) return {};
 
-  const params = new URLSearchParams({
-    select: "job_id,action,message,cleaner_name,responded_at",
-    job_id: `in.(${ids.map((id) => `"${id}"`).join(",")})`,
-    order: "responded_at.desc",
-  });
-  const res = await rest(`cleaning_responses?${params}`, { method: "GET" });
-  const rows = (await res.json()) as {
-    job_id: string;
-    action: "confirm" | "decline";
-    message: string;
-    cleaner_name: string;
-    responded_at: string;
-  }[];
+  const params = new URLSearchParams({ select: SELECT, job_id: jobIdList(ids), order: "responded_at.desc" });
+  const rows = (await (await supabaseRest(`cleaning_responses?${params}`, { method: "GET" })).json()) as Row[];
 
   const latest: Record<string, CleanerResponse> = {};
   for (const row of rows) {
     // Rows arrive newest first, so the first one seen per job wins.
-    if (latest[row.job_id]) continue;
-    latest[row.job_id] = {
-      action: row.action,
-      message: row.message,
-      cleanerName: row.cleaner_name,
-      respondedAt: row.responded_at,
-    };
+    if (!latest[row.job_id]) latest[row.job_id] = toResponse(row);
   }
   return latest;
+}
+
+// Every response for one job, oldest first (shown at the top of its chat).
+export async function fetchResponsesForJob(jobId: string): Promise<CleanerResponse[]> {
+  if (!JOB_ID_RE.test(jobId)) return [];
+  const params = new URLSearchParams({ select: SELECT, job_id: `eq.${jobId}`, order: "responded_at.asc" });
+  const rows = (await (await supabaseRest(`cleaning_responses?${params}`, { method: "GET" })).json()) as Row[];
+  return rows.map(toResponse);
 }

@@ -19,6 +19,11 @@ import {
 } from "lucide-react";
 import WalkthroughBuilder from "@/components/dashboard/WalkthroughBuilder";
 import CleaningScheduler from "@/components/dashboard/cleaning/CleaningScheduler";
+import {
+  UnreadMessagesProvider,
+  useUnreadMessages,
+  useUnreadTitle,
+} from "@/components/dashboard/cleaning/UnreadMessages";
 import { formatDate } from "@/lib/cleaning/dates";
 
 type SectionId =
@@ -81,8 +86,18 @@ const initialProperties: Property[] = [
 ];
 
 export default function Dashboard() {
+  return (
+    <UnreadMessagesProvider>
+      <DashboardContent />
+    </UnreadMessagesProvider>
+  );
+}
+
+function DashboardContent() {
   const [active, setActive] = useState<SectionId>("properties");
   const current = sections.find((s) => s.id === active)!;
+  const { total: unreadMessages } = useUnreadMessages();
+  useUnreadTitle(unreadMessages);
 
   return (
     <section className="pt-24 lg:pt-28 pb-16 bg-navy-800 min-h-screen">
@@ -112,6 +127,14 @@ export default function Dashboard() {
                 >
                   <Icon size={18} className="shrink-0" />
                   {label}
+                  {id === "cleaning" && unreadMessages > 0 && (
+                    <span className="ml-auto flex items-center">
+                      <span className="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white" aria-hidden />
+                      <span className="sr-only">
+                        {unreadMessages} unread {unreadMessages === 1 ? "message" : "messages"}
+                      </span>
+                    </span>
+                  )}
                 </button>
               ))}
             </nav>

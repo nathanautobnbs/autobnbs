@@ -54,6 +54,13 @@ export async function POST(req: NextRequest) {
   }
 
   const p = verified.payload;
+  // A chat link opens /cleaning/chat; it can't confirm or decline.
+  if (p.action === "chat") {
+    return NextResponse.json(
+      { error: "This link isn't valid. Please use the button in your email, or contact your host." },
+      { status: 400 }
+    );
+  }
   const signature = token.split(".")[1];
   if (answered.has(signature)) {
     return NextResponse.json({ sent: true, alreadySent: true });

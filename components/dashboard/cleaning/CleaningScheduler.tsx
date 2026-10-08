@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, HelpCircle, Loader2 } from "lucide-react";
+import { AlertCircle, HelpCircle, Loader2, MessageCircle } from "lucide-react";
 import { cleaningRepository as repo } from "@/lib/cleaning/repository";
 import { buildJobs, buildStays, manualJobId } from "@/lib/cleaning/jobs";
 import type { Booking, Cleaner, CleaningData, CleaningJob, ManualJob, SchedulerProperty } from "@/lib/cleaning/types";
@@ -10,6 +10,8 @@ import PropertySettings, { type SyncState } from "./PropertySettings";
 import CleanersManager from "./CleanersManager";
 import HostDetailsCard, { isHostComplete } from "./HostDetailsCard";
 import ConfirmSendDialog from "./ConfirmSendDialog";
+import ChatPanel from "./ChatPanel";
+import { useUnreadMessages } from "./UnreadMessages";
 
 export default function CleaningScheduler() {
   const [data, setData] = useState<CleaningData | null>(null);
@@ -18,6 +20,9 @@ export default function CleaningScheduler() {
   const [error, setError] = useState<string | null>(null);
   // The open "Send this cleaning job to …?" dialog, resolved with the answer.
   const [pendingSend, setPendingSend] = useState<{ cleaner: Cleaner; resolve: (send: boolean) => void } | null>(null);
+  // The job whose chat panel is open.
+  const [chatJobId, setChatJobId] = useState<string | null>(null);
+  const { unread } = useUnreadMessages();
 
   const refresh = useCallback(async () => setData(await repo.load()), []);
 
@@ -86,7 +91,7 @@ export default function CleaningScheduler() {
   const toggleDone = (job: CleaningJob) => {
     const current = data?.statuses[job.id];
     mutate(() =>
-      repo.saveJobStatus({ jobId: job.id, done: !current?.done, sentAt: current?.sentAt ?? null })
+      repo.saveJobStatus({ ...current, jobId: job.id, done: !current?.done, sentAt: current?.sentAt ?? null })
     ).catch(() => {});
   };
 
@@ -132,7 +137,7 @@ export default function CleaningScheduler() {
 
       const status = current.statuses[job.id];
       await mutate(() =>
-        repo.saveJobStatus({ jobId: job.id, done: status?.done ?? false, sentAt: new Date().toISOString() })
+        repo.saveJobStatus({ ...status, jobId: job.id, done: status?.done ?? false, sentAt: new Date().toISOString() })
       );
       setSend((s) => {
         const next = { ...s };
@@ -171,6 +176,31 @@ export default function CleaningScheduler() {
 
   const jobs = useMemo(() => (data ? buildJobs(data.properties, data.bookings, data.manualJobs) : []), [data]);
   const stays = useMemo(() => (data ? buildStays(data.properties, data.bookings) : []), [data]);
+  // Remember that a job has a chat, so the dashboard keeps checking it for
+  // replies even if the job was never sent with "Send to cleaner".
+  const recordChat = (job: CleaningJob) => {
+    mutate(async () => {
+      const { statuses } = await repo.load();
+      const status = statuses[job.id];
+      await repo.saveJobStatus({
+        ...status,
+        jobId: job.id,
+        done: status?.done ?? false,
+        sentAt: status?.sentAt ?? null,
+        chatAt: new Date().toISOString(),
+      });
+    }).catch(() => {});
+  };
+
+  // The newest unread message across all jobs, for the banner.
+  const latestUnread = useMemo(() => {
+    const entries = Object.entries(unread).filter(([id]) => jobs.some((j) => j.id === id));
+    if (entries.length === 0) return null;
+    const [jobId, summary] = entries.reduce((a, b) => (b[1].latestAt > a[1].latestAt ? b : a));
+    const job = jobs.find((j) => j.id === jobId)!;
+    return { job, summary, otherJobs: entries.length - 1 };
+  }, [unread, jobs]);
+
   const lookups = useMemo(
     () => ({
       properties: Object.fromEntries((data?.properties ?? []).map((p) => [p.id, p])),
@@ -189,6 +219,28 @@ export default function CleaningScheduler() {
 
   return (
     <div className="space-y-6">
+      {latestUnread && lookups.properties[latestUnread.job.propertyId] && (
+        <div
+          role="status"
+          className="rounded-2xl bg-gray-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-3 shadow-lg"
+        >
+          <MessageCircle size={20} className="shrink-0" />
+          <p className="flex-1 text-sm">
+            <strong>{latestUnread.summary.latestName}</strong> sent you a message about{" "}
+            <strong>{lookups.properties[latestUnread.job.propertyId].name}</strong>
+            {latestUnread.summary.count > 1 && ` (${latestUnread.summary.count} new)`}
+            {latestUnread.otherJobs > 0 &&
+              `, plus messages on ${latestUnread.otherJobs} other ${latestUnread.otherJobs === 1 ? "job" : "jobs"}`}
+          </p>
+          <button
+            onClick={() => setChatJobId(latestUnread.job.id)}
+            className="self-start sm:self-auto shrink-0 bg-white text-gray-900 font-display font-semibold text-sm px-4 py-2 rounded-full hover:bg-gold-600"
+          >
+            Open chat
+          </button>
+        </div>
+      )}
+
       <ICalHelp />
 
       {error && (
@@ -211,6 +263,8 @@ export default function CleaningScheduler() {
         send={send}
         onToggleDone={toggleDone}
         onSend={requestSend}
+        unread={unread}
+        onMessage={(job) => setChatJobId(job.id)}
       />
 
       <HostDetailsCard host={data.host} onSave={(host) => mutate(() => repo.saveHost(host))} />
@@ -230,6 +284,24 @@ export default function CleaningScheduler() {
           onDelete={(id) => mutate(() => repo.deleteCleaner(id))}
         />
       </div>
+
+      {(() => {
+        const job = chatJobId ? jobs.find((j) => j.id === chatJobId) : undefined;
+        const property = job ? lookups.properties[job.propertyId] : undefined;
+        const cleaner = job?.cleanerId ? lookups.cleaners[job.cleanerId] : undefined;
+        if (!job || !property || !cleaner || !isHostComplete(data.host)) return null;
+        return (
+          <ChatPanel
+            key={job.id}
+            job={job}
+            property={property}
+            cleaner={cleaner}
+            host={data.host}
+            onClose={() => setChatJobId(null)}
+            onSent={recordChat}
+          />
+        );
+      })()}
 
       {pendingSend && (
         <ConfirmSendDialog

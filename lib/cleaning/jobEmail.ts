@@ -333,3 +333,69 @@ export function buildHostResponseText(r: HostResponseInput): string {
     .filter((l, i, all) => l !== "" || all[i - 1] !== "")
     .join("\n");
 }
+
+// ---------- Chat messages ----------
+
+export type ChatEmailInput = {
+  propertyName: string;
+  date: string;
+  time: string | null;
+  fromName: string; // who wrote the message
+  toName: string; // who the email goes to
+  message: string;
+  buttonUrl: string; // cleaner: the chat page; host: the dashboard
+};
+
+export function chatEmailSubject(e: ChatEmailInput, to: "cleaner" | "host"): string {
+  return to === "cleaner"
+    ? `Message from ${e.fromName} about ${e.propertyName}, ${formatDate(e.date)}`
+    : `${e.fromName} sent you a message about ${e.propertyName}`;
+}
+
+function messageBubble(message: string): string {
+  return `<tr>
+          <td style="padding:20px 0 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${TINT};border:1px solid ${LINE};border-radius:14px;">
+              <tr>
+                <td style="padding:18px 20px;font-size:16px;line-height:24px;color:${INK};">${multiline(message)}</td>
+              </tr>
+            </table>
+          </td>
+        </tr>`;
+}
+
+export function buildChatEmail(e: ChatEmailInput, to: "cleaner" | "host"): string {
+  const when = whenText(e);
+  const content = `
+        <tr>
+          <td style="padding:0 4px;">
+            <div style="font-size:13px;line-height:18px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:${MUTED};">New message</div>
+            <h1 style="margin:8px 0 0;font-size:24px;line-height:30px;font-weight:700;color:${INK};">${escapeHtml(e.fromName)} sent you a message</h1>
+            <p style="margin:10px 0 0;font-size:15px;line-height:22px;color:#374151;">About the clean at ${escapeHtml(e.propertyName)} on ${escapeHtml(when)}.</p>
+          </td>
+        </tr>
+        ${messageBubble(e.message)}
+        <tr>
+          <td style="padding:24px 4px 0;">
+            ${button(e.buttonUrl, to === "cleaner" ? "Reply" : "Open the chat", "primary")}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:14px 4px 0;font-size:14px;line-height:20px;color:${MUTED};">${
+            to === "cleaner"
+              ? `Tap Reply to see the whole conversation and answer ${escapeHtml(firstName(e.fromName))}. No login needed.`
+              : `Replies you send from the dashboard are emailed to ${escapeHtml(firstName(e.fromName))}.`
+          }</td>
+        </tr>`;
+  return emailShell(`${e.fromName}: ${e.message.slice(0, 90)}`, content);
+}
+
+export function buildChatEmailText(e: ChatEmailInput, to: "cleaner" | "host"): string {
+  return [
+    `${e.fromName} sent you a message about the clean at ${e.propertyName} on ${whenText(e)}:`,
+    "",
+    e.message,
+    "",
+    to === "cleaner" ? `Reply: ${e.buttonUrl}` : `Open the chat: ${e.buttonUrl}`,
+  ].join("\n");
+}
