@@ -18,6 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import WalkthroughBuilder from "@/components/dashboard/WalkthroughBuilder";
+import CleaningScheduler from "@/components/dashboard/cleaning/CleaningScheduler";
 
 type SectionId =
   | "properties"
@@ -124,6 +125,8 @@ export default function Dashboard() {
 
             {active === "properties" ? (
               <PropertiesPanel />
+            ) : active === "cleaning" ? (
+              <CleaningScheduler />
             ) : active === "walkthrough" ? (
               <WalkthroughBuilder />
             ) : (

@@ -1,0 +1,210 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle, HelpCircle, Loader2 } from "lucide-react";
+import { cleaningRepository as repo } from "@/lib/cleaning/repository";
+import { buildJobs } from "@/lib/cleaning/jobs";
+import type { Booking, Cleaner, CleaningData, CleaningJob, SchedulerProperty } from "@/lib/cleaning/types";
+import JobsPanel, { type SendState } from "./JobsPanel";
+import PropertySettings, { type SyncState } from "./PropertySettings";
+import CleanersManager from "./CleanersManager";
+
+export default function CleaningScheduler() {
+  const [data, setData] = useState<CleaningData | null>(null);
+  const [sync, setSync] = useState<Record<string, SyncState>>({});
+  const [send, setSend] = useState<Record<string, SendState>>({});
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => setData(await repo.load()), []);
+
+  // Wraps every write so a storage failure shows up instead of vanishing.
+  const mutate = useCallback(
+    async (write: () => Promise<void>) => {
+      try {
+        await write();
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Couldn't save your changes.");
+        throw err;
+      } finally {
+        await refresh();
+      }
+    },
+    [refresh]
+  );
+
+  const syncProperty = useCallback(
+    async (property: SchedulerProperty) => {
+      if (!property.icalUrl) return;
+      setSync((s) => ({ ...s, [property.id]: { status: "syncing" } }));
+      try {
+        const res = await fetch("/api/cleaning/ical", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: property.icalUrl }),
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(json?.error || `Sync failed (${res.status}).`);
+        await repo.replaceBookings(property.id, json.bookings as Booking[]);
+        await repo.markPropertySynced(property.id, new Date().toISOString());
+        setSync((s) => ({ ...s, [property.id]: { status: "idle" } }));
+      } catch (err) {
+        setSync((s) => ({
+          ...s,
+          [property.id]: { status: "error", error: err instanceof Error ? err.message : "Sync failed." },
+        }));
+      }
+      await refresh();
+    },
+    [refresh]
+  );
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  // Auto-sync every linked property once, as soon as saved data is loaded.
+  const autoSynced = useRef(false);
+  useEffect(() => {
+    if (!data || autoSynced.current) return;
+    autoSynced.current = true;
+    data.properties.forEach((p) => p.icalUrl && syncProperty(p));
+  }, [data, syncProperty]);
+
+  const saveProperty = (property: SchedulerProperty) =>
+    mutate(async () => {
+      const previous = data?.properties.find((p) => p.id === property.id);
+      // Cached bookings belong to the old calendar once the link changes.
+      if (previous && previous.icalUrl !== property.icalUrl) await repo.replaceBookings(property.id, []);
+      await repo.saveProperty(property);
+    });
+
+  const toggleDone = (job: CleaningJob) => {
+    const current = data?.statuses[job.id];
+    mutate(() =>
+      repo.saveJobStatus({ jobId: job.id, done: !current?.done, sentAt: current?.sentAt ?? null })
+    ).catch(() => {});
+  };
+
+  const sendToCleaner = async (job: CleaningJob) => {
+    const property = data?.properties.find((p) => p.id === job.propertyId);
+    const cleaner = data?.cleaners.find((c) => c.id === property?.defaultCleanerId);
+    if (!property || !cleaner) return;
+
+    setSend((s) => ({ ...s, [job.id]: { status: "sending" } }));
+    try {
+      const res = await fetch("/api/cleaning/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cleanerName: cleaner.name,
+          cleanerEmail: cleaner.email,
+          propertyName: property.name,
+          checkout: job.checkout,
+          nextCheckIn: job.nextCheckIn,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error || `Sending failed (${res.status}).`);
+
+      const current = data?.statuses[job.id];
+      await mutate(() =>
+        repo.saveJobStatus({ jobId: job.id, done: current?.done ?? false, sentAt: new Date().toISOString() })
+      );
+      setSend((s) => {
+        const next = { ...s };
+        delete next[job.id];
+        return next;
+      });
+    } catch (err) {
+      setSend((s) => ({
+        ...s,
+        [job.id]: { status: "error", error: err instanceof Error ? err.message : "Sending failed." },
+      }));
+    }
+  };
+
+  const jobs = useMemo(() => (data ? buildJobs(data.properties, data.bookings) : []), [data]);
+  const lookups = useMemo(
+    () => ({
+      properties: Object.fromEntries((data?.properties ?? []).map((p) => [p.id, p])),
+      cleaners: Object.fromEntries((data?.cleaners ?? []).map((c) => [c.id, c])) as Record<string, Cleaner>,
+    }),
+    [data]
+  );
+
+  if (!data) {
+    return (
+      <div className="glass-card rounded-2xl p-10 flex items-center justify-center text-gray-500 text-sm gap-2">
+        <Loader2 size={16} className="animate-spin" /> Loading your schedule…
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <ICalHelp />
+
+      {error && (
+        <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 flex items-start gap-2.5 text-sm text-red-800">
+          <AlertCircle size={16} className="shrink-0 mt-0.5" /> {error}
+        </div>
+      )}
+
+      <JobsPanel
+        jobs={jobs}
+        properties={lookups.properties}
+        cleaners={lookups.cleaners}
+        statuses={data.statuses}
+        send={send}
+        onToggleDone={toggleDone}
+        onSend={sendToCleaner}
+      />
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+        <PropertySettings
+          properties={data.properties}
+          cleaners={data.cleaners}
+          sync={sync}
+          onSave={saveProperty}
+          onDelete={(id) => mutate(() => repo.deleteProperty(id))}
+          onSync={syncProperty}
+        />
+        <CleanersManager
+          cleaners={data.cleaners}
+          onSave={(cleaner) => mutate(() => repo.saveCleaner(cleaner))}
+          onDelete={(id) => mutate(() => repo.deleteCleaner(id))}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ICalHelp() {
+  return (
+    <details className="group rounded-2xl bg-gold-600 border border-pink-200 px-6 py-4">
+      <summary className="flex items-center gap-3 cursor-pointer list-none text-sm font-semibold text-gray-900">
+        <HelpCircle size={18} className="shrink-0" />
+        Where do I find my Airbnb iCal link?
+        <span className="ml-auto text-xs font-normal text-gray-600 group-open:hidden">Show</span>
+        <span className="ml-auto text-xs font-normal text-gray-600 hidden group-open:inline">Hide</span>
+      </summary>
+      <div className="mt-3 pl-[30px] text-sm text-gray-700 space-y-2">
+        <ol className="list-decimal pl-4 space-y-1">
+          <li>On Airbnb (desktop), go to <strong>Listings</strong> and open the listing.</li>
+          <li>
+            Open the <strong>Availability</strong> settings and choose <strong>Connect calendars</strong> (under
+            calendar sync).
+          </li>
+          <li>
+            Copy the <strong>Airbnb calendar link</strong> it gives you. It ends in <code>.ics</code>, e.g.{" "}
+            <code className="break-all">https://www.airbnb.co.nz/calendar/ical/12345678.ics?s=…</code>
+          </li>
+        </ol>
+        <p className="text-xs text-gray-600">
+          Paste it into the property below. Treat it like a password: anyone with the link can see your booked dates.
+        </p>
+      </div>
+    </details>
+  );
+}

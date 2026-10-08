@@ -1,0 +1,300 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { AlertTriangle, CalendarDays, Check, ChevronLeft, ChevronRight, List, Loader2, Send, Sparkles } from "lucide-react";
+import type { Cleaner, CleaningJob, JobStatus, SchedulerProperty } from "@/lib/cleaning/types";
+import {
+  addDays,
+  daysInMonth,
+  formatDate,
+  monthStart,
+  todayISO,
+  weekdayMondayFirst,
+} from "@/lib/cleaning/dates";
+import { smallButton, sectionHeading } from "./ui";
+
+const UPCOMING_DAYS = 30;
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export type SendState = { status: "sending" | "error"; error?: string };
+
+type JobActions = {
+  properties: Record<string, SchedulerProperty>;
+  cleaners: Record<string, Cleaner>;
+  statuses: Record<string, JobStatus>;
+  send: Record<string, SendState>;
+  onToggleDone: (job: CleaningJob) => void;
+  onSend: (job: CleaningJob) => void;
+};
+
+function turnoverLabel(job: CleaningJob): string {
+  if (job.turnoverDays === null) return "Open";
+  if (job.sameDay) return "Same day";
+  return `${job.turnoverDays} day${job.turnoverDays === 1 ? "" : "s"}`;
+}
+
+export default function JobsPanel({ jobs, ...actions }: { jobs: CleaningJob[] } & JobActions) {
+  const [view, setView] = useState<"list" | "calendar">("list");
+  const today = todayISO();
+
+  const upcoming = useMemo(() => {
+    const until = addDays(today, UPCOMING_DAYS);
+    return jobs.filter((j) => j.checkout >= today && j.checkout <= until);
+  }, [jobs, today]);
+  const sameDayCount = upcoming.filter((j) => j.sameDay).length;
+
+  return (
+    <div className="glass-card rounded-2xl p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+        <div>
+          <h3 className={sectionHeading}>Cleaning jobs</h3>
+          <p className="text-xs text-gray-500 mt-0.5">
+            {upcoming.length} in the next {UPCOMING_DAYS} days
+            {sameDayCount > 0 && <span className="text-red-700 font-semibold"> · {sameDayCount} same-day</span>}
+          </p>
+        </div>
+        <div className="inline-flex rounded-full bg-gray-900/8 p-1 self-start">
+          {(
+            [
+              ["list", List, "List"],
+              ["calendar", CalendarDays, "Calendar"],
+            ] as const
+          ).map(([id, Icon, label]) => (
+            <button
+              key={id}
+              onClick={() => setView(id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-display font-semibold transition-colors ${
+                view === id ? "bg-gray-900 text-white" : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              <Icon size={14} /> {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {view === "list" ? (
+        upcoming.length === 0 ? (
+          <div className="text-center py-10 text-gray-500 text-sm">
+            <Sparkles size={24} className="mx-auto mb-2 text-gray-400" />
+            No checkouts in the next {UPCOMING_DAYS} days. Add a property&apos;s iCal link and sync to see jobs here.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {upcoming.map((job) => (
+              <JobRow key={job.id} job={job} {...actions} />
+            ))}
+          </div>
+        )
+      ) : (
+        <MonthCalendar jobs={jobs} today={today} {...actions} />
+      )}
+    </div>
+  );
+}
+
+function JobRow({ job, properties, cleaners, statuses, send, onToggleDone, onSend }: { job: CleaningJob } & JobActions) {
+  const property = properties[job.propertyId];
+  const cleaner = property?.defaultCleanerId ? cleaners[property.defaultCleanerId] : undefined;
+  const status = statuses[job.id];
+  const sending = send[job.id];
+  const done = status?.done ?? false;
+
+  return (
+    <div
+      className={`rounded-xl border px-4 py-3.5 transition-opacity ${
+        job.sameDay && !done ? "bg-red-50 border-red-200" : "bg-white border-pink-200"
+      } ${done ? "opacity-60" : ""}`}
+    >
+      <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className={`font-semibold text-sm text-gray-900 ${done ? "line-through" : ""}`}>{property?.name}</p>
+            {job.sameDay && (
+              <span className="inline-flex items-center gap-1 bg-red-600 text-white text-[10px] font-display font-bold uppercase tracking-wide px-2 py-0.5 rounded-full">
+                <AlertTriangle size={10} /> Same-day turnover
+              </span>
+            )}
+            {done && (
+              <span className="bg-gray-900 text-white text-[10px] font-display font-bold uppercase tracking-wide px-2 py-0.5 rounded-full">
+                Done
+              </span>
+            )}
+          </div>
+          <dl className="mt-1.5 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1 text-xs">
+            <div>
+              <dt className="text-gray-500">Checkout</dt>
+              <dd className="text-gray-900 font-medium">{formatDate(job.checkout)}</dd>
+            </div>
+            <div>
+              <dt className="text-gray-500">Next check-in</dt>
+              <dd className="text-gray-900 font-medium">{job.nextCheckIn ? formatDate(job.nextCheckIn) : "None booked"}</dd>
+            </div>
+            <div>
+              <dt className="text-gray-500">Turnover window</dt>
+              <dd className={`font-medium ${job.sameDay ? "text-red-700" : "text-gray-900"}`}>{turnoverLabel(job)}</dd>
+            </div>
+            <div>
+              <dt className="text-gray-500">Cleaner</dt>
+              <dd className={cleaner ? "text-gray-900 font-medium" : "text-gray-400"}>{cleaner?.name ?? "Not assigned"}</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+          <button
+            onClick={() => onToggleDone(job)}
+            className={`${smallButton} ${
+              done ? "bg-gray-900/8 text-gray-700 hover:bg-gray-900/15" : "bg-gray-900 text-white hover:bg-gray-800"
+            }`}
+          >
+            <Check size={13} /> {done ? "Undo" : "Mark done"}
+          </button>
+          <button
+            onClick={() => onSend(job)}
+            disabled={!cleaner || sending?.status === "sending"}
+            title={cleaner ? `Email ${cleaner.email}` : "Assign a default cleaner to this property first"}
+            className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}
+          >
+            {sending?.status === "sending" ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+            {status?.sentAt ? "Resend" : "Send to cleaner"}
+          </button>
+        </div>
+      </div>
+
+      {sending?.status === "error" ? (
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-red-700">
+          <AlertTriangle size={13} className="shrink-0 mt-px" /> {sending.error}
+        </p>
+      ) : status?.sentAt ? (
+        <p className="mt-2 text-xs text-gray-500">
+          Sent to {cleaner?.name ?? "cleaner"}{" "}
+          {new Date(status.sentAt).toLocaleString("en-NZ", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+        </p>
+      ) : !cleaner ? (
+        <p className="mt-2 text-xs text-gray-500">Assign a default cleaner to this property to send the job.</p>
+      ) : null}
+    </div>
+  );
+}
+
+function MonthCalendar({ jobs, today, ...actions }: { jobs: CleaningJob[]; today: string } & JobActions) {
+  const [cursor, setCursor] = useState(() => {
+    const [y, m] = today.split("-").map(Number);
+    return { year: y, month: m - 1 };
+  });
+  const [selected, setSelected] = useState(today);
+
+  const first = monthStart(cursor.year, cursor.month);
+  const leading = weekdayMondayFirst(first);
+  const total = daysInMonth(cursor.year, cursor.month);
+  const cells: (string | null)[] = [
+    ...Array<null>(leading).fill(null),
+    ...Array.from({ length: total }, (_, i) => addDays(first, i)),
+  ];
+  while (cells.length % 7 !== 0) cells.push(null);
+
+  const byDate = useMemo(() => {
+    const map: Record<string, CleaningJob[]> = {};
+    for (const job of jobs) (map[job.checkout] ??= []).push(job);
+    return map;
+  }, [jobs]);
+
+  const shiftMonth = (delta: number) =>
+    setCursor(({ year, month }) => {
+      const m = month + delta;
+      return { year: year + Math.floor(m / 12), month: ((m % 12) + 12) % 12 };
+    });
+
+  const monthLabel = new Date(Date.UTC(cursor.year, cursor.month, 1)).toLocaleDateString("en-NZ", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const selectedJobs = byDate[selected] ?? [];
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-3">
+        <button onClick={() => shiftMonth(-1)} className="p-2 rounded-full text-gray-600 hover:bg-gold-600" aria-label="Previous month">
+          <ChevronLeft size={18} />
+        </button>
+        <p className="font-display font-semibold text-gray-900">{monthLabel}</p>
+        <button onClick={() => shiftMonth(1)} className="p-2 rounded-full text-gray-600 hover:bg-gold-600" aria-label="Next month">
+          <ChevronRight size={18} />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-display font-semibold text-gray-500 uppercase tracking-wide mb-1">
+        {WEEKDAYS.map((d) => (
+          <div key={d}>{d}</div>
+        ))}
+      </div>
+      <div className="grid grid-cols-7 gap-1">
+        {cells.map((date, i) => {
+          if (!date) return <div key={i} />;
+          const dayJobs = byDate[date] ?? [];
+          const isToday = date === today;
+          const isSelected = date === selected;
+          return (
+            <button
+              key={date}
+              onClick={() => setSelected(date)}
+              className={`min-h-[64px] sm:min-h-[84px] rounded-lg border p-1 sm:p-1.5 text-left flex flex-col gap-1 transition-colors ${
+                isSelected ? "border-gray-900 bg-gold-600/40" : "border-pink-100 hover:bg-navy-800"
+              }`}
+            >
+              <span
+                className={`text-[11px] font-semibold w-5 h-5 rounded-full flex items-center justify-center ${
+                  isToday ? "bg-gray-900 text-white" : "text-gray-700"
+                }`}
+              >
+                {Number(date.slice(8))}
+              </span>
+              {dayJobs.slice(0, 2).map((job) => {
+                const done = actions.statuses[job.id]?.done;
+                return (
+                  <span
+                    key={job.id}
+                    className={`hidden sm:block truncate text-[10px] font-medium px-1.5 py-0.5 rounded ${
+                      done
+                        ? "bg-gray-900/8 text-gray-500 line-through"
+                        : job.sameDay
+                          ? "bg-red-600 text-white"
+                          : "bg-gray-900 text-white"
+                    }`}
+                  >
+                    {actions.properties[job.propertyId]?.name}
+                  </span>
+                );
+              })}
+              {dayJobs.length > 0 && (
+                <span className="sm:hidden flex gap-0.5">
+                  {dayJobs.map((job) => (
+                    <span key={job.id} className={`w-1.5 h-1.5 rounded-full ${job.sameDay ? "bg-red-600" : "bg-gray-900"}`} />
+                  ))}
+                </span>
+              )}
+              {dayJobs.length > 2 && <span className="hidden sm:block text-[10px] text-gray-500">+{dayJobs.length - 2} more</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-5">
+        <p className="text-xs font-display font-semibold text-gray-500 uppercase tracking-widest mb-2">
+          {formatDate(selected, true)}
+        </p>
+        {selectedJobs.length === 0 ? (
+          <p className="text-sm text-gray-500">No checkouts on this day.</p>
+        ) : (
+          <div className="space-y-3">
+            {selectedJobs.map((job) => (
+              <JobRow key={job.id} job={job} {...actions} />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

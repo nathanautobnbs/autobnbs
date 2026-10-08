@@ -1,0 +1,101 @@
+import type { Booking, Cleaner, CleaningData, JobStatus, SchedulerProperty } from "./types";
+
+// Everything the scheduler reads or writes goes through this interface.
+// Methods are async and table-shaped so a Supabase implementation can drop
+// in by swapping `cleaningRepository` below — no component changes needed.
+export interface CleaningRepository {
+  load(): Promise<CleaningData>;
+  saveProperty(property: SchedulerProperty): Promise<void>;
+  // Cascades to the property's bookings and job statuses.
+  deleteProperty(id: string): Promise<void>;
+  markPropertySynced(id: string, at: string): Promise<void>;
+  saveCleaner(cleaner: Cleaner): Promise<void>;
+  // Clears it as any property's default (ON DELETE SET NULL).
+  deleteCleaner(id: string): Promise<void>;
+  replaceBookings(propertyId: string, bookings: Booking[]): Promise<void>;
+  saveJobStatus(status: JobStatus): Promise<void>;
+}
+
+const KEYS = {
+  properties: "autobnbs.cleaning.properties",
+  cleaners: "autobnbs.cleaning.cleaners",
+  bookings: "autobnbs.cleaning.bookings",
+  statuses: "autobnbs.cleaning.statuses",
+} as const;
+
+// Storage can be unavailable (private mode, blocked site data) — reads
+// fall back to empty and failed writes surface to the caller.
+function read<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function write(key: string, value: unknown): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    throw new Error("Couldn't save — your browser is blocking local storage for this site.");
+  }
+}
+
+const upsert = <T extends { id: string }>(rows: T[], row: T): T[] =>
+  rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row];
+
+export const localStorageRepository: CleaningRepository = {
+  async load() {
+    return {
+      properties: read<SchedulerProperty[]>(KEYS.properties, []),
+      cleaners: read<Cleaner[]>(KEYS.cleaners, []),
+      bookings: read<Record<string, Booking[]>>(KEYS.bookings, {}),
+      statuses: read<Record<string, JobStatus>>(KEYS.statuses, {}),
+    };
+  },
+
+  async saveProperty(property) {
+    write(KEYS.properties, upsert(read<SchedulerProperty[]>(KEYS.properties, []), property));
+  },
+
+  async deleteProperty(id) {
+    write(KEYS.properties, read<SchedulerProperty[]>(KEYS.properties, []).filter((p) => p.id !== id));
+    const bookings = read<Record<string, Booking[]>>(KEYS.bookings, {});
+    delete bookings[id];
+    write(KEYS.bookings, bookings);
+    const statuses = read<Record<string, JobStatus>>(KEYS.statuses, {});
+    for (const jobId of Object.keys(statuses)) {
+      if (jobId.startsWith(`${id}:`)) delete statuses[jobId];
+    }
+    write(KEYS.statuses, statuses);
+  },
+
+  async markPropertySynced(id, at) {
+    const properties = read<SchedulerProperty[]>(KEYS.properties, []);
+    write(KEYS.properties, properties.map((p) => (p.id === id ? { ...p, lastSyncedAt: at } : p)));
+  },
+
+  async saveCleaner(cleaner) {
+    write(KEYS.cleaners, upsert(read<Cleaner[]>(KEYS.cleaners, []), cleaner));
+  },
+
+  async deleteCleaner(id) {
+    write(KEYS.cleaners, read<Cleaner[]>(KEYS.cleaners, []).filter((c) => c.id !== id));
+    const properties = read<SchedulerProperty[]>(KEYS.properties, []);
+    write(
+      KEYS.properties,
+      properties.map((p) => (p.defaultCleanerId === id ? { ...p, defaultCleanerId: null } : p))
+    );
+  },
+
+  async replaceBookings(propertyId, bookings) {
+    write(KEYS.bookings, { ...read<Record<string, Booking[]>>(KEYS.bookings, {}), [propertyId]: bookings });
+  },
+
+  async saveJobStatus(status) {
+    write(KEYS.statuses, { ...read<Record<string, JobStatus>>(KEYS.statuses, {}), [status.jobId]: status });
+  },
+};
+
+export const cleaningRepository: CleaningRepository = localStorageRepository;
