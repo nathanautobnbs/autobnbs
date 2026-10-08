@@ -1,0 +1,154 @@
+"use client";
+
+import { useState } from "react";
+import { X } from "lucide-react";
+import type { Cleaner, ManualJob, SchedulerProperty } from "@/lib/cleaning/types";
+import { isISODate, isTime, todayISO } from "@/lib/cleaning/dates";
+import { iconButton, inputClass, labelClass, primaryButton } from "./ui";
+
+type Draft = { propertyId: string; date: string; time: string; cleanerId: string; note: string };
+
+// Adds a manual job, or edits one when `initial` is given.
+export default function ManualJobForm({
+  initial,
+  properties,
+  cleaners,
+  onSave,
+  onCancel,
+}: {
+  initial: ManualJob | null;
+  properties: SchedulerProperty[];
+  cleaners: Cleaner[];
+  onSave: (job: ManualJob) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<Draft>(() => {
+    if (initial) {
+      return {
+        propertyId: initial.propertyId,
+        date: initial.date,
+        time: initial.time ?? "",
+        cleanerId: initial.cleanerId ?? "",
+        note: initial.note,
+      };
+    }
+    const first = properties[0];
+    return {
+      propertyId: first?.id ?? "",
+      date: todayISO(),
+      time: "",
+      cleanerId: first?.defaultCleanerId ?? "",
+      note: "",
+    };
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // Picking a property resets the cleaner to that property's default.
+  const changeProperty = (propertyId: string) => {
+    const property = properties.find((p) => p.id === propertyId);
+    setDraft({ ...draft, propertyId, cleanerId: property?.defaultCleanerId ?? "" });
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!properties.some((p) => p.id === draft.propertyId)) return setError("Choose a property.");
+    if (!isISODate(draft.date)) return setError("Choose a date for the clean.");
+    if (draft.time && !isTime(draft.time)) return setError("That time isn't valid.");
+
+    setSaving(true);
+    try {
+      await onSave({
+        id: initial?.id ?? crypto.randomUUID(),
+        propertyId: draft.propertyId,
+        date: draft.date,
+        time: draft.time || null,
+        cleanerId: draft.cleanerId || null,
+        note: draft.note.trim(),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save the clean.");
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="rounded-xl bg-gold-600/40 border border-pink-200 p-4 mb-5 space-y-3">
+      <div className="flex items-center justify-between">
+        <p className="font-display font-semibold text-sm text-gray-900">
+          {initial ? "Edit scheduled clean" : "Schedule a clean"}
+        </p>
+        <button type="button" onClick={onCancel} className={iconButton} aria-label="Cancel">
+          <X size={18} />
+        </button>
+      </div>
+
+      <div className="grid sm:grid-cols-2 gap-3">
+        <label className="block">
+          <span className={labelClass}>Property</span>
+          <select value={draft.propertyId} onChange={(e) => changeProperty(e.target.value)} className={inputClass}>
+            {properties.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className={labelClass}>Cleaner</span>
+          <select
+            value={draft.cleanerId}
+            onChange={(e) => setDraft({ ...draft, cleanerId: e.target.value })}
+            className={inputClass}
+          >
+            <option value="">Not assigned</option>
+            {cleaners.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className={labelClass}>Date</span>
+          <input
+            type="date"
+            required
+            value={draft.date}
+            onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+            className={inputClass}
+          />
+        </label>
+        <label className="block">
+          <span className={labelClass}>
+            Time <span className="font-normal text-gray-400">(optional)</span>
+          </span>
+          <input
+            type="time"
+            value={draft.time}
+            onChange={(e) => setDraft({ ...draft, time: e.target.value })}
+            className={inputClass}
+          />
+        </label>
+      </div>
+
+      <label className="block">
+        <span className={labelClass}>
+          Note <span className="font-normal text-gray-400">(optional)</span>
+        </span>
+        <input
+          value={draft.note}
+          onChange={(e) => setDraft({ ...draft, note: e.target.value })}
+          placeholder="e.g. Deep clean, including oven and windows"
+          maxLength={300}
+          className={inputClass}
+        />
+      </label>
+
+      {error && <p className="text-sm text-red-700">{error}</p>}
+      <button type="submit" disabled={saving} className={primaryButton}>
+        {initial ? "Save changes" : "Schedule clean"}
+      </button>
+    </form>
+  );
+}

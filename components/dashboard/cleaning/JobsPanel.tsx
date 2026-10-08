@@ -1,18 +1,33 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { AlertTriangle, CalendarDays, Check, ChevronLeft, ChevronRight, List, Loader2, Send, Sparkles } from "lucide-react";
-import type { Cleaner, CleaningJob, JobStatus, SchedulerProperty, Stay } from "@/lib/cleaning/types";
+import { useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  CalendarDays,
+  CalendarPlus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  List,
+  Loader2,
+  Pencil,
+  Send,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import type { Cleaner, CleaningJob, JobStatus, ManualJob, SchedulerProperty, Stay } from "@/lib/cleaning/types";
 import {
   addDays,
   daysBetween,
   daysInMonth,
   formatDate,
+  formatTime,
   monthStart,
   todayISO,
   weekdayMondayFirst,
 } from "@/lib/cleaning/dates";
-import { smallButton, sectionHeading } from "./ui";
+import ManualJobForm from "./ManualJobForm";
+import { iconButton, secondaryButton, smallButton, sectionHeading } from "./ui";
 
 const UPCOMING_DAYS = 30;
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -26,6 +41,8 @@ type JobActions = {
   send: Record<string, SendState>;
   onToggleDone: (job: CleaningJob) => void;
   onSend: (job: CleaningJob) => void;
+  onEdit: (job: CleaningJob) => void;
+  onDelete: (job: CleaningJob) => Promise<void>;
 };
 
 function turnoverLabel(job: CleaningJob): string {
@@ -37,16 +54,47 @@ function turnoverLabel(job: CleaningJob): string {
 export default function JobsPanel({
   jobs,
   stays,
+  manualJobs,
+  onSaveManual,
+  onDeleteManual,
   ...actions
-}: { jobs: CleaningJob[]; stays: Stay[] } & JobActions) {
+}: {
+  jobs: CleaningJob[];
+  stays: Stay[];
+  manualJobs: ManualJob[];
+  onSaveManual: (job: ManualJob) => Promise<void>;
+  onDeleteManual: (id: string) => Promise<void>;
+} & Omit<JobActions, "onEdit" | "onDelete">) {
   const [view, setView] = useState<"list" | "calendar">("list");
+  // null = closed, "new" = scheduling, otherwise the job being edited.
+  const [editing, setEditing] = useState<ManualJob | "new" | null>(null);
+  const formAnchor = useRef<HTMLDivElement>(null);
   const today = todayISO();
+  const propertyList = Object.values(actions.properties);
 
   const upcoming = useMemo(() => {
     const until = addDays(today, UPCOMING_DAYS);
-    return jobs.filter((j) => j.checkout >= today && j.checkout <= until);
+    return jobs.filter((j) => j.date >= today && j.date <= until);
   }, [jobs, today]);
   const sameDayCount = upcoming.filter((j) => j.sameDay).length;
+
+  const openForm = (target: ManualJob | "new") => {
+    setEditing(target);
+    requestAnimationFrame(() => formAnchor.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+  };
+
+  const rowActions: JobActions = {
+    ...actions,
+    onEdit: (job) => {
+      const manual = manualJobs.find((m) => m.id === job.manualJobId);
+      if (manual) openForm(manual);
+    },
+    onDelete: async (job) => {
+      if (!job.manualJobId) return;
+      if (editing !== "new" && editing?.id === job.manualJobId) setEditing(null);
+      await onDeleteManual(job.manualJobId);
+    },
+  };
 
   return (
     <div className="glass-card rounded-2xl p-6">
@@ -58,52 +106,95 @@ export default function JobsPanel({
             {sameDayCount > 0 && <span className="text-red-700 font-semibold"> · {sameDayCount} same-day</span>}
           </p>
         </div>
-        <div className="inline-flex rounded-full bg-gray-900/8 p-1 self-start">
-          {(
-            [
-              ["list", List, "List"],
-              ["calendar", CalendarDays, "Calendar"],
-            ] as const
-          ).map(([id, Icon, label]) => (
-            <button
-              key={id}
-              onClick={() => setView(id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-display font-semibold transition-colors ${
-                view === id ? "bg-gray-900 text-white" : "text-gray-600 hover:text-gray-900"
-              }`}
-            >
-              <Icon size={14} /> {label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            onClick={() => openForm("new")}
+            disabled={propertyList.length === 0 || editing !== null}
+            title={propertyList.length === 0 ? "Add a property first" : undefined}
+            className={secondaryButton}
+          >
+            <CalendarPlus size={15} /> Schedule a clean
+          </button>
+          <div className="inline-flex rounded-full bg-gray-900/8 p-1">
+            {(
+              [
+                ["list", List, "List"],
+                ["calendar", CalendarDays, "Calendar"],
+              ] as const
+            ).map(([id, Icon, label]) => (
+              <button
+                key={id}
+                onClick={() => setView(id)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-display font-semibold transition-colors ${
+                  view === id ? "bg-gray-900 text-white" : "text-gray-600 hover:text-gray-900"
+                }`}
+              >
+                <Icon size={14} /> {label}
+              </button>
+            ))}
+          </div>
         </div>
+      </div>
+
+      <div ref={formAnchor} className="scroll-mt-28">
+        {editing && (
+          <ManualJobForm
+            key={editing === "new" ? "new" : editing.id}
+            initial={editing === "new" ? null : editing}
+            properties={propertyList}
+            cleaners={Object.values(actions.cleaners)}
+            onSave={async (job) => {
+              await onSaveManual(job);
+              setEditing(null);
+            }}
+            onCancel={() => setEditing(null)}
+          />
+        )}
       </div>
 
       {view === "list" ? (
         upcoming.length === 0 ? (
           <div className="text-center py-10 text-gray-500 text-sm">
             <Sparkles size={24} className="mx-auto mb-2 text-gray-400" />
-            No checkouts in the next {UPCOMING_DAYS} days. Add a property&apos;s iCal link and sync to see jobs here.
+            No cleans in the next {UPCOMING_DAYS} days. Sync a property&apos;s iCal link, or schedule a clean yourself.
           </div>
         ) : (
           <div className="space-y-3">
             {upcoming.map((job) => (
-              <JobRow key={job.id} job={job} {...actions} />
+              <JobRow key={job.id} job={job} {...rowActions} />
             ))}
           </div>
         )
       ) : (
-        <MonthCalendar jobs={jobs} stays={stays} today={today} {...actions} />
+        <MonthCalendar jobs={jobs} stays={stays} today={today} {...rowActions} />
       )}
     </div>
   );
 }
 
-function JobRow({ job, properties, cleaners, statuses, send, onToggleDone, onSend }: { job: CleaningJob } & JobActions) {
+const tagClass = "text-[10px] font-display font-bold uppercase tracking-wide px-2 py-0.5 rounded-full";
+
+function JobRow({
+  job,
+  properties,
+  cleaners,
+  statuses,
+  send,
+  onToggleDone,
+  onSend,
+  onEdit,
+  onDelete,
+}: { job: CleaningJob } & JobActions) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const property = properties[job.propertyId];
-  const cleaner = property?.defaultCleanerId ? cleaners[property.defaultCleanerId] : undefined;
+  const cleaner = job.cleanerId ? cleaners[job.cleanerId] : undefined;
   const status = statuses[job.id];
   const sending = send[job.id];
   const done = status?.done ?? false;
+  const manual = job.source === "manual";
+  const noCleanerHint = manual
+    ? "Edit this clean to assign a cleaner"
+    : "Assign a default cleaner to this property first";
 
   return (
     <div
@@ -115,35 +206,40 @@ function JobRow({ job, properties, cleaners, statuses, send, onToggleDone, onSen
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <p className={`font-semibold text-sm text-gray-900 ${done ? "line-through" : ""}`}>{property?.name}</p>
+            {manual && <span className={`${tagClass} border border-gray-900/30 text-gray-700`}>Manual</span>}
             {job.sameDay && (
-              <span className="inline-flex items-center gap-1 bg-red-600 text-white text-[10px] font-display font-bold uppercase tracking-wide px-2 py-0.5 rounded-full">
+              <span className={`${tagClass} inline-flex items-center gap-1 bg-red-600 text-white`}>
                 <AlertTriangle size={10} /> Same-day turnover
               </span>
             )}
-            {done && (
-              <span className="bg-gray-900 text-white text-[10px] font-display font-bold uppercase tracking-wide px-2 py-0.5 rounded-full">
-                Done
-              </span>
-            )}
+            {done && <span className={`${tagClass} bg-gray-900 text-white`}>Done</span>}
           </div>
           <dl className="mt-1.5 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1 text-xs">
             <div>
-              <dt className="text-gray-500">Checkout</dt>
-              <dd className="text-gray-900 font-medium">{formatDate(job.checkout)}</dd>
+              <dt className="text-gray-500">{manual ? "Clean on" : "Checkout"}</dt>
+              <dd className="text-gray-900 font-medium">{formatDate(job.date)}</dd>
             </div>
             <div>
               <dt className="text-gray-500">Next check-in</dt>
               <dd className="text-gray-900 font-medium">{job.nextCheckIn ? formatDate(job.nextCheckIn) : "None booked"}</dd>
             </div>
-            <div>
-              <dt className="text-gray-500">Turnover window</dt>
-              <dd className={`font-medium ${job.sameDay ? "text-red-700" : "text-gray-900"}`}>{turnoverLabel(job)}</dd>
-            </div>
+            {manual ? (
+              <div>
+                <dt className="text-gray-500">Time</dt>
+                <dd className="text-gray-900 font-medium">{job.time ? formatTime(job.time) : "Any time"}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt className="text-gray-500">Turnover window</dt>
+                <dd className={`font-medium ${job.sameDay ? "text-red-700" : "text-gray-900"}`}>{turnoverLabel(job)}</dd>
+              </div>
+            )}
             <div>
               <dt className="text-gray-500">Cleaner</dt>
               <dd className={cleaner ? "text-gray-900 font-medium" : "text-gray-400"}>{cleaner?.name ?? "Not assigned"}</dd>
             </div>
           </dl>
+          {job.note && <p className="mt-1.5 text-xs text-gray-700">Note: {job.note}</p>}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 lg:justify-end">
@@ -160,7 +256,7 @@ function JobRow({ job, properties, cleaners, statuses, send, onToggleDone, onSen
             disabled={!cleaner || !property?.address || sending?.status === "sending"}
             title={
               !cleaner
-                ? "Assign a default cleaner to this property first"
+                ? noCleanerHint
                 : !property?.address
                   ? "Add this property's street address first"
                   : `Email ${cleaner.email}`
@@ -170,6 +266,29 @@ function JobRow({ job, properties, cleaners, statuses, send, onToggleDone, onSen
             {sending?.status === "sending" ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
             {status?.sentAt ? "Resend" : "Send to cleaner"}
           </button>
+          {manual &&
+            (confirmDelete ? (
+              <>
+                <button
+                  onClick={() => onDelete(job).catch(() => setConfirmDelete(false))}
+                  className={`${smallButton} bg-red-600 text-white hover:bg-red-700`}
+                >
+                  Delete
+                </button>
+                <button onClick={() => setConfirmDelete(false)} className={`${smallButton} text-gray-600 hover:bg-gold-600`}>
+                  Keep
+                </button>
+              </>
+            ) : (
+              <span className="flex">
+                <button onClick={() => onEdit(job)} className={iconButton} aria-label="Edit this clean">
+                  <Pencil size={14} />
+                </button>
+                <button onClick={() => setConfirmDelete(true)} className={iconButton} aria-label="Delete this clean">
+                  <Trash2 size={14} />
+                </button>
+              </span>
+            ))}
         </div>
       </div>
 
@@ -183,7 +302,7 @@ function JobRow({ job, properties, cleaners, statuses, send, onToggleDone, onSen
           {new Date(status.sentAt).toLocaleString("en-NZ", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
         </p>
       ) : !cleaner ? (
-        <p className="mt-2 text-xs text-gray-500">Assign a default cleaner to this property to send the job.</p>
+        <p className="mt-2 text-xs text-gray-500">{noCleanerHint} to send the job.</p>
       ) : !property?.address ? (
         <p className="mt-2 text-xs text-gray-500">Add this property&apos;s street address to send the job.</p>
       ) : null}
@@ -264,7 +383,7 @@ function MonthCalendar({
 
   const byDate = useMemo(() => {
     const map: Record<string, CleaningJob[]> = {};
-    for (const job of jobs) (map[job.checkout] ??= []).push(job);
+    for (const job of jobs) (map[job.date] ??= []).push(job);
     return map;
   }, [jobs]);
 
@@ -340,9 +459,12 @@ function MonthCalendar({
                                 ? "bg-gray-900/8 text-gray-500 line-through"
                                 : job.sameDay
                                   ? "bg-red-600 text-white"
-                                  : "bg-gray-900 text-white"
+                                  : job.source === "manual"
+                                    ? "bg-white border border-gray-900 text-gray-900"
+                                    : "bg-gray-900 text-white"
                             }`}
                           >
+                            {job.time && `${formatTime(job.time)} `}
                             {actions.properties[job.propertyId]?.name}
                           </span>
                         );
@@ -350,7 +472,12 @@ function MonthCalendar({
                       {dayJobs.length > 0 && (
                         <span className="sm:hidden flex gap-0.5">
                           {dayJobs.map((job) => (
-                            <span key={job.id} className={`w-1.5 h-1.5 rounded-full ${job.sameDay ? "bg-red-600" : "bg-gray-900"}`} />
+                            <span
+                              key={job.id}
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                job.sameDay ? "bg-red-600" : job.source === "manual" ? "border border-gray-900" : "bg-gray-900"
+                              }`}
+                            />
                           ))}
                         </span>
                       )}
@@ -395,7 +522,10 @@ function MonthCalendar({
           <span className="w-5 h-2.5 rounded-full bg-pink-200/80" /> Guest stay (check-in to checkout)
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm bg-gray-900" /> Cleaning job
+          <span className="w-2.5 h-2.5 rounded-sm bg-gray-900" /> Checkout clean
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-sm border border-gray-900 bg-white" /> Manual clean
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-sm bg-red-600" /> Same-day turnover
@@ -407,7 +537,7 @@ function MonthCalendar({
           {formatDate(selected, true)}
         </p>
         {selectedJobs.length === 0 ? (
-          <p className="text-sm text-gray-500">No checkouts on this day.</p>
+          <p className="text-sm text-gray-500">No cleans on this day.</p>
         ) : (
           <div className="space-y-3">
             {selectedJobs.map((job) => (

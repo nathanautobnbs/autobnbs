@@ -41,19 +41,39 @@ export type JobStatus = {
   sentAt: string | null; // ISO timestamp of the last "Send to cleaner"
 };
 
-// Derived from bookings on every render, never stored — only its status is.
-export type CleaningJob = {
-  id: string; // `${propertyId}:${checkout}`, stable across syncs
+// A clean the host schedules by hand (e.g. a deep clean), as opposed to
+// one derived from an iCal checkout. Stored as-is.
+export type ManualJob = {
+  id: string;
   propertyId: string;
-  checkout: ISODate;
+  date: ISODate;
+  time: string | null; // "HH:MM", 24-hour
+  cleanerId: string | null;
+  note: string;
+};
+
+// Derived on every render from bookings (iCal jobs) and manual jobs —
+// only its status is stored.
+export type CleaningJob = {
+  // `${propertyId}:${checkout}` for iCal jobs (stable across syncs),
+  // `manual:${manualJobId}` for manual ones.
+  id: string;
+  source: "ical" | "manual";
+  manualJobId: string | null;
+  propertyId: string;
+  date: ISODate; // the checkout date for iCal jobs
+  time: string | null;
+  cleanerId: string | null; // the property's default for iCal jobs
+  note: string;
   nextCheckIn: ISODate | null;
   turnoverDays: number | null;
-  sameDay: boolean;
+  sameDay: boolean; // checkout and next check-in on the same day (iCal only)
 };
 
 export type CleaningData = {
   properties: SchedulerProperty[];
   cleaners: Cleaner[];
   bookings: Record<string, Booking[]>; // by property id
+  manualJobs: ManualJob[];
   statuses: Record<string, JobStatus>; // by job id
 };

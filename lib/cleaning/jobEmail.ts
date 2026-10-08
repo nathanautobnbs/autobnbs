@@ -1,4 +1,4 @@
-import { formatDate } from "./dates";
+import { formatDate, formatTime } from "./dates";
 import { describeTurnover } from "./jobs";
 
 const escapeHtml = (s: string) =>
@@ -22,9 +22,13 @@ export function buildJobEmail(job: {
   propertyName: string;
   address: string;
   notes: string;
-  checkout: string;
+  kind: "ical" | "manual";
+  date: string; // checkout date for iCal jobs
+  time: string | null;
+  jobNote: string;
   nextCheckIn: string | null;
 }): string {
+  const manual = job.kind === "manual";
   // Values are HTML, so everything user-supplied is escaped here.
   const rows: [string, string][] = [
     ["Property", escapeHtml(job.propertyName)],
@@ -36,11 +40,16 @@ export function buildJobEmail(job: {
           ],
         ] as [string, string][])
       : []),
-    ["Checkout", formatDate(job.checkout, true)],
+    [manual ? "Clean on" : "Checkout", formatDate(job.date, true)],
+    ...(job.time ? ([["Time", formatTime(job.time)]] as [string, string][]) : []),
+    ...(job.jobNote ? ([["This clean", escapeHtml(job.jobNote)]] as [string, string][]) : []),
     ["Next check-in", job.nextCheckIn ? formatDate(job.nextCheckIn, true) : "None booked yet"],
-    ["Turnover window", describeTurnover(job.checkout, job.nextCheckIn)],
+    // A turnover window only applies to a checkout clean.
+    ...(manual
+      ? []
+      : ([["Turnover window", describeTurnover(job.date, job.nextCheckIn)]] as [string, string][])),
   ];
-  const sameDay = job.nextCheckIn === job.checkout;
+  const sameDay = !manual && job.nextCheckIn === job.date;
 
   return `<!DOCTYPE html>
 <html lang="en">

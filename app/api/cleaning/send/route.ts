@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
-import { formatDate, isISODate } from "@/lib/cleaning/dates";
+import { formatDate, formatTime, isISODate, isTime } from "@/lib/cleaning/dates";
 import { buildJobEmail, clean, cleanMultiline } from "@/lib/cleaning/jobEmail";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
@@ -34,13 +34,21 @@ export async function POST(req: NextRequest) {
   const propertyName = clean(body?.propertyName, 120);
   const address = clean(body?.propertyAddress, 200);
   const notes = cleanMultiline(body?.propertyNotes, 1000);
-  const checkout = body?.checkout;
+  const kind = body?.kind === "manual" ? "manual" : "ical";
+  const date = body?.date;
+  const time = body?.time ?? null;
+  const jobNote = clean(body?.jobNote, 300);
   const nextCheckIn = body?.nextCheckIn ?? null;
 
   if (!EMAIL_RE.test(cleanerEmail)) {
     return NextResponse.json({ error: "This cleaner doesn't have a valid email address." }, { status: 400 });
   }
-  if (!propertyName || !isISODate(checkout) || (nextCheckIn !== null && !isISODate(nextCheckIn))) {
+  if (
+    !propertyName ||
+    !isISODate(date) ||
+    (time !== null && !isTime(time)) ||
+    (nextCheckIn !== null && !isISODate(nextCheckIn))
+  ) {
     return NextResponse.json({ error: "Job details are incomplete." }, { status: 400 });
   }
   if (!address) {
@@ -55,8 +63,8 @@ export async function POST(req: NextRequest) {
     const { error } = await resend.emails.send({
       from: "AutoBNBs <contact@autobnbs.com>",
       to: [cleanerEmail],
-      subject: `Cleaning job: ${propertyName}, ${formatDate(checkout)}`,
-      html: buildJobEmail({ cleanerName, propertyName, address, notes, checkout, nextCheckIn }),
+      subject: `Cleaning job: ${propertyName}, ${formatDate(date)}${time ? ` at ${formatTime(time)}` : ""}`,
+      html: buildJobEmail({ cleanerName, propertyName, address, notes, kind, date, time, jobNote, nextCheckIn }),
     });
     if (error) {
       console.error("Resend rejected cleaning job email:", error.message);

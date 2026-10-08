@@ -88,7 +88,7 @@ export default function CleaningScheduler() {
 
   const sendToCleaner = async (job: CleaningJob) => {
     const property = data?.properties.find((p) => p.id === job.propertyId);
-    const cleaner = data?.cleaners.find((c) => c.id === property?.defaultCleanerId);
+    const cleaner = data?.cleaners.find((c) => c.id === job.cleanerId);
     if (!property?.address || !cleaner) return;
 
     setSend((s) => ({ ...s, [job.id]: { status: "sending" } }));
@@ -102,7 +102,10 @@ export default function CleaningScheduler() {
           propertyName: property.name,
           propertyAddress: property.address,
           propertyNotes: property.notes,
-          checkout: job.checkout,
+          kind: job.source,
+          date: job.date,
+          time: job.time,
+          jobNote: job.note,
           nextCheckIn: job.nextCheckIn,
         }),
       });
@@ -126,7 +129,7 @@ export default function CleaningScheduler() {
     }
   };
 
-  const jobs = useMemo(() => (data ? buildJobs(data.properties, data.bookings) : []), [data]);
+  const jobs = useMemo(() => (data ? buildJobs(data.properties, data.bookings, data.manualJobs) : []), [data]);
   const stays = useMemo(() => (data ? buildStays(data.properties, data.bookings) : []), [data]);
   const lookups = useMemo(
     () => ({
@@ -157,6 +160,9 @@ export default function CleaningScheduler() {
       <JobsPanel
         jobs={jobs}
         stays={stays}
+        manualJobs={data.manualJobs}
+        onSaveManual={(job) => mutate(() => repo.saveManualJob(job))}
+        onDeleteManual={(id) => mutate(() => repo.deleteManualJob(id))}
         properties={lookups.properties}
         cleaners={lookups.cleaners}
         statuses={data.statuses}

@@ -45,6 +45,16 @@ export function formatDate(iso: ISODate, withYear = false): string {
   });
 }
 
+export function isTime(value: unknown): value is string {
+  return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+// "14:30" -> "2:30 pm"
+export function formatTime(time: string): string {
+  const [h, m] = time.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+}
+
 export function monthStart(year: number, month: number): ISODate {
   return `${year}-${pad(month + 1)}-01`;
 }

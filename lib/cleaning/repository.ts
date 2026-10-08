@@ -1,4 +1,5 @@
-import type { Booking, Cleaner, CleaningData, JobStatus, SchedulerProperty } from "./types";
+import { manualJobId } from "./jobs";
+import type { Booking, Cleaner, CleaningData, JobStatus, ManualJob, SchedulerProperty } from "./types";
 
 // Everything the scheduler reads or writes goes through this interface.
 // Methods are async and table-shaped so a Supabase implementation can drop
@@ -6,13 +7,17 @@ import type { Booking, Cleaner, CleaningData, JobStatus, SchedulerProperty } fro
 export interface CleaningRepository {
   load(): Promise<CleaningData>;
   saveProperty(property: SchedulerProperty): Promise<void>;
-  // Cascades to the property's bookings and job statuses.
+  // Cascades to the property's bookings, manual jobs and job statuses.
   deleteProperty(id: string): Promise<void>;
   markPropertySynced(id: string, at: string): Promise<void>;
   saveCleaner(cleaner: Cleaner): Promise<void>;
-  // Clears it as any property's default (ON DELETE SET NULL).
+  // Clears it as any property's default and any manual job's cleaner
+  // (ON DELETE SET NULL).
   deleteCleaner(id: string): Promise<void>;
   replaceBookings(propertyId: string, bookings: Booking[]): Promise<void>;
+  saveManualJob(job: ManualJob): Promise<void>;
+  // Cascades to the job's status.
+  deleteManualJob(id: string): Promise<void>;
   saveJobStatus(status: JobStatus): Promise<void>;
 }
 
@@ -20,6 +25,7 @@ const KEYS = {
   properties: "autobnbs.cleaning.properties",
   cleaners: "autobnbs.cleaning.cleaners",
   bookings: "autobnbs.cleaning.bookings",
+  manualJobs: "autobnbs.cleaning.manualJobs",
   statuses: "autobnbs.cleaning.statuses",
 } as const;
 
@@ -45,6 +51,14 @@ function write(key: string, value: unknown): void {
 const upsert = <T extends { id: string }>(rows: T[], row: T): T[] =>
   rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row];
 
+function deleteStatuses(shouldDelete: (jobId: string) => boolean): void {
+  const statuses = read<Record<string, JobStatus>>(KEYS.statuses, {});
+  for (const jobId of Object.keys(statuses)) {
+    if (shouldDelete(jobId)) delete statuses[jobId];
+  }
+  write(KEYS.statuses, statuses);
+}
+
 export const localStorageRepository: CleaningRepository = {
   async load() {
     return {
@@ -52,6 +66,7 @@ export const localStorageRepository: CleaningRepository = {
       properties: read<SchedulerProperty[]>(KEYS.properties, []).map((p) => ({ ...p, address: p.address ?? "", notes: p.notes ?? "" })),
       cleaners: read<Cleaner[]>(KEYS.cleaners, []),
       bookings: read<Record<string, Booking[]>>(KEYS.bookings, {}),
+      manualJobs: read<ManualJob[]>(KEYS.manualJobs, []),
       statuses: read<Record<string, JobStatus>>(KEYS.statuses, {}),
     };
   },
@@ -65,11 +80,12 @@ export const localStorageRepository: CleaningRepository = {
     const bookings = read<Record<string, Booking[]>>(KEYS.bookings, {});
     delete bookings[id];
     write(KEYS.bookings, bookings);
-    const statuses = read<Record<string, JobStatus>>(KEYS.statuses, {});
-    for (const jobId of Object.keys(statuses)) {
-      if (jobId.startsWith(`${id}:`)) delete statuses[jobId];
-    }
-    write(KEYS.statuses, statuses);
+
+    const manualJobs = read<ManualJob[]>(KEYS.manualJobs, []);
+    const removedManual = new Set(manualJobs.filter((j) => j.propertyId === id).map((j) => manualJobId(j.id)));
+    write(KEYS.manualJobs, manualJobs.filter((j) => j.propertyId !== id));
+
+    deleteStatuses((jobId) => jobId.startsWith(`${id}:`) || removedManual.has(jobId));
   },
 
   async markPropertySynced(id, at) {
@@ -88,10 +104,24 @@ export const localStorageRepository: CleaningRepository = {
       KEYS.properties,
       properties.map((p) => (p.defaultCleanerId === id ? { ...p, defaultCleanerId: null } : p))
     );
+    const manualJobs = read<ManualJob[]>(KEYS.manualJobs, []);
+    write(
+      KEYS.manualJobs,
+      manualJobs.map((j) => (j.cleanerId === id ? { ...j, cleanerId: null } : j))
+    );
   },
 
   async replaceBookings(propertyId, bookings) {
     write(KEYS.bookings, { ...read<Record<string, Booking[]>>(KEYS.bookings, {}), [propertyId]: bookings });
+  },
+
+  async saveManualJob(job) {
+    write(KEYS.manualJobs, upsert(read<ManualJob[]>(KEYS.manualJobs, []), job));
+  },
+
+  async deleteManualJob(id) {
+    write(KEYS.manualJobs, read<ManualJob[]>(KEYS.manualJobs, []).filter((j) => j.id !== id));
+    deleteStatuses((jobId) => jobId === manualJobId(id));
   },
 
   async saveJobStatus(status) {
