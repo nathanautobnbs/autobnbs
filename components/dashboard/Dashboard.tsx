@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   Route,
   PartyPopper,
+  MessageSquareText,
   CreditCard,
   Plus,
   MapPin,
@@ -22,6 +23,8 @@ import CleaningScheduler from "@/components/dashboard/cleaning/CleaningScheduler
 import ListingOptimiser from "@/components/dashboard/listing/ListingOptimiser";
 import ImageRefinery from "@/components/dashboard/images/ImageRefinery";
 import EventFinder from "@/components/dashboard/events/EventFinder";
+import GuestReplies from "@/components/dashboard/guests/GuestReplies";
+import { GuestRepliesProvider, useGuestAlertCount } from "@/components/dashboard/guests/GuestRepliesContext";
 import {
   UnreadMessagesProvider,
   useUnreadMessages,
@@ -36,6 +39,7 @@ type SectionId =
   | "images"
   | "walkthrough"
   | "events"
+  | "guests"
   | "billing";
 
 const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string }[] = [
@@ -45,6 +49,7 @@ const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string 
   { id: "images", label: "Image Refinery", icon: ImageIcon, blurb: "Enhance and reorder listing photos for more clicks." },
   { id: "walkthrough", label: "Walkthrough Builder", icon: Route, blurb: "Turn your listing photos into a smooth AI drone-style video tour." },
   { id: "events", label: "Event Finder", icon: PartyPopper, blurb: "Spot local events that drive demand near your properties." },
+  { id: "guests", label: "AI Guest Replies", icon: MessageSquareText, blurb: "Let AI answer guest questions from your house info, and flag what needs you." },
   { id: "billing", label: "Billing", icon: CreditCard, blurb: "Manage your Host Tools subscription and invoices." },
 ];
 
@@ -91,7 +96,9 @@ const initialProperties: Property[] = [
 export default function Dashboard() {
   return (
     <UnreadMessagesProvider>
-      <DashboardContent />
+      <GuestRepliesProvider>
+        <DashboardContent />
+      </GuestRepliesProvider>
     </UnreadMessagesProvider>
   );
 }
@@ -100,7 +107,12 @@ function DashboardContent() {
   const [active, setActive] = useState<SectionId>("properties");
   const current = sections.find((s) => s.id === active)!;
   const { total: unreadMessages } = useUnreadMessages();
-  useUnreadTitle(unreadMessages);
+  const guestAlerts = useGuestAlertCount();
+  useUnreadTitle(unreadMessages + guestAlerts);
+  const badges: Partial<Record<SectionId, { count: number; noun: string }>> = {
+    cleaning: { count: unreadMessages, noun: "message" },
+    guests: { count: guestAlerts, noun: "guest message needing you" },
+  };
 
   return (
     <section className="pt-24 lg:pt-28 pb-16 bg-navy-800 min-h-screen">
@@ -130,11 +142,12 @@ function DashboardContent() {
                 >
                   <Icon size={18} className="shrink-0" />
                   {label}
-                  {id === "cleaning" && unreadMessages > 0 && (
+                  {(badges[id]?.count ?? 0) > 0 && (
                     <span className="ml-auto flex items-center">
                       <span className="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white" aria-hidden />
                       <span className="sr-only">
-                        {unreadMessages} unread {unreadMessages === 1 ? "message" : "messages"}
+                        {badges[id]!.count} unread {badges[id]!.noun}
+                        {badges[id]!.count === 1 ? "" : "s"}
                       </span>
                     </span>
                   )}
@@ -162,6 +175,8 @@ function DashboardContent() {
               <WalkthroughBuilder />
             ) : active === "events" ? (
               <EventFinder />
+            ) : active === "guests" ? (
+              <GuestReplies />
             ) : (
               <ComingSoon icon={current.icon} label={current.label} blurb={current.blurb} />
             )}
