@@ -53,7 +53,7 @@ export default function HostToolsPlan() {
 
             <div>
               <Link
-                href="/signup"
+                href={`/signup?properties=${properties}`}
                 className="flex items-center justify-center gap-2 bg-gray-900 text-white font-display font-semibold text-sm px-6 py-3 rounded-full shadow-md hover:bg-gray-800 hover:scale-105 transition-all duration-200 mb-3"
               >
                 Get started <ArrowRight size={16} />
