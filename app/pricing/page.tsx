@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import PricingCards from "@/components/pricing/PricingCards";
+import HostToolsPlan from "@/components/pricing/HostToolsPlan";
 
 export const metadata: Metadata = {
   title: "Airbnb Management Pricing & Plans",
@@ -29,6 +30,11 @@ export default function PricingPage() {
       {/* Cards */}
       <section className="py-20 bg-navy-900">
         <PricingCards />
+      </section>
+
+      {/* Self-managed Host Tools plan */}
+      <section id="host-tools" className="py-20 bg-navy-800 scroll-mt-24">
+        <HostToolsPlan />
       </section>
     </>
   );

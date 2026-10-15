@@ -24,6 +24,7 @@ import ListingOptimiser from "@/components/dashboard/listing/ListingOptimiser";
 import ImageRefinery from "@/components/dashboard/images/ImageRefinery";
 import EventFinder from "@/components/dashboard/events/EventFinder";
 import GuestReplies from "@/components/dashboard/guests/GuestReplies";
+import Billing from "@/components/dashboard/billing/Billing";
 import { GuestRepliesProvider, useGuestAlertCount } from "@/components/dashboard/guests/GuestRepliesContext";
 import {
   UnreadMessagesProvider,
@@ -50,7 +51,7 @@ const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string 
   { id: "walkthrough", label: "Walkthrough Builder", icon: Route, blurb: "Turn your listing photos into a smooth AI drone-style video tour." },
   { id: "events", label: "Event Finder", icon: PartyPopper, blurb: "Spot local events that drive demand near your properties." },
   { id: "guests", label: "AI Guest Replies", icon: MessageSquareText, blurb: "Let AI answer guest questions from your house info, and flag what needs you." },
-  { id: "billing", label: "Billing", icon: CreditCard, blurb: "Manage your Host Tools subscription and invoices." },
+  { id: "billing", label: "Billing", icon: CreditCard, blurb: "Your Host Tools plan, usage and payment details." },
 ];
 
 type Property = {
@@ -177,6 +178,8 @@ function DashboardContent() {
               <EventFinder />
             ) : active === "guests" ? (
               <GuestReplies />
+            ) : active === "billing" ? (
+              <Billing />
             ) : (
               <ComingSoon icon={current.icon} label={current.label} blurb={current.blurb} />
             )}

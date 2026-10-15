@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Upload, X, AlertTriangle, Download, Loader2, RotateCcw, Wand2, UserX } from "lucide-react";
+import { Upload, X, AlertTriangle, Download, Loader2, RotateCcw, Wand2, UserX, Video } from "lucide-react";
+import { formatDate } from "@/lib/cleaning/dates";
+import { firstOfNextMonth, usageRepository, type WalkthroughUsage } from "@/lib/billing/usage";
 
 // Mirrors lib/walkthrough/seedance.ts (not imported, to keep server code out
 // of the client bundle).
@@ -68,6 +70,11 @@ export default function WalkthroughBuilder() {
   const [now, setNow] = useState(() => Date.now());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pollFailures = useRef(0);
+  const [usage, setUsage] = useState<WalkthroughUsage | null>(null);
+
+  useEffect(() => {
+    usageRepository.loadWalkthroughUsage().then(setUsage).catch(() => {});
+  }, []);
 
   // Resume a generation that was still running when the page was left.
   useEffect(() => {
@@ -151,7 +158,7 @@ export default function WalkthroughBuilder() {
   }
 
   async function handleGenerate() {
-    if (photos.length < MIN_PHOTOS || isBusy) return;
+    if (photos.length < MIN_PHOTOS || isBusy || capReached) return;
     setPhase("checking");
     setError(null);
     setRejected(new Map());
@@ -181,6 +188,12 @@ export default function WalkthroughBuilder() {
           roomType: o.roomType,
         }))
       );
+      // Counts once the video has started generating, so a failed photo
+      // check doesn't use up one of the month's videos.
+      await usageRepository
+        .recordWalkthroughVideo()
+        .then(setUsage)
+        .catch(() => {});
       writeStoredTask({ id: data.id, startedAt: start });
       setTaskId(data.id);
       setPhase("generating");
@@ -206,6 +219,7 @@ export default function WalkthroughBuilder() {
   const canEditPhotos = phase === "idle" || phase === "error";
   const percent = startedAt ? Math.round(estimateProgress(now - startedAt)) : 0;
   const hasPersonFlag = Array.from(rejected.values()).includes("person");
+  const capReached = usage !== null && usage.remaining === 0;
 
   return (
     <div className="space-y-5">
@@ -393,7 +407,32 @@ export default function WalkthroughBuilder() {
               </p>
             </div>
           ) : (
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <>
+            {usage && (
+              <div
+                className={`mt-6 rounded-xl px-4 py-3 flex items-start gap-2.5 text-sm ${
+                  capReached ? "bg-red-50 border border-red-200 text-red-800" : "bg-navy-800 border border-pink-100 text-gray-700"
+                }`}
+              >
+                <Video size={18} className="shrink-0 mt-0.5" />
+                <p>
+                  {capReached ? (
+                    <>
+                      You&apos;ve used all {usage.limit} walkthrough videos for this month. Your allowance resets on{" "}
+                      {formatDate(firstOfNextMonth())}.
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-semibold">
+                        {usage.remaining} of {usage.limit}
+                      </span>{" "}
+                      videos left this month. Shared across all your properties.
+                    </>
+                  )}
+                </p>
+              </div>
+            )}
+            <div className={`${usage ? "mt-4" : "mt-6"} flex flex-wrap items-center justify-between gap-3`}>
               <p className="text-xs text-gray-500">
                 {photos.length >= MIN_PHOTOS
                   ? `Rooms are ordered automatically. The video will be about ${Math.min(30, Math.max(8, Math.round(photos.length * 2.2)))} seconds long.`
@@ -401,13 +440,14 @@ export default function WalkthroughBuilder() {
               </p>
               <button
                 onClick={handleGenerate}
-                disabled={photos.length < MIN_PHOTOS || rejected.size > 0}
+                disabled={photos.length < MIN_PHOTOS || rejected.size > 0 || capReached}
                 className="inline-flex items-center gap-2 bg-gray-900 text-white font-display font-semibold text-sm px-5 py-2.5 rounded-full shadow-md hover:bg-gray-800 hover:scale-105 transition-all duration-200 disabled:opacity-40 disabled:hover:scale-100 disabled:cursor-not-allowed"
               >
                 <Wand2 size={16} />
                 Generate walkthrough
               </button>
             </div>
+            </>
           )}
         </div>
       )}

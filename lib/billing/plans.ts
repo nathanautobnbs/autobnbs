@@ -1,0 +1,69 @@
+// Every Host Tools price lives here. The dashboard Billing page, the
+// Walkthrough Builder cap and the public /pricing calculator all read from
+// this file, so a price change is a one-line edit.
+//
+// Stripe: one subscription item with quantity = number of properties, on a
+// price using graduated tiered pricing (tier 1: up to 1 unit at
+// firstPropertyPrice; tier 2: every unit after at additionalPropertyPrice).
+// That makes Stripe's invoice match monthlyTotal() below. Put the price's
+// id in stripePriceId when it exists.
+export const HOST_TOOLS_PLAN = {
+  name: "Host Tools",
+  currency: "NZD",
+  interval: "month",
+  firstPropertyPrice: 120,
+  additionalPropertyPrice: 40,
+  // Per account per month, not per property. Resets on the 1st.
+  walkthroughVideosPerMonth: 3,
+  // false shows prices as "+ GST"; true shows them as "incl. GST".
+  pricesIncludeGst: false,
+  minProperties: 1,
+  maxProperties: 50,
+  stripePriceId: null as string | null,
+} as const;
+
+export const INCLUDED_TOOLS: { name: string; detail: string }[] = [
+  { name: "Cleaning Scheduler", detail: "Cleaners booked around every check-out" },
+  { name: "Listing Optimiser", detail: "Sharper titles, descriptions and amenities" },
+  { name: "Image Refinery", detail: "Enhanced, well-ordered listing photos" },
+  {
+    name: "Walkthrough Builder",
+    detail: `${HOST_TOOLS_PLAN.walkthroughVideosPerMonth} AI walkthrough videos a month`,
+  },
+  { name: "Event Finder", detail: "Local events that drive demand" },
+  { name: "AI Guest Replies", detail: "AI answers guest questions from your house info" },
+];
+
+export function clampProperties(count: number): number {
+  if (!Number.isFinite(count)) return HOST_TOOLS_PLAN.minProperties;
+  return Math.min(HOST_TOOLS_PLAN.maxProperties, Math.max(HOST_TOOLS_PLAN.minProperties, Math.round(count)));
+}
+
+export function monthlyTotal(properties: number): number {
+  const n = clampProperties(properties);
+  return HOST_TOOLS_PLAN.firstPropertyPrice + (n - 1) * HOST_TOOLS_PLAN.additionalPropertyPrice;
+}
+
+// Whole dollars show without cents: "$120", "$1,240".
+export function formatPrice(amount: number): string {
+  return new Intl.NumberFormat("en-NZ", {
+    style: "currency",
+    currency: HOST_TOOLS_PLAN.currency,
+    currencyDisplay: "narrowSymbol",
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+}
+
+export function gstLabel(): string {
+  return HOST_TOOLS_PLAN.pricesIncludeGst ? "incl. GST" : "+ GST";
+}
+
+// e.g. "$120 + 2 × $40 = $200", or just "$120" for one property.
+export function priceBreakdown(properties: number): string {
+  const n = clampProperties(properties);
+  const first = formatPrice(HOST_TOOLS_PLAN.firstPropertyPrice);
+  if (n === 1) return first;
+  const extra = n - 1;
+  return `${first} + ${extra} × ${formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} = ${formatPrice(monthlyTotal(n))}`;
+}

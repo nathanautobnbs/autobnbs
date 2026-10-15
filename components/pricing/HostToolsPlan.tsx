@@ -1,0 +1,91 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { ArrowRight, CheckCircle } from "lucide-react";
+import AnimatedSection from "@/components/ui/AnimatedSection";
+import PropertyStepper from "@/components/pricing/PropertyStepper";
+import { HOST_TOOLS_PLAN, INCLUDED_TOOLS, formatPrice, gstLabel, monthlyTotal, priceBreakdown } from "@/lib/billing/plans";
+
+// The self-managed plan: hosts run their own listings with our tools.
+export default function HostToolsPlan() {
+  const [properties, setProperties] = useState(1);
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <AnimatedSection>
+        <div className="text-center mb-12">
+          <span className="inline-block text-gray-500 font-display font-semibold text-sm uppercase tracking-widest mb-4">
+            {HOST_TOOLS_PLAN.name}
+          </span>
+          <h2 className="font-display font-extrabold text-4xl sm:text-5xl text-gray-900 mb-4 tracking-tight">
+            Rather manage it yourself?
+          </h2>
+          <p className="text-gray-600 text-lg max-w-2xl mx-auto leading-relaxed">
+            Run your own listings with the AutoBNBs host tools, for a flat monthly fee.
+          </p>
+        </div>
+      </AnimatedSection>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <AnimatedSection delay={80}>
+          <div className="relative rounded-2xl p-8 h-full flex flex-col bg-white border-2 border-gray-900 shadow-lg shadow-gray-900/10">
+            <label htmlFor="host-tools-properties" className="text-gray-500 font-display font-semibold text-xs uppercase tracking-widest mb-3">
+              How many properties?
+            </label>
+            <PropertyStepper id="host-tools-properties" value={properties} onChange={setProperties} />
+
+            <div className="mt-8 mb-2 flex items-baseline gap-1.5 flex-wrap" aria-live="polite">
+              <span className="font-display font-extrabold text-5xl text-gray-900 tabular-nums">
+                {formatPrice(monthlyTotal(properties))}
+              </span>
+              <span className="text-gray-500 text-sm font-medium">
+                {HOST_TOOLS_PLAN.currency} /month {gstLabel()}
+              </span>
+            </div>
+            <p className="text-gray-500 text-sm mb-6">{priceBreakdown(properties)}</p>
+
+            <div className="flex-1 rounded-xl bg-gold-600 border border-pink-200 px-5 py-4 text-sm text-gray-900 leading-relaxed mb-8">
+              {formatPrice(HOST_TOOLS_PLAN.firstPropertyPrice)} for your first property, then{" "}
+              {formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} for each extra property. Prices are per month in{" "}
+              {HOST_TOOLS_PLAN.currency} {gstLabel()}.
+            </div>
+
+            <div>
+              <Link
+                href="/signup"
+                className="flex items-center justify-center gap-2 bg-gray-900 text-white font-display font-semibold text-sm px-6 py-3 rounded-full shadow-md hover:bg-gray-800 hover:scale-105 transition-all duration-200 mb-3"
+              >
+                Get started <ArrowRight size={16} />
+              </Link>
+              <p className="text-center text-gray-400 text-xs">Change your number of properties anytime</p>
+            </div>
+          </div>
+        </AnimatedSection>
+
+        <AnimatedSection delay={160}>
+          <div className="glass-card rounded-2xl p-8 h-full flex flex-col">
+            <span className="inline-block text-gray-500 font-display font-semibold text-xs uppercase tracking-widest mb-5">
+              Every tool included
+            </span>
+            <ul className="flex-1 space-y-4">
+              {INCLUDED_TOOLS.map((t) => (
+                <li key={t.name} className="flex items-start gap-3 text-sm">
+                  <CheckCircle size={16} className="text-gray-900 shrink-0 mt-0.5" />
+                  <span>
+                    <span className="block font-display font-semibold text-gray-900">{t.name}</span>
+                    <span className="text-gray-600">{t.detail}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-gray-400 text-xs mt-6">
+              Walkthrough videos are {HOST_TOOLS_PLAN.walkthroughVideosPerMonth} per account each month, shared across
+              all your properties.
+            </p>
+          </div>
+        </AnimatedSection>
+      </div>
+    </div>
+  );
+}
