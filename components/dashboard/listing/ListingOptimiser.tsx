@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, Copy, Info, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { listingDraftRepository } from "@/lib/listing/draftRepository";
 import { charCount } from "@/lib/listing/text";
 import {
   HOOK_MAX,
@@ -16,7 +17,8 @@ import {
 } from "@/lib/listing/types";
 import { inputClass, labelClass, primaryButton, sectionHeading, smallButton } from "../cleaning/ui";
 
-const DRAFT_KEY = "autobnbs.listing.draft";
+// How long typing has to pause before the draft is saved to the account.
+const SAVE_DELAY_MS = 800;
 const EMPTY: ListingInput = { title: "", description: "", amenities: "", propertyType: "", location: "", suits: "", tone: null };
 const PROPERTY_TYPES = ["Apartment", "House", "Townhouse", "Cottage", "Cabin", "Bach", "Studio", "Guest suite", "Villa", "Tiny home"];
 const SUIT_CHIPS = ["Families", "Couples", "Solo travellers", "Groups", "Business travellers", "Workers", "Pet owners"];
@@ -51,35 +53,55 @@ const DESCRIPTION_PARTS: { key: keyof DescriptionResult; label: string }[] = [
   { key: "otherThings", label: "Other things to note" },
 ];
 
-function loadDraft(): ListingInput {
-  try {
-    const raw = window.localStorage.getItem(DRAFT_KEY);
-    return raw ? { ...EMPTY, ...JSON.parse(raw) } : EMPTY;
-  } catch {
-    return EMPTY;
-  }
-}
-
 export default function ListingOptimiser() {
   const [input, setInput] = useState<ListingInput>(EMPTY);
   const [sections, setSections] = useState<AllSections>(IDLE);
   const [error, setError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<Set<string>>(new Set());
 
-  // Restore the last draft (a per-browser convenience), then keep it saved.
-  useEffect(() => setInput(loadDraft()), []);
+  // The draft saved to the account, and whether there are edits not yet saved.
+  const unsaved = useRef<ListingInput | null>(null);
+  const edited = useRef(false);
+
+  // Restore the last draft (unless the host has already started typing).
+  useEffect(() => {
+    listingDraftRepository
+      .load()
+      .then((draft) => {
+        if (draft && !edited.current) setInput({ ...EMPTY, ...draft });
+      })
+      .catch(() => {
+        // Not fatal: the form just starts empty.
+      });
+  }, []);
+
+  // Save shortly after typing pauses, and straight away when leaving the tool.
+  useEffect(() => {
+    if (!unsaved.current) return;
+    const timer = window.setTimeout(() => {
+      const draft = unsaved.current;
+      unsaved.current = null;
+      if (draft) listingDraftRepository.save(draft).catch(() => {});
+    }, SAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [input]);
+  useEffect(
+    () => () => {
+      if (unsaved.current) listingDraftRepository.save(unsaved.current).catch(() => {});
+    },
+    []
+  );
+
   // Takes a patch, or a function of the latest input (so quick successive
   // changes, like toggling two chips, never work from a stale value).
-  const update = (patch: Partial<ListingInput> | ((prev: ListingInput) => Partial<ListingInput>)) =>
+  const update = (patch: Partial<ListingInput> | ((prev: ListingInput) => Partial<ListingInput>)) => {
+    edited.current = true;
     setInput((prev) => {
       const next = { ...prev, ...(typeof patch === "function" ? patch(prev) : patch) };
-      try {
-        window.localStorage.setItem(DRAFT_KEY, JSON.stringify(next));
-      } catch {
-        // Storage blocked: the draft just isn't remembered.
-      }
+      unsaved.current = next;
       return next;
     });
+  };
 
   const running = Object.values(sections).some((s) => s.status === "loading");
   const hasResults = Object.values(sections).some((s) => s.status !== "idle");

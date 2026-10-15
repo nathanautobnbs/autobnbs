@@ -2,22 +2,20 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle, Eye, EyeOff, Info } from "lucide-react";
+import { ArrowRight, CheckCircle, MailCheck } from "lucide-react";
+import GoogleButton, { OrDivider } from "@/components/auth/GoogleButton";
+import PasswordInput from "@/components/auth/PasswordInput";
+import { inputClass, labelClass, spinner, submitClass } from "@/components/auth/styles";
 import PropertyStepper from "@/components/pricing/PropertyStepper";
 import { HOST_TOOLS_PLAN, INCLUDED_TOOLS, formatPrice, gstLabel, monthlyTotal, priceBreakdown } from "@/lib/billing/plans";
 import { MIN_PASSWORD_LENGTH, signupSource } from "@/lib/signup/source";
 
-const inputClass =
-  "w-full bg-navy-900/80 border border-gray-200 hover:border-gold-500/25 focus:border-gold-500/50 focus:outline-none focus:ring-2 focus:ring-gold-500/10 rounded-xl px-4 py-3.5 text-gray-900 placeholder-slate-500 text-sm transition-colors";
-const labelClass = "block text-gray-600 text-sm font-medium mb-2";
-
 export default function SignupForm({ initialProperties }: { initialProperties: number }) {
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [properties, setProperties] = useState(initialProperties);
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [redirectTo, setRedirectTo] = useState<string | null>(null);
+  const [checkEmail, setCheckEmail] = useState(false);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -29,35 +27,37 @@ export default function SignupForm({ initialProperties }: { initialProperties: n
     setError("");
     try {
       const result = await signupSource.signUp({ ...form, properties });
-      if (signupSource.live) window.location.href = result.redirectTo;
-      else setRedirectTo(result.redirectTo);
+      if (result.status === "signed_in") {
+        // A full page load, so the middleware sees the new session cookie.
+        window.location.assign(result.redirectTo);
+        return;
+      }
+      setCheckEmail(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   };
 
-  if (redirectTo) {
+  if (checkEmail) {
     return (
       <div className="glass-card rounded-2xl p-10 flex flex-col items-center text-center">
         <div className="w-16 h-16 rounded-full bg-gold-500/15 border border-gold-500/30 flex items-center justify-center mb-6">
-          <CheckCircle size={32} className="text-gray-600" />
+          <MailCheck size={32} className="text-gray-600" />
         </div>
-        <h3 className="font-display font-bold text-gray-900 text-2xl mb-3">You&apos;re all set, {form.name.trim().split(/\s+/)[0]}!</h3>
+        <h3 className="font-display font-bold text-gray-900 text-2xl mb-3">
+          Check your email, {form.name.trim().split(/\s+/)[0]}
+        </h3>
         <p className="text-gray-500 text-base leading-relaxed max-w-md mb-4">
-          Your {HOST_TOOLS_PLAN.name} plan is for {properties} {properties === 1 ? "property" : "properties"} at{" "}
-          {formatPrice(monthlyTotal(properties))} a month {gstLabel()}.
+          We&apos;ve sent a confirmation link to <span className="font-medium text-gray-900">{form.email.trim()}</span>.
+          Open it in this browser to finish creating your account and go to your dashboard.
         </p>
-        <p className="text-gray-500 text-xs leading-relaxed max-w-md mb-6 bg-gold-600/60 border border-pink-200 rounded-lg px-4 py-3 flex items-start gap-2 text-left">
-          <Info size={14} className="shrink-0 mt-0.5" />
-          Sign-up is a preview for now: no account was created and you haven&apos;t been charged.
+        <p className="text-gray-500 text-sm leading-relaxed max-w-md mb-6">
+          Your {HOST_TOOLS_PLAN.name} plan will cover {properties} {properties === 1 ? "property" : "properties"} at{" "}
+          {formatPrice(monthlyTotal(properties))} a month {gstLabel()}. You won&apos;t be charged yet.
         </p>
-        <Link
-          href={redirectTo}
-          className="inline-flex items-center gap-2 bg-gray-900 text-white font-display font-bold text-sm px-6 py-3 rounded-full shadow-md hover:bg-gray-800 hover:scale-105 transition-all duration-200"
-        >
-          Go to your dashboard <ArrowRight size={16} />
+        <Link href="/login" className="text-sm text-gray-900 underline">
+          Already confirmed? Log in
         </Link>
       </div>
     );
@@ -67,6 +67,9 @@ export default function SignupForm({ initialProperties }: { initialProperties: n
     <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
       <form onSubmit={handleSubmit} className="glass-card rounded-2xl p-8 lg:p-10 lg:col-span-3">
         <h2 className="font-display font-bold text-gray-900 text-2xl mb-6">Create your account</h2>
+
+        <GoogleButton label="Sign up with Google" onError={setError} />
+        <OrDivider />
 
         <div className="mb-5">
           <label htmlFor="name" className={labelClass}>
@@ -106,28 +109,16 @@ export default function SignupForm({ initialProperties }: { initialProperties: n
           <label htmlFor="password" className={labelClass}>
             Password <span className="text-gray-600">*</span>
           </label>
-          <div className="relative">
-            <input
-              id="password"
-              name="password"
-              type={showPassword ? "text" : "password"}
-              required
-              minLength={MIN_PASSWORD_LENGTH}
-              autoComplete="new-password"
-              value={form.password}
-              onChange={handleChange}
-              className={`${inputClass} pr-12`}
-              aria-describedby="password-hint"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-gray-500 hover:text-gray-900"
-              aria-label={showPassword ? "Hide password" : "Show password"}
-            >
-              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
-          </div>
+          <PasswordInput
+            id="password"
+            name="password"
+            required
+            minLength={MIN_PASSWORD_LENGTH}
+            autoComplete="new-password"
+            value={form.password}
+            onChange={handleChange}
+            aria-describedby="password-hint"
+          />
           <p id="password-hint" className="text-gray-400 text-xs mt-1.5">
             At least {MIN_PASSWORD_LENGTH} characters.
           </p>
@@ -150,11 +141,11 @@ export default function SignupForm({ initialProperties }: { initialProperties: n
         <button
           type="submit"
           disabled={loading}
-          className="w-full inline-flex items-center justify-center gap-2.5 bg-gold-gradient text-gray-900 font-display font-bold text-base px-8 py-4 rounded-full shadow-xl shadow-gold-500/25 hover:shadow-gold-500/40 hover:scale-[1.01] transition-all duration-200 disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:scale-100"
+          className={submitClass}
         >
           {loading ? (
             <>
-              <span className="w-4 h-4 border-2 border-navy-900/30 border-t-navy-900 rounded-full animate-spin" />
+              <span className={spinner} />
               Creating your account…
             </>
           ) : (
@@ -164,7 +155,13 @@ export default function SignupForm({ initialProperties }: { initialProperties: n
           )}
         </button>
 
-        <p className="text-gray-400 text-xs text-center mt-4">
+        <p className="text-gray-500 text-sm text-center mt-5">
+          Already have an account?{" "}
+          <Link href="/login" className="font-medium text-gray-900 underline">
+            Log in
+          </Link>
+        </p>
+        <p className="text-gray-400 text-xs text-center mt-2">
           Looking for full management instead?{" "}
           <Link href="/pricing" className="underline hover:text-gray-600">
             See our Basic and Pro plans

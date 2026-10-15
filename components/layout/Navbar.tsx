@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
+import { useSignedIn } from "@/lib/supabase/useSignedIn";
 
 const navLinks = [
   { href: "/", label: "Home" },
@@ -19,6 +20,9 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
+  const signedIn = useSignedIn();
+  // Host Tools: "Log in" for visitors, straight to the dashboard once logged in.
+  const account = signedIn ? { href: "/dashboard", label: "Dashboard" } : { href: "/login", label: "Log in" };
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
@@ -73,7 +77,15 @@ export default function Navbar() {
           </nav>
 
           {/* Desktop CTA */}
-          <div className="hidden lg:block">
+          <div className="hidden lg:flex items-center gap-5">
+            <Link
+              href={account.href}
+              className={`text-sm font-medium transition-colors duration-200 ${
+                pathname === account.href ? "text-gray-900" : "text-gray-700 hover:text-gray-900"
+              }`}
+            >
+              {account.label}
+            </Link>
             <Link
               href="/contact"
               className="inline-flex items-center gap-2 bg-gray-900 text-white font-display font-semibold text-sm px-5 py-2.5 rounded-full shadow-md hover:bg-gray-800 hover:scale-105 transition-all duration-200"
@@ -96,7 +108,7 @@ export default function Navbar() {
       {/* Mobile menu */}
       <div
         className={`lg:hidden transition-all duration-300 overflow-hidden ${
-          mobileOpen ? "max-h-96 opacity-100" : "max-h-0 opacity-0"
+          mobileOpen ? "max-h-[32rem] opacity-100" : "max-h-0 opacity-0"
         }`}
       >
         <div className="bg-gold-700 border-t border-gray-900/10 px-4 py-4 flex flex-col gap-1">
@@ -113,6 +125,16 @@ export default function Navbar() {
               {link.label}
             </Link>
           ))}
+          <Link
+            href={account.href}
+            className={`px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
+              pathname === account.href
+                ? "bg-gray-900/10 text-gray-900"
+                : "text-gray-700 hover:bg-gray-900/10 hover:text-gray-900"
+            }`}
+          >
+            {account.label}
+          </Link>
           <Link
             href="/contact"
             className="mt-3 flex items-center justify-center bg-gray-900 text-white font-display font-semibold text-sm px-5 py-3 rounded-full"

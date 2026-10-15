@@ -7,7 +7,6 @@ export const metadata: Metadata = {
   title: "Sign Up for Host Tools",
   description:
     "Create your AutoBNBs Host Tools account and manage your Airbnb listings yourself with our cleaning, listing, photo, event and guest messaging tools.",
-  // Sign-up is a preview until accounts and payments are connected.
   robots: {
     index: false,
     follow: false,

@@ -4,6 +4,10 @@
 -- with no policies, and the public roles' table grants are revoked, so the
 -- publishable/anon key can't read or write this table at all.
 --
+-- accounts.sql then lets signed-in hosts read the rows for their own jobs
+-- (and, for messages, send and mark them read). Running this file again
+-- removes that access, so run accounts.sql again after it.
+--
 -- Safe to run more than once.
 
 create table if not exists public.cleaning_responses (

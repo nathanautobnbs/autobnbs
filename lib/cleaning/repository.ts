@@ -1,11 +1,15 @@
 import { manualJobId } from "./jobs";
+import { supabaseCleaningRepository } from "./supabaseRepository";
 import type { Booking, Cleaner, CleaningData, HostDetails, JobStatus, ManualJob, SchedulerProperty } from "./types";
 
 // Everything the scheduler reads or writes goes through this interface.
-// Methods are async and table-shaped so a Supabase implementation can drop
-// in by swapping `cleaningRepository` below — no component changes needed.
+// Methods are async and table-shaped: the Supabase implementation (the
+// signed-in host's own rows) is the live one; the localStorage one is what
+// the dashboard used before accounts, kept so that data can be imported.
 export interface CleaningRepository {
   load(): Promise<CleaningData>;
+  // Just the job statuses, for the unread-messages poll.
+  loadStatuses(): Promise<Record<string, JobStatus>>;
   saveHost(host: HostDetails): Promise<void>;
   saveProperty(property: SchedulerProperty): Promise<void>;
   // Cascades to the property's bookings, manual jobs and job statuses.
@@ -61,7 +65,15 @@ function deleteStatuses(shouldDelete: (jobId: string) => boolean): void {
   write(KEYS.statuses, statuses);
 }
 
+// Where the dashboard kept its data before accounts. Kept so
+// lib/accounts/importBrowserData.ts can move it into the host's account.
+export const LEGACY_CLEANING_KEYS = KEYS;
+
 export const localStorageRepository: CleaningRepository = {
+  async loadStatuses() {
+    return read<Record<string, JobStatus>>(KEYS.statuses, {});
+  },
+
   async load() {
     return {
       host: read<HostDetails | null>(KEYS.host, null),
@@ -136,4 +148,4 @@ export const localStorageRepository: CleaningRepository = {
   },
 };
 
-export const cleaningRepository: CleaningRepository = localStorageRepository;
+export const cleaningRepository: CleaningRepository = supabaseCleaningRepository;

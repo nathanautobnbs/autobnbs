@@ -2,26 +2,30 @@ import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
 import { isISODate, isTime } from "@/lib/cleaning/dates";
 import { buildChatEmail, buildChatEmailText, chatEmailSubject, clean, cleanMultiline } from "@/lib/cleaning/jobEmail";
-import { insertMessage } from "@/lib/cleaning/messagesStore";
+import { insertMessage, ownsJob } from "@/lib/cleaning/messagesStore";
 import { LinkSecretMissingError, responseExpiry, signResponseToken } from "@/lib/cleaning/responseToken";
 import { JOB_ID_RE } from "@/lib/cleaning/supabase";
-import { EMAIL_RE, clientKey, mailbox, siteUrl, supabaseMissing } from "@/lib/cleaning/http";
+import { EMAIL_RE, mailbox, siteUrl, supabaseMissing } from "@/lib/cleaning/http";
+import { requireUser } from "@/lib/supabase/server";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
 export const runtime = "nodejs";
 
 // Host side: saves the host's message and emails it to the cleaner with a
-// Reply button (a signed chat link for this job only).
+// Reply button (a signed chat link for this job only). The message is saved
+// as the host, so RLS only accepts it on a job they own.
 export async function POST(req: NextRequest) {
   const missing = supabaseMissing();
   if (missing) return missing;
+  const auth = await requireUser();
+  if ("error" in auth) return auth.error;
   if (!process.env.RESEND_API_KEY) {
     return NextResponse.json(
       { error: "Email isn't set up yet: RESEND_API_KEY is missing on the server." },
       { status: 503 }
     );
   }
-  if (isRateLimited(`cleaning:message:${clientKey(req)}`, { windowMs: 10 * 60 * 1000, max: 30 })) {
+  if (isRateLimited(`cleaning:message:${auth.user.id}`, { windowMs: 10 * 60 * 1000, max: 30 })) {
     return NextResponse.json({ error: "Too many messages. Please try again in a few minutes." }, { status: 429 });
   }
 
@@ -44,6 +48,13 @@ export async function POST(req: NextRequest) {
   }
   if (!host.name || !EMAIL_RE.test(host.email)) {
     return NextResponse.json({ error: "Add your name and email under Your details first." }, { status: 400 });
+  }
+
+  try {
+    if (!(await ownsJob(jobId, auth.user))) return NextResponse.json({ error: "Unknown job." }, { status: 404 });
+  } catch (err) {
+    console.error("Checking job owner failed:", err);
+    return NextResponse.json({ error: "Your message couldn't be sent. Please try again." }, { status: 502 });
   }
 
   let replyUrl: string;
@@ -69,7 +80,7 @@ export async function POST(req: NextRequest) {
 
   let saved;
   try {
-    saved = await insertMessage({ jobId, sender: "host", name: host.name, message });
+    saved = await insertMessage({ jobId, sender: "host", name: host.name, message }, auth.user);
   } catch (err) {
     console.error("Saving host message failed:", err);
     return NextResponse.json({ error: "Your message couldn't be sent. Please try again." }, { status: 502 });

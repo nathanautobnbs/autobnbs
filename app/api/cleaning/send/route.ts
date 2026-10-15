@@ -4,15 +4,14 @@ import { formatDate, formatTime, isISODate, isTime } from "@/lib/cleaning/dates"
 import { buildJobEmail, buildJobEmailText, clean, cleanMultiline } from "@/lib/cleaning/jobEmail";
 import { LinkSecretMissingError, responseExpiry, signResponseToken } from "@/lib/cleaning/responseToken";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+import { ownsJob } from "@/lib/cleaning/messagesStore";
+import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
+import { requireUser } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const JOB_ID_RE = /^[\w:-]{1,120}$/;
-
-function clientKey(req: NextRequest): string {
-  return req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
-}
 
 // Base URL for links in the email. SITE_URL wins; in development the
 // request's own origin is fine, but in production the Host header isn't
@@ -24,6 +23,8 @@ function siteUrl(req: NextRequest): string {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser();
+  if ("error" in auth) return auth.error;
   if (!process.env.RESEND_API_KEY) {
     return NextResponse.json(
       {
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (isRateLimited(`cleaning:send:${clientKey(req)}`, { windowMs: 10 * 60 * 1000, max: 20 })) {
+  if (isRateLimited(`cleaning:send:${auth.user.id}`, { windowMs: 10 * 60 * 1000, max: 20 })) {
     return NextResponse.json({ error: "Too many emails sent. Please try again in a few minutes." }, { status: 429 });
   }
 
@@ -80,6 +81,17 @@ export async function POST(req: NextRequest) {
       { error: "Add your name, email and phone under Your details before sending jobs." },
       { status: 400 }
     );
+  }
+
+  // The cleaner's reply is filed under this job id, so it has to be one of
+  // the host's own jobs.
+  if (isSupabaseConfigured()) {
+    try {
+      if (!(await ownsJob(jobId, auth.user))) return NextResponse.json({ error: "Unknown job." }, { status: 404 });
+    } catch (err) {
+      console.error("Checking job owner failed:", err);
+      return NextResponse.json({ error: "Email couldn't be sent. Try again shortly." }, { status: 502 });
+    }
   }
 
   let confirmUrl: string;

@@ -1,20 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchLatestResponses, isSupabaseConfigured } from "@/lib/cleaning/responsesStore";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+import { requireUser } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
 const JOB_ID_RE = /^[\w:-]{1,120}$/;
 const MAX_JOB_IDS = 200;
 
-function clientKey(req: NextRequest): string {
-  return req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
-}
-
 // Latest cleaner response for each of the given job ids. POST so a long
-// list of ids doesn't end up in a URL. Job ids embed random UUIDs, so
-// they're not guessable, but this has no login yet — see the commit notes.
+// list of ids doesn't end up in a URL. Runs as the host, so RLS only
+// returns responses to jobs they own.
 export async function POST(req: NextRequest) {
+  const auth = await requireUser();
+  if ("error" in auth) return auth.error;
+
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       { error: "Cleaner responses aren't connected yet (Supabase keys missing).", code: "not_configured" },
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     );
   }
   // The dashboard polls every 60s; this leaves plenty of headroom.
-  if (isRateLimited(`cleaning:responses:${clientKey(req)}`, { windowMs: 60 * 1000, max: 30 })) {
+  if (isRateLimited(`cleaning:responses:${auth.user.id}`, { windowMs: 60 * 1000, max: 30 })) {
     return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   }
 
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    return NextResponse.json({ responses: await fetchLatestResponses(valid) });
+    return NextResponse.json({ responses: await fetchLatestResponses(valid, auth.user) });
   } catch (err) {
     console.error("Fetching cleaner responses failed:", err);
     return NextResponse.json({ error: "Couldn't load cleaner responses." }, { status: 502 });

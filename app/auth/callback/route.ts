@@ -1,0 +1,52 @@
+import type { EmailOtpType } from "@supabase/supabase-js";
+import { NextRequest, NextResponse } from "next/server";
+import { safeNext } from "@/lib/supabase/redirects";
+import { serverSupabase } from "@/lib/supabase/server";
+
+export const runtime = "nodejs";
+
+const OTP_TYPES: EmailOtpType[] = ["signup", "invite", "magiclink", "recovery", "email_change", "email"];
+
+// Supabase sends people here after Google sign-in, an email confirmation
+// or a password reset link. It swaps the one-time code for a session
+// (stored in cookies) and carries on to ?next=.
+export async function GET(req: NextRequest) {
+  const params = req.nextUrl.searchParams;
+  const next = safeNext(params.get("next"));
+  const fail = (message: string) => {
+    const login = new URL("/login", req.nextUrl.origin);
+    login.searchParams.set("error", message);
+    return NextResponse.redirect(login);
+  };
+
+  const providerError = params.get("error_description") || params.get("error");
+  if (providerError) return fail(providerError);
+
+  const code = params.get("code");
+  const tokenHash = params.get("token_hash");
+  const type = params.get("type") as EmailOtpType | null;
+
+  try {
+    const supabase = serverSupabase();
+    // PKCE code: Google sign-in, and email links opened in the same browser.
+    // token_hash: email templates that link here directly.
+    const { error } = code
+      ? await supabase.auth.exchangeCodeForSession(code)
+      : tokenHash && type && OTP_TYPES.includes(type)
+        ? await supabase.auth.verifyOtp({ type, token_hash: tokenHash })
+        : { error: new Error("missing code") };
+    if (error) {
+      console.error("Auth callback failed:", error.message);
+      return fail(
+        code
+          ? "That link didn't work. If you opened it in a different browser, open it where you signed up, or log in below."
+          : "That link is invalid or has expired."
+      );
+    }
+  } catch (err) {
+    console.error("Auth callback failed:", err);
+    return fail("Logging in isn't available right now.");
+  }
+
+  return NextResponse.redirect(new URL(next, req.nextUrl.origin));
+}

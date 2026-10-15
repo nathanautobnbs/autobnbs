@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   House,
   CalendarCheck,
@@ -16,8 +16,12 @@ import {
   Star,
   Clock,
   X,
+  Loader2,
+  Info,
   type LucideIcon,
 } from "lucide-react";
+import AccountMenu from "@/components/dashboard/AccountMenu";
+import { importBrowserData } from "@/lib/accounts/importBrowserData";
 import WalkthroughBuilder from "@/components/dashboard/WalkthroughBuilder";
 import CleaningScheduler from "@/components/dashboard/cleaning/CleaningScheduler";
 import ListingOptimiser from "@/components/dashboard/listing/ListingOptimiser";
@@ -95,16 +99,47 @@ const initialProperties: Property[] = [
 ];
 
 export default function Dashboard() {
+  // Data saved in this browser before accounts is moved into the account
+  // first, so every tool loads the full picture.
+  const [ready, setReady] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    importBrowserData()
+      .then((result) => {
+        if (result === "imported") {
+          setNotice("We've moved the properties, cleaners and settings saved in this browser into your account.");
+        }
+      })
+      .catch((err) => {
+        console.error("Importing browser data failed:", err);
+        setNotice(
+          "Some data saved in this browser before accounts couldn't be moved into your account. Reload to try again."
+        );
+      })
+      .finally(() => setReady(true));
+  }, []);
+
+  if (!ready) {
+    return (
+      <section className="pt-24 lg:pt-28 pb-16 bg-navy-800 min-h-screen flex items-center justify-center">
+        <p className="flex items-center gap-2 text-gray-500 text-sm">
+          <Loader2 size={16} className="animate-spin" /> Loading your dashboard…
+        </p>
+      </section>
+    );
+  }
+
   return (
     <UnreadMessagesProvider>
       <GuestRepliesProvider>
-        <DashboardContent />
+        <DashboardContent notice={notice} onDismissNotice={() => setNotice(null)} />
       </GuestRepliesProvider>
     </UnreadMessagesProvider>
   );
 }
 
-function DashboardContent() {
+function DashboardContent({ notice, onDismissNotice }: { notice: string | null; onDismissNotice: () => void }) {
   const [active, setActive] = useState<SectionId>("properties");
   const current = sections.find((s) => s.id === active)!;
   const { total: unreadMessages } = useUnreadMessages();
@@ -118,14 +153,27 @@ function DashboardContent() {
   return (
     <section className="pt-24 lg:pt-28 pb-16 bg-navy-800 min-h-screen">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="mb-8">
-          <span className="inline-block text-gray-500 font-display font-semibold text-xs uppercase tracking-widest mb-2">
-            AutoBNBs Host Tools
-          </span>
-          <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-gray-900 tracking-tight">
-            Dashboard
-          </h1>
+        <div className="mb-8 flex items-end justify-between gap-4 flex-wrap">
+          <div>
+            <span className="inline-block text-gray-500 font-display font-semibold text-xs uppercase tracking-widest mb-2">
+              AutoBNBs Host Tools
+            </span>
+            <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-gray-900 tracking-tight">
+              Dashboard
+            </h1>
+          </div>
+          <AccountMenu />
         </div>
+
+        {notice && (
+          <div role="status" className="glass-card rounded-2xl px-5 py-4 mb-6 flex items-start gap-3 text-sm text-gray-700">
+            <Info size={16} className="shrink-0 mt-0.5" />
+            <p className="flex-1">{notice}</p>
+            <button onClick={onDismissNotice} className="text-gray-400 hover:text-gray-900" aria-label="Dismiss">
+              <X size={16} />
+            </button>
+          </div>
+        )}
 
         <div className="flex flex-col lg:flex-row gap-6">
           {/* Sidebar */}

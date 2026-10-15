@@ -24,7 +24,14 @@ export default function CleaningScheduler() {
   const [chatJobId, setChatJobId] = useState<string | null>(null);
   const { unread } = useUnreadMessages();
 
-  const refresh = useCallback(async () => setData(await repo.load()), []);
+  // A failed load keeps whatever was showing and reports why.
+  const refresh = useCallback(async () => {
+    try {
+      setData(await repo.load());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't load your schedule.");
+    }
+  }, []);
 
   // Wraps every write so a storage failure shows up instead of vanishing.
   const mutate = useCallback(
@@ -210,7 +217,22 @@ export default function CleaningScheduler() {
   );
 
   if (!data) {
-    return (
+    return error ? (
+      <div className="glass-card rounded-2xl p-10 flex flex-col items-center justify-center text-sm gap-3" role="alert">
+        <p className="flex items-center gap-2 text-red-600">
+          <AlertCircle size={16} /> {error}
+        </p>
+        <button
+          onClick={() => {
+            setError(null);
+            refresh();
+          }}
+          className="text-gray-900 underline"
+        >
+          Try again
+        </button>
+      </div>
+    ) : (
       <div className="glass-card rounded-2xl p-10 flex items-center justify-center text-gray-500 text-sm gap-2">
         <Loader2 size={16} className="animate-spin" /> Loading your schedule…
       </div>

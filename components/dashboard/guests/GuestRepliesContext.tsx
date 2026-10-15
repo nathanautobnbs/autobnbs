@@ -82,9 +82,13 @@ export function GuestRepliesProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (!propertyIds) return;
     let cancelled = false;
-    Promise.all(propertyIds.split(",").map((id) => guestRepliesRepository.loadSettings(id))).then((rows) => {
-      if (!cancelled) setSettings(Object.fromEntries(rows.map((s) => [s.propertyId, s])));
-    });
+    Promise.all(propertyIds.split(",").map((id) => guestRepliesRepository.loadSettings(id)))
+      .then((rows) => {
+        if (!cancelled) setSettings(Object.fromEntries(rows.map((s) => [s.propertyId, s])));
+      })
+      .catch(() => {
+        // Quiet hours just aren't applied until the next load.
+      });
     return () => {
       cancelled = true;
     };

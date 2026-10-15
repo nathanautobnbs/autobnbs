@@ -12,6 +12,9 @@ import {
 } from "@/lib/walkthrough/seedance";
 import { checkPhotos, orderByRoomType, VisionCheckError, type PhotoCheck } from "@/lib/walkthrough/vision";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+import { refundWalkthroughVideo, usageMonthFor, takeWalkthroughVideo } from "@/lib/billing/serverUsage";
+import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
+import { requireUser } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -58,6 +61,15 @@ function clientKey(req: NextRequest): string {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser();
+  if ("error" in auth) return auth.error;
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: "Walkthrough usage can't be counted yet (SUPABASE_SECRET_KEY is missing on the server)." },
+      { status: 503 }
+    );
+  }
+
   if (isRateLimited(`walkthrough:generate:${clientKey(req)}`, { windowMs: 10 * 60 * 1000, max: 10 })) {
     return NextResponse.json({ error: "Too many requests. Please try again in a few minutes." }, { status: 429 });
   }
@@ -153,6 +165,21 @@ export async function POST(req: NextRequest) {
   const ordered = orderByRoomType(checks);
   const duration = computeWalkthroughDuration(ordered.length);
 
+  // Counted only now the photos have passed, so a rejected set doesn't use
+  // up one of the month's videos, and given back if the video can't start.
+  const month = usageMonthFor(formData?.get("month"));
+  try {
+    if ((await takeWalkthroughVideo(auth.user.id, month)) === null) {
+      return NextResponse.json(
+        { error: "You've used all your walkthrough videos for this month.", code: "cap_reached" },
+        { status: 403 }
+      );
+    }
+  } catch (err) {
+    console.error("Counting walkthrough usage failed:", err);
+    return NextResponse.json({ error: "Couldn't start generation. Please try again." }, { status: 502 });
+  }
+
   try {
     const task = await startWalkthroughVideo(
       ordered.map((c) => photos[c.index].dataUri),
@@ -164,6 +191,9 @@ export async function POST(req: NextRequest) {
       order: ordered.map((c) => ({ index: c.index, roomType: c.roomType })),
     });
   } catch (err) {
+    await refundWalkthroughVideo(auth.user.id, month).catch((refundErr) =>
+      console.error("Refunding walkthrough usage failed:", refundErr)
+    );
     if (err instanceof MissingApiKeyError) {
       return NextResponse.json(
         { error: "Video generation isn't set up yet (BYTEPLUS_API_KEY is missing on the server)." },

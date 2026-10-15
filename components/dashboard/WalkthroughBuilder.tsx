@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Upload, X, AlertTriangle, Download, Loader2, RotateCcw, Wand2, UserX, Video } from "lucide-react";
 import { formatDate } from "@/lib/cleaning/dates";
-import { firstOfNextMonth, usageRepository, type WalkthroughUsage } from "@/lib/billing/usage";
+import { currentUsageMonth, firstOfNextMonth, usageRepository, type WalkthroughUsage } from "@/lib/billing/usage";
 
 // Mirrors lib/walkthrough/seedance.ts (not imported, to keep server code out
 // of the client bundle).
@@ -172,6 +172,8 @@ export default function WalkthroughBuilder() {
     try {
       const body = new FormData();
       photos.forEach((p) => body.append("photos", p.file));
+      // The server counts the video against this month's allowance.
+      body.append("month", currentUsageMonth());
       const res = await fetch("/api/walkthrough/generate", { method: "POST", body });
       const data = await res.json().catch(() => ({}));
 
@@ -179,6 +181,7 @@ export default function WalkthroughBuilder() {
         if (Array.isArray(data.rejectedIndexes) && data.rejectedReason) {
           setRejected(new Map(data.rejectedIndexes.map((i: number) => [i, data.rejectedReason as RejectReason])));
         }
+        if (data.code === "cap_reached") usageRepository.loadWalkthroughUsage().then(setUsage).catch(() => {});
         throw new Error(data.error || "Could not start generation.");
       }
 
@@ -188,8 +191,7 @@ export default function WalkthroughBuilder() {
           roomType: o.roomType,
         }))
       );
-      // Counts once the video has started generating, so a failed photo
-      // check doesn't use up one of the month's videos.
+      // The server counted it once the video started; show the new total.
       await usageRepository
         .recordWalkthroughVideo()
         .then(setUsage)

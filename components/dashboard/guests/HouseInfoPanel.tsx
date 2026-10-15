@@ -70,11 +70,17 @@ export default function HouseInfoPanel({ propertyId }: { propertyId: string }) {
   useEffect(() => {
     let cancelled = false;
     setInfo(null);
-    guestRepliesRepository.loadHouseInfo(propertyId).then((row) => {
-      if (cancelled) return;
-      setSaved(row);
-      setInfo(row);
-    });
+    setError(null);
+    guestRepliesRepository
+      .loadHouseInfo(propertyId)
+      .then((row) => {
+        if (cancelled) return;
+        setSaved(row);
+        setInfo(row);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Couldn't load the house info.");
+      });
     return () => {
       cancelled = true;
     };
@@ -83,7 +89,13 @@ export default function HouseInfoPanel({ propertyId }: { propertyId: string }) {
   if (!info || !saved) {
     return (
       <div className="glass-card rounded-2xl p-10 flex justify-center">
-        <Loader2 size={18} className="animate-spin text-gray-400" />
+        {error ? (
+          <p className="flex items-center gap-2 text-sm text-red-600" role="alert">
+            <AlertCircle size={14} /> {error}
+          </p>
+        ) : (
+          <Loader2 size={18} className="animate-spin text-gray-400" />
+        )}
       </div>
     );
   }

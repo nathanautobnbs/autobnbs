@@ -38,7 +38,12 @@ export function UnreadMessagesProvider({ children }: { children: React.ReactNode
   const inFlight = useRef<AbortController | null>(null);
 
   const refresh = useCallback(async () => {
-    const { statuses } = await repo.load();
+    let statuses;
+    try {
+      statuses = await repo.loadStatuses();
+    } catch {
+      return; // offline or logged out: keep what we had
+    }
     const jobIds = Object.values(statuses)
       .filter((s) => s.sentAt || s.chatAt)
       .map((s) => s.jobId);

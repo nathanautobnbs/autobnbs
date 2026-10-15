@@ -1,6 +1,6 @@
-// Shapes mirror the tables these will become in Supabase: properties,
-// cleaners, bookings (per property) and job_statuses. IDs are UUIDs so
-// existing localStorage data can be imported as-is later.
+// Shapes mirror the Supabase tables (supabase/accounts.sql): properties,
+// cleaners, bookings (per property), manual_jobs and job_statuses. IDs are
+// UUIDs made in the browser, so pre-accounts localStorage data imports as-is.
 
 // Plain calendar dates ("YYYY-MM-DD") — Airbnb's iCal feed is all-day
 // values with no time or zone, so there's nothing to convert.

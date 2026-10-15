@@ -1,7 +1,9 @@
 // Server-only: cleaner confirm/decline responses (cleaning_responses).
+// Cleaners' responses are saved with the secret key; hosts read them as
+// themselves, so RLS only returns responses to jobs they own.
 
 import type { CleanerResponse } from "./types";
-import { JOB_ID_RE, jobIdList, supabaseRest, validJobIds } from "./supabase";
+import { JOB_ID_RE, jobIdList, supabaseRest, validJobIds, type AsUser } from "./supabase";
 
 export { isSupabaseConfigured, SupabaseNotConfiguredError } from "./supabase";
 
@@ -41,12 +43,12 @@ export async function saveCleaningResponse(r: {
 }
 
 // Latest response per job, keyed by job id.
-export async function fetchLatestResponses(jobIds: string[]): Promise<Record<string, CleanerResponse>> {
+export async function fetchLatestResponses(jobIds: string[], as: AsUser): Promise<Record<string, CleanerResponse>> {
   const ids = validJobIds(jobIds);
   if (ids.length === 0) return {};
 
   const params = new URLSearchParams({ select: SELECT, job_id: jobIdList(ids), order: "responded_at.desc" });
-  const rows = (await (await supabaseRest(`cleaning_responses?${params}`, { method: "GET" })).json()) as Row[];
+  const rows = (await (await supabaseRest(`cleaning_responses?${params}`, { method: "GET" }, as)).json()) as Row[];
 
   const latest: Record<string, CleanerResponse> = {};
   for (const row of rows) {
@@ -57,9 +59,10 @@ export async function fetchLatestResponses(jobIds: string[]): Promise<Record<str
 }
 
 // Every response for one job, oldest first (shown at the top of its chat).
-export async function fetchResponsesForJob(jobId: string): Promise<CleanerResponse[]> {
+// `as` is the host; the cleaner's own chat page reads it with the secret key.
+export async function fetchResponsesForJob(jobId: string, as?: AsUser): Promise<CleanerResponse[]> {
   if (!JOB_ID_RE.test(jobId)) return [];
   const params = new URLSearchParams({ select: SELECT, job_id: `eq.${jobId}`, order: "responded_at.asc" });
-  const rows = (await (await supabaseRest(`cleaning_responses?${params}`, { method: "GET" })).json()) as Row[];
+  const rows = (await (await supabaseRest(`cleaning_responses?${params}`, { method: "GET" }, as)).json()) as Row[];
   return rows.map(toResponse);
 }

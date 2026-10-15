@@ -3,6 +3,11 @@
 // Talks to Supabase's REST API (PostgREST) directly rather than through
 // supabase-js. New-style secret keys (sb_secret_…) go in the `apikey`
 // header only — they aren't JWTs, so not `Authorization: Bearer`.
+//
+// Two ways to call it: with the secret key (bypasses RLS; for the cleaner
+// side, which has no login and is authorised by its signed link), or as a
+// signed-in host (`as`: the publishable key plus their JWT, so RLS limits
+// them to their own jobs).
 
 export class SupabaseNotConfiguredError extends Error {}
 
@@ -16,6 +21,16 @@ export function isSupabaseConfigured(): boolean {
   return !!process.env.NEXT_PUBLIC_SUPABASE_URL && !!process.env.SUPABASE_SECRET_KEY;
 }
 
+// A signed-in host, for queries that run as them.
+export type AsUser = { accessToken: string };
+
+function headersFor(as: AsUser | undefined): Record<string, string> {
+  if (!as) return { apikey: config().key };
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!key) throw new SupabaseNotConfiguredError("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is missing.");
+  return { apikey: key, Authorization: `Bearer ${as.accessToken}` };
+}
+
 function config(): { url: string; key: string } {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "");
   const key = process.env.SUPABASE_SECRET_KEY;
@@ -25,11 +40,11 @@ function config(): { url: string; key: string } {
   return { url, key };
 }
 
-export async function supabaseRest(path: string, init: RequestInit): Promise<Response> {
-  const { url, key } = config();
+export async function supabaseRest(path: string, init: RequestInit, as?: AsUser): Promise<Response> {
+  const { url } = config();
   const res = await fetch(`${url}/rest/v1/${path}`, {
     ...init,
-    headers: { apikey: key, "Content-Type": "application/json", ...init.headers },
+    headers: { ...headersFor(as), "Content-Type": "application/json", ...init.headers },
     cache: "no-store",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });

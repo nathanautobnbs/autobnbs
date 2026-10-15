@@ -1,5 +1,6 @@
 import { addDays, todayISO } from "@/lib/cleaning/dates";
 import type { ISODate } from "@/lib/cleaning/types";
+import { browserSupabase, check, currentUserId } from "@/lib/supabase/browser";
 import { HOST_TOOLS_PLAN } from "./plans";
 
 // "2026-10": usage is counted per calendar month and resets on the 1st.
@@ -26,17 +27,17 @@ export type WalkthroughUsage = {
 };
 
 // Walkthrough videos made this month, for the whole account. Same shape as
-// the Cleaning Scheduler's repository: async, table-shaped methods so a
-// Supabase implementation (a usage table keyed by account and month, with
-// the cap also checked server-side in /api/walkthrough/generate) can
-// replace the localStorage one below.
+// the Cleaning Scheduler's repository. The Supabase implementation reads
+// the walkthrough_usage table; /api/walkthrough/generate is what counts a
+// video and enforces the cap, so hosts can't reset their own usage.
 export interface UsageRepository {
   loadWalkthroughUsage(month?: UsageMonth): Promise<WalkthroughUsage>;
-  // Call once a video has started generating. Rejects if the cap is
-  // already reached.
+  // Call once a video has started generating. Returns the updated usage.
   recordWalkthroughVideo(month?: UsageMonth): Promise<WalkthroughUsage>;
 }
 
+// Where usage was counted before accounts (per browser). No longer read:
+// it's not imported, since the server keeps the real count now.
 const KEY = "autobnbs.billing.walkthroughUsage";
 
 function read(): Record<UsageMonth, number> {
@@ -77,4 +78,20 @@ export const localStorageUsageRepository: UsageRepository = {
   },
 };
 
-export const usageRepository: UsageRepository = localStorageUsageRepository;
+export const supabaseUsageRepository: UsageRepository = {
+  async loadWalkthroughUsage(month = currentUsageMonth()) {
+    const userId = await currentUserId();
+    const row = check(
+      await browserSupabase().from("walkthrough_usage").select("used").eq("user_id", userId).eq("month", month).maybeSingle(),
+      "load your walkthrough usage"
+    ) as { used: number } | null;
+    return toUsage(month, row?.used ?? 0);
+  },
+
+  // The generate route has already counted it; this just reads it back.
+  async recordWalkthroughVideo(month = currentUsageMonth()) {
+    return supabaseUsageRepository.loadWalkthroughUsage(month);
+  },
+};
+
+export const usageRepository: UsageRepository = supabaseUsageRepository;
