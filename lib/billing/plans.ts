@@ -12,7 +12,7 @@ export const HOST_TOOLS_PLAN = {
   currency: "NZD",
   interval: "month",
   firstPropertyPrice: 120,
-  additionalPropertyPrice: 40,
+  additionalPropertyPrice: 50,
   // Per account per month, not per property. Resets on the 1st.
   walkthroughVideosPerMonth: 3,
   // false shows prices as "+ GST"; true shows them as "incl. GST".
@@ -59,7 +59,7 @@ export function gstLabel(): string {
   return HOST_TOOLS_PLAN.pricesIncludeGst ? "incl. GST" : "+ GST";
 }
 
-// e.g. "$120 + 2 × $40 = $200", or just "$120" for one property.
+// e.g. "$120 + 2 × $50 = $220", or just "$120" for one property.
 export function priceBreakdown(properties: number): string {
   const n = clampProperties(properties);
   const first = formatPrice(HOST_TOOLS_PLAN.firstPropertyPrice);
