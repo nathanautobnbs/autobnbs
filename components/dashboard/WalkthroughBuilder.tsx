@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Upload, X, AlertTriangle, Download, Loader2, RotateCcw, Wand2, UserX, Video } from "lucide-react";
-import { formatDate } from "@/lib/cleaning/dates";
-import { currentUsageMonth, firstOfNextMonth, usageRepository, type WalkthroughUsage } from "@/lib/billing/usage";
+import { resetLabel, useUsage } from "@/components/dashboard/usage/UsageBadge";
 
 // Mirrors lib/walkthrough/seedance.ts (not imported, to keep server code out
 // of the client bundle).
@@ -70,11 +69,8 @@ export default function WalkthroughBuilder() {
   const [now, setNow] = useState(() => Date.now());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pollFailures = useRef(0);
-  const [usage, setUsage] = useState<WalkthroughUsage | null>(null);
-
-  useEffect(() => {
-    usageRepository.loadWalkthroughUsage().then(setUsage).catch(() => {});
-  }, []);
+  // Counted and enforced by the server; this is just for showing what's left.
+  const { usage, refresh: refreshUsage, limitReached: capReached } = useUsage("walkthrough");
 
   // Resume a generation that was still running when the page was left.
   useEffect(() => {
@@ -115,8 +111,12 @@ export default function WalkthroughBuilder() {
           setPhase("done");
         } else if (data.status === "failed" || data.status === "expired" || data.status === "cancelled") {
           writeStoredTask(null);
-          setError(data.error || "The walkthrough failed to generate.");
+          // The server gives a failed video's count back.
+          setError(
+            `${data.error || "The walkthrough failed to generate."}${data.refunded ? " It doesn't count towards this month's videos." : ""}`
+          );
           setPhase("error");
+          refreshUsage();
         }
       } catch (err) {
         if (cancelled) return;
@@ -132,7 +132,7 @@ export default function WalkthroughBuilder() {
       cancelled = true;
       clearInterval(t);
     };
-  }, [phase, taskId]);
+  }, [phase, taskId, refreshUsage]);
 
   function addFiles(list: FileList | null) {
     if (!list) return;
@@ -172,8 +172,6 @@ export default function WalkthroughBuilder() {
     try {
       const body = new FormData();
       photos.forEach((p) => body.append("photos", p.file));
-      // The server counts the video against this month's allowance.
-      body.append("month", currentUsageMonth());
       const res = await fetch("/api/walkthrough/generate", { method: "POST", body });
       const data = await res.json().catch(() => ({}));
 
@@ -181,7 +179,7 @@ export default function WalkthroughBuilder() {
         if (Array.isArray(data.rejectedIndexes) && data.rejectedReason) {
           setRejected(new Map(data.rejectedIndexes.map((i: number) => [i, data.rejectedReason as RejectReason])));
         }
-        if (data.code === "cap_reached") usageRepository.loadWalkthroughUsage().then(setUsage).catch(() => {});
+        if (data.code === "usage_limit") refreshUsage();
         throw new Error(data.error || "Could not start generation.");
       }
 
@@ -192,10 +190,7 @@ export default function WalkthroughBuilder() {
         }))
       );
       // The server counted it once the video started; show the new total.
-      await usageRepository
-        .recordWalkthroughVideo()
-        .then(setUsage)
-        .catch(() => {});
+      refreshUsage();
       writeStoredTask({ id: data.id, startedAt: start });
       setTaskId(data.id);
       setPhase("generating");
@@ -221,7 +216,6 @@ export default function WalkthroughBuilder() {
   const canEditPhotos = phase === "idle" || phase === "error";
   const percent = startedAt ? Math.round(estimateProgress(now - startedAt)) : 0;
   const hasPersonFlag = Array.from(rejected.values()).includes("person");
-  const capReached = usage !== null && usage.remaining === 0;
 
   return (
     <div className="space-y-5">
@@ -421,7 +415,7 @@ export default function WalkthroughBuilder() {
                   {capReached ? (
                     <>
                       You&apos;ve used all {usage.limit} walkthrough videos for this month. Your allowance resets on{" "}
-                      {formatDate(firstOfNextMonth())}.
+                      {resetLabel()}.
                     </>
                   ) : (
                     <>

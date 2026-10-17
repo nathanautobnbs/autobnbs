@@ -13,6 +13,7 @@ import ConfirmSendDialog from "./ConfirmSendDialog";
 import ChatPanel from "./ChatPanel";
 import { useUnreadMessages } from "./UnreadMessages";
 import { usePlan } from "../PlanContext";
+import UsageBadge, { useUsage } from "../usage/UsageBadge";
 
 export default function CleaningScheduler() {
   const [data, setData] = useState<CleaningData | null>(null);
@@ -25,6 +26,8 @@ export default function CleaningScheduler() {
   const [chatJobId, setChatJobId] = useState<string | null>(null);
   const { unread } = useUnreadMessages();
   const { propertyLimit, openBilling } = usePlan();
+  // Job and chat emails to cleaners are limited per month (counted by the server).
+  const emailUsage = useUsage("emails");
 
   // A failed load keeps whatever was showing and reports why.
   const refresh = useCallback(async () => {
@@ -158,6 +161,8 @@ export default function CleaningScheduler() {
         ...s,
         [job.id]: { status: "error", error: err instanceof Error ? err.message : "Sending failed." },
       }));
+    } finally {
+      emailUsage.refresh();
     }
   };
 
@@ -273,6 +278,7 @@ export default function CleaningScheduler() {
         </div>
       )}
 
+      <UsageBadge usage={emailUsage.usage} className="-mb-2" />
       <JobsPanel
         jobs={jobs}
         stays={stays}
@@ -325,6 +331,8 @@ export default function CleaningScheduler() {
             host={data.host}
             onClose={() => setChatJobId(null)}
             onSent={recordChat}
+            emailUsage={emailUsage.usage}
+            onEmailed={emailUsage.refresh}
           />
         );
       })()}

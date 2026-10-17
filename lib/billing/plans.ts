@@ -16,8 +16,16 @@ export const HOST_TOOLS_PLAN = {
   interval: "month",
   firstPropertyPrice: 120,
   additionalPropertyPrice: 50,
-  // Per account per month, not per property. Resets on the 1st.
+  // Monthly usage limits, per account (not per property). They reset on
+  // the 1st, New Zealand time, and are enforced by the API routes (see
+  // lib/billing/usageLimits.ts and supabase/usage.sql).
   walkthroughVideosPerMonth: 3,
+  aiEnhancesPerMonth: 100,
+  // A full optimisation is all five sections; regenerating one section
+  // counts as a fifth of one.
+  listingOptimisationsPerMonth: 50,
+  // Cleaning job emails plus chat emails to cleaners.
+  cleaningEmailsPerMonth: 300,
   // false shows prices as "+ GST"; true shows them as "incl. GST".
   pricesIncludeGst: false,
   minProperties: 1,
@@ -25,9 +33,18 @@ export const HOST_TOOLS_PLAN = {
 } as const;
 
 export const INCLUDED_TOOLS: { name: string; detail: string }[] = [
-  { name: "Cleaning Scheduler", detail: "Cleaners booked around every check-out" },
-  { name: "Listing Optimiser", detail: "Sharper titles, descriptions and amenities" },
-  { name: "Image Refinery", detail: "Enhanced, well-ordered listing photos" },
+  {
+    name: "Cleaning Scheduler",
+    detail: `Cleaners booked around every check-out, up to ${HOST_TOOLS_PLAN.cleaningEmailsPerMonth} cleaner emails a month`,
+  },
+  {
+    name: "Listing Optimiser",
+    detail: `Sharper titles, descriptions and amenities, ${HOST_TOOLS_PLAN.listingOptimisationsPerMonth} optimisations a month`,
+  },
+  {
+    name: "Image Refinery",
+    detail: `Enhanced, well-ordered listing photos, ${HOST_TOOLS_PLAN.aiEnhancesPerMonth} AI enhances a month`,
+  },
   {
     name: "Walkthrough Builder",
     detail: `${HOST_TOOLS_PLAN.walkthroughVideosPerMonth} AI walkthrough videos a month`,

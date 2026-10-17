@@ -12,7 +12,7 @@ import {
 } from "@/lib/walkthrough/seedance";
 import { checkPhotos, orderByRoomType, VisionCheckError, type PhotoCheck } from "@/lib/walkthrough/vision";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
-import { refundWalkthroughVideo, usageMonthFor, takeWalkthroughVideo } from "@/lib/billing/serverUsage";
+import { recordWalkthroughJob, refundUsage, takeUsage, type UsageTicket } from "@/lib/billing/serverUsage";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { requireSubscriber } from "@/lib/billing/entitlement";
 
@@ -56,10 +56,6 @@ async function preparePhoto(file: File): Promise<PreparedPhoto> {
   }
 }
 
-function clientKey(req: NextRequest): string {
-  return req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
-}
-
 export async function POST(req: NextRequest) {
   const auth = await requireSubscriber();
   if ("error" in auth) return auth.error;
@@ -70,7 +66,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (isRateLimited(`walkthrough:generate:${clientKey(req)}`, { windowMs: 10 * 60 * 1000, max: 10 })) {
+  if (isRateLimited(`walkthrough:generate:${auth.user.id}`, { windowMs: 10 * 60 * 1000, max: 10 })) {
     return NextResponse.json({ error: "Too many requests. Please try again in a few minutes." }, { status: 429 });
   }
 
@@ -166,15 +162,13 @@ export async function POST(req: NextRequest) {
   const duration = computeWalkthroughDuration(ordered.length);
 
   // Counted only now the photos have passed, so a rejected set doesn't use
-  // up one of the month's videos, and given back if the video can't start.
-  const month = usageMonthFor(formData?.get("month"));
+  // up one of the month's videos. Given back if the video can't start, and
+  // by the status route if it fails while generating.
+  let ticket: UsageTicket;
   try {
-    if ((await takeWalkthroughVideo(auth.user.id, month)) === null) {
-      return NextResponse.json(
-        { error: "You've used all your walkthrough videos for this month.", code: "cap_reached" },
-        { status: 403 }
-      );
-    }
+    const taken = await takeUsage(auth.user.id, "walkthrough");
+    if ("error" in taken) return taken.error;
+    ticket = taken.ticket;
   } catch (err) {
     console.error("Counting walkthrough usage failed:", err);
     return NextResponse.json({ error: "Couldn't start generation. Please try again." }, { status: 502 });
@@ -185,15 +179,18 @@ export async function POST(req: NextRequest) {
       ordered.map((c) => photos[c.index].dataUri),
       duration
     );
+    // Without this row the status routes won't recognise the video as
+    // this host's, so it's worth a retry.
+    await recordWalkthroughJob(ticket, task.id).catch(() => recordWalkthroughJob(ticket, task.id)).catch((err) =>
+      console.error(`Recording walkthrough job ${task.id} failed:`, err)
+    );
     return NextResponse.json({
       id: task.id,
       durationSeconds: duration,
       order: ordered.map((c) => ({ index: c.index, roomType: c.roomType })),
     });
   } catch (err) {
-    await refundWalkthroughVideo(auth.user.id, month).catch((refundErr) =>
-      console.error("Refunding walkthrough usage failed:", refundErr)
-    );
+    await refundUsage(ticket);
     if (err instanceof MissingApiKeyError) {
       return NextResponse.json(
         { error: "Video generation isn't set up yet (BYTEPLUS_API_KEY is missing on the server)." },

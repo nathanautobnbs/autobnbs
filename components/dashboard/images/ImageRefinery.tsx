@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { createZip } from "@/lib/images/zip";
 import CompareSlider from "./CompareSlider";
+import UsageBadge, { useUsage } from "../usage/UsageBadge";
 import { primaryButton, secondaryButton, sectionHeading, smallButton } from "../cleaning/ui";
 
 const MAX_PHOTOS = 30;
@@ -105,6 +106,8 @@ async function postPhoto(endpoint: string, file: File): Promise<Blob> {
 
 export default function ImageRefinery() {
   const [photos, setPhotos] = useState<Photo[]>([]);
+  // AI enhances are limited per month (counted by the server).
+  const aiUsage = useUsage("ai_enhance");
   const [notice, setNotice] = useState<string | null>(null); // upload limits, bad files
   const [aiNotice, setAiNotice] = useState<string | null>(null); // AI unavailable (e.g. billing)
   const [advice, setAdvice] = useState<Advice | null>(null);
@@ -217,13 +220,16 @@ export default function ImageRefinery() {
     } catch (err) {
       const code = (err as Error & { code?: string }).code;
       const message = err instanceof Error ? err.message : "AI enhance failed.";
-      // Account problems affect every photo, so say it once at the top.
-      if (code === "gateway_billing" || code === "gateway_missing") {
+      // Account problems and the monthly limit affect every photo, so say
+      // it once at the top.
+      if (code === "gateway_billing" || code === "gateway_missing" || code === "usage_limit") {
         setAiNotice(message);
         patch(photo.id, { aiStatus: { state: "idle" } });
       } else {
         patch(photo.id, { aiStatus: { state: "error", error: message } });
       }
+    } finally {
+      aiUsage.refresh();
     }
   };
 
@@ -353,6 +359,7 @@ export default function ImageRefinery() {
               Download all (ZIP)
             </button>
             <span className="text-xs text-gray-500 w-full sm:w-auto sm:ml-1">Auto enhance is free and doesn&apos;t use AI.</span>
+            <UsageBadge usage={aiUsage.usage} className="w-full" />
           </div>
         )}
 
@@ -428,6 +435,7 @@ export default function ImageRefinery() {
               onSelect={(v) => patch(photo.id, { selected: v })}
               onAutoEnhance={() => autoEnhanceOne(photo)}
               onAiEnhance={() => aiEnhance(photo)}
+              aiLimitReached={aiUsage.limitReached}
               onRemove={() => removePhoto(photo.id)}
               onDownload={() => saveBlob(blobFor(photo, photo.selected), downloadName(photo, photo.selected))}
               busy={autoRunning}
@@ -449,6 +457,7 @@ function PhotoCard({
   onRemove,
   onDownload,
   busy,
+  aiLimitReached,
 }: {
   photo: Photo;
   index: number;
@@ -459,6 +468,7 @@ function PhotoCard({
   onRemove: () => void;
   onDownload: () => void;
   busy: boolean;
+  aiLimitReached: boolean;
 }) {
   const versions: Version[] = ["original", ...(photo.auto ? (["auto"] as const) : []), ...(photo.ai ? (["ai"] as const) : [])];
   const after = photo.selected === "ai" ? photo.ai : photo.selected === "auto" ? photo.auto : undefined;
@@ -533,7 +543,12 @@ function PhotoCard({
               <Wand2 size={13} /> Auto enhance
             </button>
           )}
-          <button type="button" onClick={onAiEnhance} disabled={working} className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}>
+          <button
+            type="button"
+            onClick={onAiEnhance}
+            disabled={working || aiLimitReached}
+            title={aiLimitReached ? "You've used all your AI enhances this month." : undefined}
+            className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}>
             <Wand2 size={13} /> {photo.ai ? "Redo AI enhance" : "AI enhance"}
           </button>
           <button type="button" onClick={onDownload} disabled={working} className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}>

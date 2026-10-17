@@ -11,6 +11,9 @@ import {
   House,
   Info,
   Loader2,
+  Mail,
+  Sparkles,
+  Wand2,
   RotateCcw,
   Video,
   XCircle,
@@ -18,7 +21,9 @@ import {
 import { formatDate } from "@/lib/cleaning/dates";
 import { HOST_TOOLS_PLAN, INCLUDED_TOOLS, formatPrice, gstLabel, monthlyTotal, priceBreakdown } from "@/lib/billing/plans";
 import { billingSource, type Subscription, type SubscriptionStatus } from "@/lib/billing/source";
-import { firstOfNextMonth, usageRepository, type WalkthroughUsage } from "@/lib/billing/usage";
+import { usageRepository, type AllUsage } from "@/lib/billing/usage";
+import { USAGE_METRICS, USAGE_METRIC_IDS, formatCount, type UsageMetric } from "@/lib/billing/usageLimits";
+import { resetLabel } from "../usage/UsageBadge";
 import PropertyStepper from "@/components/pricing/PropertyStepper";
 import { usePlan } from "../PlanContext";
 import { primaryButton, secondaryButton, sectionHeading } from "../cleaning/ui";
@@ -37,12 +42,12 @@ const pluralProperties = (n: number) => `${n} ${n === 1 ? "property" : "properti
 export default function Billing() {
   // undefined while loading; null means the host has never subscribed.
   const [subscription, setSubscription] = useState<Subscription | null | undefined>(undefined);
-  const [usage, setUsage] = useState<WalkthroughUsage | null>(null);
+  const [usage, setUsage] = useState<AllUsage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { setPropertyLimit } = usePlan();
 
   useEffect(() => {
-    Promise.all([billingSource.getSubscription(), usageRepository.loadWalkthroughUsage()])
+    Promise.all([billingSource.getSubscription(), usageRepository.load()])
       .then(([s, u]) => {
         setSubscription(s);
         setUsage(u);
@@ -305,41 +310,61 @@ function ChangePlan({ subscription, onUpdated }: { subscription: Subscription; o
   );
 }
 
-function UsageCard({ usage }: { usage: WalkthroughUsage }) {
-  const percent = Math.min(100, (usage.used / usage.limit) * 100);
-  const full = usage.remaining === 0;
+const USAGE_ICONS: Record<UsageMetric, typeof Video> = {
+  walkthrough: Video,
+  ai_enhance: Wand2,
+  listing: Sparkles,
+  emails: Mail,
+};
+
+function UsageCard({ usage }: { usage: AllUsage }) {
   return (
     <div className="glass-card rounded-2xl p-6">
       <h3 className={sectionHeading}>Usage this month</h3>
-      <p className="text-gray-500 text-sm mt-0.5 mb-5">Walkthrough videos are shared across all your properties.</p>
-      <div className="flex items-center gap-3 mb-3">
-        <div className="w-10 h-10 rounded-xl bg-gold-600 flex items-center justify-center shrink-0">
-          <Video size={19} className="text-gray-900" />
+      <p className="text-gray-500 text-sm mt-0.5 mb-5">
+        Shared across all your properties. Resets on {resetLabel()}.
+      </p>
+      <ul className="space-y-4">
+        {USAGE_METRIC_IDS.map((metric) => (
+          <UsageRow key={metric} usage={usage[metric]} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function UsageRow({ usage }: { usage: AllUsage[UsageMetric] }) {
+  const { label, noun } = USAGE_METRICS[usage.metric];
+  const Icon = USAGE_ICONS[usage.metric];
+  const percent = Math.min(100, (usage.used / usage.limit) * 100);
+  const full = usage.remaining <= 0;
+  return (
+    <li>
+      <div className="flex items-center gap-3 mb-2">
+        <div className="w-9 h-9 rounded-xl bg-gold-600 flex items-center justify-center shrink-0">
+          <Icon size={17} className="text-gray-900" />
         </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-gray-900">Walkthrough videos</p>
-          <p className="text-xs text-gray-500">Resets on {formatDate(firstOfNextMonth())}</p>
-        </div>
-        <p className="font-display font-bold text-xl text-gray-900 tabular-nums">
-          {usage.used} <span className="text-sm font-sans font-medium text-gray-500">of {usage.limit}</span>
+        <p className="flex-1 min-w-0 text-sm font-medium text-gray-900">{label}</p>
+        <p className="font-display font-bold text-gray-900 tabular-nums">
+          {formatCount(usage.used)} <span className="text-sm font-sans font-medium text-gray-500">of {usage.limit}</span>
         </p>
       </div>
       <div
-        className="h-2.5 rounded-full bg-navy-700 overflow-hidden"
+        className="h-2 rounded-full bg-navy-700 overflow-hidden"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={usage.limit}
         aria-valuenow={usage.used}
-        aria-label="Walkthrough videos used this month"
+        aria-label={`${label} used this month`}
       >
         <div className={`h-full rounded-full ${full ? "bg-red-600" : "bg-gray-900"}`} style={{ width: `${percent}%` }} />
       </div>
-      <p className={`text-xs mt-2 ${full ? "text-red-700" : "text-gray-500"}`}>
+      <p className={`text-xs mt-1.5 ${full ? "text-red-700 font-medium" : "text-gray-500"}`}>
         {full
-          ? "You've used all your videos for this month."
-          : `${usage.remaining} ${usage.remaining === 1 ? "video" : "videos"} left this month.`}
+          ? `Limit reached. You can't use more until ${resetLabel()}.`
+          : `${noun(usage.remaining)} left`}
       </p>
-    </div>
+    </li>
   );
 }
 

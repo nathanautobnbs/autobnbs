@@ -7,6 +7,7 @@ import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { ownsJob } from "@/lib/cleaning/messagesStore";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { requireSubscriber } from "@/lib/billing/entitlement";
+import { refundUsage, takeUsage } from "@/lib/billing/serverUsage";
 
 export const runtime = "nodejs";
 
@@ -125,6 +126,16 @@ export async function POST(req: NextRequest) {
 
   const email = { cleanerName, propertyName, address, notes, kind, date, time, jobNote, nextCheckIn, host, confirmUrl, declineUrl } as const;
 
+  // One email from the month's allowance; given back if it isn't sent.
+  let taken;
+  try {
+    taken = await takeUsage(auth.user.id, "emails");
+  } catch (err) {
+    console.error("Counting cleaning email usage failed:", err);
+    return NextResponse.json({ error: "Email couldn't be sent. Try again shortly." }, { status: 502 });
+  }
+  if ("error" in taken) return taken.error;
+
   try {
     const resend = new Resend(process.env.RESEND_API_KEY);
     const { error } = await resend.emails.send({
@@ -137,10 +148,12 @@ export async function POST(req: NextRequest) {
     });
     if (error) {
       console.error("Resend rejected cleaning job email:", error.message);
+      await refundUsage(taken.ticket);
       return NextResponse.json({ error: `Email couldn't be sent: ${error.message}` }, { status: 502 });
     }
   } catch (err) {
     console.error("Cleaning job email failed:", err);
+    await refundUsage(taken.ticket);
     return NextResponse.json({ error: "Email couldn't be sent. Try again shortly." }, { status: 502 });
   }
 

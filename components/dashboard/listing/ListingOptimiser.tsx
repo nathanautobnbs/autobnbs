@@ -16,6 +16,8 @@ import {
   type Tone,
 } from "@/lib/listing/types";
 import { inputClass, labelClass, primaryButton, sectionHeading, smallButton } from "../cleaning/ui";
+import UsageBadge, { useUsage } from "../usage/UsageBadge";
+import { LISTING_SECTIONS_PER_OPTIMISATION } from "@/lib/billing/usageLimits";
 
 // How long typing has to pause before the draft is saved to the account.
 const SAVE_DELAY_MS = 800;
@@ -57,6 +59,13 @@ export default function ListingOptimiser() {
   const [input, setInput] = useState<ListingInput>(EMPTY);
   const [sections, setSections] = useState<AllSections>(IDLE);
   const [error, setError] = useState<string | null>(null);
+  // Monthly limit, counted by the server: a full optimisation is 1, a
+  // regenerated section is a fifth.
+  const usage = useUsage("listing");
+  const left = usage.usage?.remaining ?? Infinity;
+  // Rounded to dodge floating point (0.2 + 0.2 + …).
+  const canOptimise = left >= 1 - 1e-9;
+  const canRegenerate = left >= 1 / LISTING_SECTIONS_PER_OPTIMISATION - 1e-9;
   const [confirmed, setConfirmed] = useState<Set<string>>(new Set());
 
   // The draft saved to the account, and whether there are edits not yet saved.
@@ -148,6 +157,8 @@ export default function ListingOptimiser() {
         }
         return next;
       });
+    } finally {
+      usage.refresh();
     }
   };
 
@@ -260,11 +271,15 @@ export default function ListingOptimiser() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 pt-1">
-          <button type="submit" disabled={!canRun || running} className={primaryButton}>
+          <button type="submit" disabled={!canRun || running || !canOptimise} className={primaryButton}>
             {running ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
             {running ? "Optimising…" : hasResults ? "Optimise again" : "Optimise listing"}
           </button>
           {!canRun && <span className="text-xs text-gray-500">Paste at least your title or description.</span>}
+          <UsageBadge usage={usage.usage} />
+          {usage.usage && !canOptimise && canRegenerate && (
+            <span className="text-xs text-gray-500">You can still regenerate single sections.</span>
+          )}
         </div>
       </form>
 
@@ -280,7 +295,7 @@ export default function ListingOptimiser() {
             title="Listing score"
             state={sections.score}
             onRegenerate={() => run(["score"])}
-            busy={running}
+            busy={running || !canRegenerate}
             copyText={(d) =>
               `Listing score: ${d.score}/100\n${d.summary}\n\n${d.fixes.map((f, i) => `${i + 1}. ${f.title}: ${f.detail}`).join("\n")}`
             }
@@ -290,7 +305,7 @@ export default function ListingOptimiser() {
             title="Title options"
             state={sections.titles}
             onRegenerate={() => run(["titles"])}
-            busy={running}
+            busy={running || !canRegenerate}
             copyText={(d) => d.titles.map((t) => t.title).join("\n")}
             render={(d) => (
               <ul className="space-y-2.5">
@@ -313,7 +328,7 @@ export default function ListingOptimiser() {
             title="Rewritten description"
             state={sections.description}
             onRegenerate={() => run(["description"])}
-            busy={running}
+            busy={running || !canRegenerate}
             copyText={(d) =>
               DESCRIPTION_PARTS.filter((p) => !d[p.key].needsInfo && d[p.key].text)
                 .map((p, i) => (i === 0 ? d[p.key].text : `${p.label}\n${d[p.key].text}`))
@@ -325,7 +340,7 @@ export default function ListingOptimiser() {
             title="Search keywords"
             state={sections.keywords}
             onRegenerate={() => run(["keywords"])}
-            busy={running}
+            busy={running || !canRegenerate}
             copyText={(d) => d.keywords.map((k) => k.phrase).join(", ")}
             render={(d) => (
               <>
@@ -347,7 +362,7 @@ export default function ListingOptimiser() {
             title="Amenities to check"
             state={sections.amenities}
             onRegenerate={() => run(["amenities"])}
-            busy={running}
+            busy={running || !canRegenerate}
             copyLabel={confirmed.size > 0 ? `Copy ticked (${confirmed.size})` : "Copy all"}
             copyText={(d) =>
               d.amenities

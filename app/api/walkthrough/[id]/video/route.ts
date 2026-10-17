@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ownsWalkthroughJob } from "@/lib/billing/serverUsage";
+import { requireUser } from "@/lib/supabase/server";
 import { checkSeedanceTaskStatus, isValidTaskId } from "@/lib/walkthrough/seedance";
 
 export const runtime = "nodejs";
@@ -8,10 +10,20 @@ export const dynamic = "force-dynamic";
 // are presigned on another origin (and expire ~24h after generation), so
 // proxying lets the <video> element and the Download button both work
 // same-origin. Only ever fetches the URL BytePlus returns for this task.
-// ?download=1 adds an attachment Content-Disposition.
+// ?download=1 adds an attachment Content-Disposition. Only for the host
+// who started the video.
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+  const auth = await requireUser();
+  if ("error" in auth) return auth.error;
   if (!isValidTaskId(params.id)) {
     return NextResponse.json({ error: "Invalid walkthrough id." }, { status: 400 });
+  }
+  try {
+    if (!(await ownsWalkthroughJob(auth.user.id, params.id))) {
+      return NextResponse.json({ error: "Walkthrough not found." }, { status: 404 });
+    }
+  } catch {
+    return NextResponse.json({ error: "Could not look up this walkthrough." }, { status: 502 });
   }
 
   let videoUrl: string | undefined;

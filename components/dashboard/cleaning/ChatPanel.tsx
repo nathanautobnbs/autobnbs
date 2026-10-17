@@ -6,6 +6,8 @@ import type { ChatThread, Cleaner, CleaningJob, HostDetails, SchedulerProperty }
 import { formatDate, formatTime } from "@/lib/cleaning/dates";
 import { ChatComposer, ChatMessages } from "./ChatMessages";
 import { useUnreadMessages } from "./UnreadMessages";
+import UsageBadge from "../usage/UsageBadge";
+import type { MetricUsage } from "@/lib/billing/usage";
 
 const POLL_MS = 15_000;
 
@@ -21,6 +23,8 @@ export default function ChatPanel({
   host,
   onClose,
   onSent,
+  emailUsage,
+  onEmailed,
 }: {
   job: CleaningJob;
   property: SchedulerProperty;
@@ -28,6 +32,9 @@ export default function ChatPanel({
   host: HostDetails;
   onClose: () => void;
   onSent: (job: CleaningJob) => void; // records that this job has a chat
+  // This month's cleaning email usage (each message emails the cleaner).
+  emailUsage: MetricUsage | null;
+  onEmailed: () => void;
 }) {
   const titleId = useId();
   const { refresh: refreshUnread, clearJob } = useUnreadMessages();
@@ -116,6 +123,8 @@ export default function ChatPanel({
     } catch (err) {
       setWarning(err instanceof Error ? err.message : "Your message couldn't be sent.");
       return false;
+    } finally {
+      onEmailed();
     }
   };
 
@@ -170,6 +179,7 @@ export default function ChatPanel({
         <div className="border-t border-pink-100 px-4 py-3 bg-white">
           {warning && <p className="mb-2 text-xs text-red-700">{warning}</p>}
           <ChatComposer onSend={send} placeholder={`Message ${cleaner.name}…`} autoFocus />
+          <UsageBadge usage={emailUsage} className="mt-2" />
         </div>
       </div>
     </div>

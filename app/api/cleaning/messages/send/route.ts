@@ -7,6 +7,7 @@ import { LinkSecretMissingError, responseExpiry, signResponseToken } from "@/lib
 import { JOB_ID_RE } from "@/lib/cleaning/supabase";
 import { EMAIL_RE, mailbox, siteUrl, supabaseMissing } from "@/lib/cleaning/http";
 import { requireSubscriber } from "@/lib/billing/entitlement";
+import { refundUsage, takeUsage } from "@/lib/billing/serverUsage";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
 export const runtime = "nodejs";
@@ -78,11 +79,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Email links aren't set up yet: CLEANING_LINK_SECRET is missing." }, { status: 503 });
   }
 
+  // Each message emails the cleaner, so it counts as one email; given back
+  // if the email doesn't go. At the limit the message isn't saved either,
+  // since the cleaner would never hear about it.
+  let taken;
+  try {
+    taken = await takeUsage(auth.user.id, "emails");
+  } catch (err) {
+    console.error("Counting cleaning email usage failed:", err);
+    return NextResponse.json({ error: "Your message couldn't be sent. Please try again." }, { status: 502 });
+  }
+  if ("error" in taken) return taken.error;
+
   let saved;
   try {
     saved = await insertMessage({ jobId, sender: "host", name: host.name, message }, auth.user);
   } catch (err) {
     console.error("Saving host message failed:", err);
+    await refundUsage(taken.ticket);
     return NextResponse.json({ error: "Your message couldn't be sent. Please try again." }, { status: 502 });
   }
 
@@ -105,5 +119,6 @@ export async function POST(req: NextRequest) {
     console.error("Chat email to cleaner failed:", err);
   }
 
+  if (!emailed) await refundUsage(taken.ticket);
   return NextResponse.json({ message: saved, emailed });
 }

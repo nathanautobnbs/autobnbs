@@ -12,6 +12,7 @@ import {
 } from "@/lib/listing/types";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { requireSubscriber } from "@/lib/billing/entitlement";
+import { refundUsage, takeUsage } from "@/lib/billing/serverUsage";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -49,7 +50,21 @@ export async function POST(req: NextRequest) {
     : [...SECTION_IDS];
   if (requested.length === 0) return NextResponse.json({ error: "No sections requested." }, { status: 400 });
 
+  // One unit per section: a full optimisation is five, a regenerated
+  // section is one (a fifth of an optimisation). Sections that fail are
+  // given back below.
+  let taken;
+  try {
+    taken = await takeUsage(auth.user.id, "listing", requested.length);
+  } catch (err) {
+    console.error("Counting Listing Optimiser usage failed:", err);
+    return NextResponse.json({ error: "Couldn't start the optimisation. Please try again." }, { status: 502 });
+  }
+  if ("error" in taken) return taken.error;
+  const ticket = taken.ticket;
+
   const settled = await Promise.allSettled(requested.map((id) => generateSection(id, input)));
+  await refundUsage(ticket, settled.filter((s) => s.status === "rejected").length);
 
   if (settled.some((s) => s.status === "rejected" && s.reason instanceof GatewayNotConfiguredError)) {
     return NextResponse.json(
