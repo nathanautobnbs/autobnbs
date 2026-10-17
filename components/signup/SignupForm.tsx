@@ -6,13 +6,14 @@ import { ArrowRight, CheckCircle, MailCheck } from "lucide-react";
 import GoogleButton, { OrDivider } from "@/components/auth/GoogleButton";
 import PasswordInput from "@/components/auth/PasswordInput";
 import { inputClass, labelClass, spinner, submitClass } from "@/components/auth/styles";
-import PropertyStepper from "@/components/pricing/PropertyStepper";
 import { HOST_TOOLS_PLAN, INCLUDED_TOOLS, formatPrice, gstLabel, monthlyTotal, priceBreakdown } from "@/lib/billing/plans";
 import { MIN_PASSWORD_LENGTH, signupSource } from "@/lib/signup/source";
 
-export default function SignupForm({ initialProperties }: { initialProperties: number }) {
+// The number of properties is chosen on /subscribe, straight after this;
+// initialProperties (from the /pricing calculator) is carried over as the
+// starting value there.
+export default function SignupForm({ initialProperties: properties }: { initialProperties: number }) {
   const [form, setForm] = useState({ name: "", email: "", password: "" });
-  const [properties, setProperties] = useState(initialProperties);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [checkEmail, setCheckEmail] = useState(false);
@@ -53,8 +54,8 @@ export default function SignupForm({ initialProperties }: { initialProperties: n
           Open it in this browser to finish creating your account and go to your dashboard.
         </p>
         <p className="text-gray-500 text-sm leading-relaxed max-w-md mb-6">
-          Your {HOST_TOOLS_PLAN.name} plan will cover {properties} {properties === 1 ? "property" : "properties"} at{" "}
-          {formatPrice(monthlyTotal(properties))} a month {gstLabel()}. You won&apos;t be charged yet.
+          Next you&apos;ll choose how many properties your {HOST_TOOLS_PLAN.name} plan covers and pay securely
+          with Stripe. You won&apos;t be charged until then.
         </p>
         <Link href="/login" className="text-sm text-gray-900 underline">
           Already confirmed? Log in
@@ -68,7 +69,7 @@ export default function SignupForm({ initialProperties }: { initialProperties: n
       <form onSubmit={handleSubmit} className="glass-card rounded-2xl p-8 lg:p-10 lg:col-span-3">
         <h2 className="font-display font-bold text-gray-900 text-2xl mb-6">Create your account</h2>
 
-        <GoogleButton label="Sign up with Google" onError={setError} />
+        <GoogleButton label="Sign up with Google" next={`/subscribe?properties=${properties}`} onError={setError} />
         <OrDivider />
 
         <div className="mb-5">
@@ -122,14 +123,6 @@ export default function SignupForm({ initialProperties }: { initialProperties: n
           <p id="password-hint" className="text-gray-400 text-xs mt-1.5">
             At least {MIN_PASSWORD_LENGTH} characters.
           </p>
-        </div>
-
-        <div className="mb-6">
-          <label htmlFor="properties" className={labelClass}>
-            How many properties?
-          </label>
-          <PropertyStepper id="properties" value={properties} onChange={setProperties} />
-          <p className="text-gray-400 text-xs mt-2">You can change this anytime from your dashboard.</p>
         </div>
 
         {error && (
@@ -186,6 +179,7 @@ export default function SignupForm({ initialProperties }: { initialProperties: n
           <p className="text-gray-500 text-sm mt-1 mb-6">
             {properties} {properties === 1 ? "property" : "properties"} · {priceBreakdown(properties)}
           </p>
+          <p className="text-gray-500 text-xs -mt-4 mb-6">You&apos;ll choose your number of properties before paying.</p>
           <ul className="space-y-3 pt-5 border-t border-gray-900/10">
             {INCLUDED_TOOLS.map((t) => (
               <li key={t.name} className="flex items-start gap-3 text-sm">

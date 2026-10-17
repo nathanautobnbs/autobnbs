@@ -1,60 +1,54 @@
-import type { ISODate } from "@/lib/cleaning/types";
-import { clampProperties } from "./plans";
-import { firstOfNextMonth } from "./usage";
+import type { Subscription } from "./status";
 
-export type SubscriptionStatus = "active" | "past_due" | "cancelled";
-
-export type Subscription = {
-  status: SubscriptionStatus;
-  // The Stripe subscription item's quantity.
-  properties: number;
-  nextBillingDate: ISODate;
-};
+export type { Subscription, SubscriptionStatus } from "./status";
 
 // Everything the Billing page reads or changes about the subscription goes
-// through here. A Stripe version would call our own API routes (which hold
-// the secret key): load the customer's subscription, update the item's
-// quantity, and create Billing Portal sessions for payment details and
-// cancelling. Swap `billingSource` below; no component changes needed.
+// through here. The routes behind it hold the Stripe secret key.
 export interface BillingSource {
-  // True once real billing is wired up. The page uses it to say that plan
-  // changes and the account buttons don't do anything yet.
-  readonly live: boolean;
-  getSubscription(): Promise<Subscription>;
+  // Null if the host has never subscribed.
+  getSubscription(): Promise<Subscription | null>;
+  // Changes the subscription quantity, with proration.
   updateProperties(properties: number): Promise<Subscription>;
-  // A Stripe Billing Portal URL to send the host to, or null if billing
-  // isn't connected yet.
-  paymentMethodUrl(): Promise<string | null>;
-  cancelUrl(): Promise<string | null>;
+  // Stripe Customer Portal URLs to send the host to.
+  paymentMethodUrl(): Promise<string>;
+  cancelUrl(): Promise<string>;
 }
 
-// In memory only, so it resets on reload.
-let dummy: Subscription | null = null;
-
-function current(): Subscription {
-  dummy ??= { status: "active", properties: 3, nextBillingDate: firstOfNextMonth() };
-  return dummy;
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...init?.headers },
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(json?.error || `Something went wrong (${res.status}). Please try again.`);
+  return json as T;
 }
 
-export const dummyBillingSource: BillingSource = {
-  live: false,
-
+export const stripeBillingSource: BillingSource = {
   async getSubscription() {
-    return { ...current() };
+    return (await call<{ subscription: Subscription | null }>("/api/billing/subscription")).subscription;
   },
 
   async updateProperties(properties) {
-    dummy = { ...current(), properties: clampProperties(properties) };
-    return { ...dummy };
+    const { subscription } = await call<{ subscription: Subscription }>("/api/billing/subscription", {
+      method: "POST",
+      body: JSON.stringify({ properties }),
+    });
+    return subscription;
   },
 
   async paymentMethodUrl() {
-    return null;
+    return (await call<{ url: string }>("/api/billing/portal", { method: "POST", body: JSON.stringify({ action: "payment_method" }) })).url;
   },
 
   async cancelUrl() {
-    return null;
+    return (await call<{ url: string }>("/api/billing/portal", { method: "POST", body: JSON.stringify({ action: "cancel" }) })).url;
   },
 };
 
-export const billingSource: BillingSource = dummyBillingSource;
+export const billingSource: BillingSource = stripeBillingSource;
+
+// Starts Stripe Checkout for a new subscription; returns where to go.
+export async function startCheckout(properties: number): Promise<string> {
+  return (await call<{ url: string }>("/api/billing/checkout", { method: "POST", body: JSON.stringify({ properties }) })).url;
+}

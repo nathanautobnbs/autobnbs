@@ -1,0 +1,218 @@
+// Server-only: keeps each host's profile in step with Stripe.
+//
+// Rather than applying each webhook event's payload, everything calls
+// syncCustomer(), which reads the customer's subscriptions from Stripe and
+// writes the current state to the profile. Events can arrive late, twice or
+// out of order, and the checkout and Billing page routes can run before
+// the webhook does; reading the current state makes all of that harmless.
+
+import type Stripe from "stripe";
+import { supabaseRest } from "@/lib/cleaning/supabase";
+import type { SignedInUser } from "@/lib/supabase/server";
+import { stripe } from "@/lib/stripe/server";
+import type { Subscription, SubscriptionStatus } from "./status";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CUSTOMER_RE = /^cus_\w{1,250}$/;
+
+export type Profile = {
+  id: string;
+  name: string;
+  email: string;
+  subscription_status: SubscriptionStatus;
+  property_limit: number;
+  stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
+};
+
+const PROFILE_COLUMNS = "id,name,email,subscription_status,property_limit,stripe_customer_id,stripe_subscription_id";
+
+// Reads and writes here use the secret key: these columns aren't the
+// user's to change, so RLS doesn't let them.
+export async function loadProfile(userId: string): Promise<Profile | null> {
+  if (!UUID_RE.test(userId)) return null;
+  const res = await supabaseRest(`profiles?id=eq.${userId}&select=${PROFILE_COLUMNS}`, { method: "GET" });
+  const rows = (await res.json()) as Profile[];
+  return rows[0] ?? null;
+}
+
+// Returns how many rows changed.
+async function updateProfiles(filter: string, values: Record<string, unknown>): Promise<number> {
+  const res = await supabaseRest(`profiles?${filter}&select=id`, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify(values),
+  });
+  return ((await res.json()) as unknown[]).length;
+}
+
+// The host's Stripe customer, created the first time they go to pay.
+export async function getOrCreateCustomer(user: SignedInUser): Promise<{ customerId: string; profile: Profile }> {
+  const profile = await loadProfile(user.id);
+  if (!profile) throw new Error(`No profile for user ${user.id}. Has supabase/accounts.sql been run?`);
+  if (profile.stripe_customer_id) return { customerId: profile.stripe_customer_id, profile };
+
+  // The idempotency key stops a double click making two customers.
+  const customer = await stripe().customers.create(
+    {
+      email: profile.email || user.email || undefined,
+      name: profile.name || undefined,
+      metadata: { user_id: user.id },
+    },
+    { idempotencyKey: `host-tools-customer-${user.id}` }
+  );
+  // Only if no other request linked a customer first.
+  if ((await updateProfiles(`id=eq.${user.id}&stripe_customer_id=is.null`, { stripe_customer_id: customer.id })) === 0) {
+    const linked = (await loadProfile(user.id))?.stripe_customer_id;
+    if (linked) return { customerId: linked, profile: { ...profile, stripe_customer_id: linked } };
+  }
+  return { customerId: customer.id, profile: { ...profile, stripe_customer_id: customer.id } };
+}
+
+// The user a Stripe customer belongs to. Customers made by
+// getOrCreateCustomer carry the user's id in their metadata, which also
+// covers a webhook that arrives before the profile was linked.
+async function userForCustomer(customerId: string, hintUserId?: string | null): Promise<string | null> {
+  if (!CUSTOMER_RE.test(customerId)) return null;
+  const res = await supabaseRest(`profiles?stripe_customer_id=eq.${customerId}&select=id`, { method: "GET" });
+  const rows = (await res.json()) as { id: string }[];
+  if (rows[0]) return rows[0].id;
+
+  const customer = await stripe().customers.retrieve(customerId);
+  if (customer.deleted) return null;
+  const userId = customer.metadata?.user_id || hintUserId;
+  if (!userId || !UUID_RE.test(userId)) return null;
+  await updateProfiles(`id=eq.${userId}&stripe_customer_id=is.null`, { stripe_customer_id: customerId });
+  return (await loadProfile(userId))?.stripe_customer_id === customerId ? userId : null;
+}
+
+export function profileStatus(status: Stripe.Subscription.Status): SubscriptionStatus {
+  switch (status) {
+    case "active":
+      return "active";
+    case "trialing":
+      return "trialing";
+    case "past_due":
+      return "past_due";
+    case "unpaid":
+      return "unpaid";
+    case "canceled":
+    case "paused":
+      return "cancelled";
+    default:
+      // incomplete / incomplete_expired: the first payment never went through.
+      return "none";
+  }
+}
+
+const STATUS_RANK: Record<SubscriptionStatus, number> = {
+  active: 5,
+  trialing: 5,
+  past_due: 4,
+  unpaid: 3,
+  cancelled: 1,
+  none: 0,
+};
+
+// A customer normally has one subscription. If there are more (an old
+// cancelled one, or one whose first payment failed), the live one wins,
+// then the newest.
+function pickSubscription(subscriptions: Stripe.Subscription[]): Stripe.Subscription | null {
+  return (
+    [...subscriptions].sort(
+      (a, b) => STATUS_RANK[profileStatus(b.status)] - STATUS_RANK[profileStatus(a.status)] || b.created - a.created
+    )[0] ?? null
+  );
+}
+
+const toIso = (unix: number) => new Date(unix * 1000).toISOString();
+
+// Billing dates as New Zealand calendar dates.
+const toNzDate = (unix: number) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" }).format(new Date(unix * 1000));
+
+// When a cancelled-but-still-running subscription ends.
+function endsAt(sub: Stripe.Subscription, item: Stripe.SubscriptionItem): number | null {
+  if (sub.status === "canceled") return null;
+  if (sub.cancel_at) return sub.cancel_at;
+  return sub.cancel_at_period_end ? item.current_period_end : null;
+}
+
+// Reads the customer's subscriptions from Stripe and writes the current
+// state to their profile. Returns the subscription it went by.
+export async function syncCustomer(
+  customerId: string,
+  hintUserId?: string | null
+): Promise<{ userId: string; subscription: Stripe.Subscription | null } | null> {
+  const userId = await userForCustomer(customerId, hintUserId);
+  if (!userId) {
+    console.warn(`Stripe customer ${customerId} isn't linked to a Host Tools account; skipped.`);
+    return null;
+  }
+
+  const list = await stripe().subscriptions.list({ customer: customerId, status: "all", limit: 20 });
+  const sub = pickSubscription(list.data);
+  const item = sub?.items.data[0];
+  const ends = sub && item ? endsAt(sub, item) : null;
+  await updateProfiles(
+    `id=eq.${userId}`,
+    sub && item
+      ? {
+          subscription_status: profileStatus(sub.status),
+          stripe_subscription_id: sub.id,
+          property_limit: Math.min(1000, Math.max(0, item.quantity ?? 1)),
+          current_period_end: sub.status === "canceled" ? null : toIso(item.current_period_end),
+          cancel_at: ends ? toIso(ends) : null,
+        }
+      : { subscription_status: "none", stripe_subscription_id: null, current_period_end: null, cancel_at: null }
+  );
+  return { userId, subscription: sub };
+}
+
+// Price objects only change when a new one is made, so they're cached.
+const prices = new Map<string, Promise<Stripe.Price>>();
+
+function loadPrice(id: string): Promise<Stripe.Price> {
+  let price = prices.get(id);
+  if (!price) {
+    price = stripe().prices.retrieve(id, { expand: ["tiers"] });
+    price.catch(() => prices.delete(id));
+    prices.set(id, price);
+  }
+  return price;
+}
+
+// What Stripe charges for `quantity` units of a price, in cents. Handles
+// the graduated tiers scripts/stripe-setup.ts creates, and plain per-unit
+// prices.
+export function priceAmount(price: Stripe.Price, quantity: number): number {
+  if (price.billing_scheme !== "tiered" || !price.tiers) return (price.unit_amount ?? 0) * quantity;
+  if (price.tiers_mode === "volume") {
+    const tier = price.tiers.find((t) => t.up_to === null || quantity <= t.up_to) ?? price.tiers[price.tiers.length - 1];
+    return (tier.flat_amount ?? 0) + (tier.unit_amount ?? 0) * quantity;
+  }
+  let total = 0;
+  let counted = 0;
+  for (const tier of price.tiers) {
+    const units = Math.min(quantity, tier.up_to ?? Infinity) - counted;
+    if (units <= 0) break;
+    total += (tier.flat_amount ?? 0) + (tier.unit_amount ?? 0) * units;
+    counted += units;
+  }
+  return total;
+}
+
+// The subscription as the Billing page shows it.
+export async function describeSubscription(sub: Stripe.Subscription): Promise<Subscription> {
+  const item = sub.items.data[0];
+  const quantity = item.quantity ?? 1;
+  const price = await loadPrice(item.price.id);
+  const ends = endsAt(sub, item);
+  return {
+    status: profileStatus(sub.status),
+    properties: quantity,
+    monthlyTotal: priceAmount(price, quantity) / 100,
+    nextBillingDate: sub.status === "canceled" || ends ? null : toNzDate(item.current_period_end),
+    cancelAt: ends ? toNzDate(ends) : null,
+  };
+}

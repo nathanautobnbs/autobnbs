@@ -19,7 +19,13 @@ const IMPORTED_FLAG = "autobnbs.accounts.browserDataImportedTo";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const JOB_ID_RE = /^[\w:-]{1,120}$/;
 
-export type ImportResult = "nothing" | "imported" | "skipped";
+export type ImportResult =
+  | { status: "nothing" | "skipped" }
+  // skippedProperties: left out because the plan covers fewer (the
+  // database refuses properties beyond the plan).
+  | { status: "imported"; skippedProperties: number };
+
+const NOTHING: ImportResult = { status: "nothing" };
 
 function readRaw<T>(key: string): T | null {
   try {
@@ -46,19 +52,20 @@ async function inChunks<T>(items: T[], save: (item: T) => Promise<void>): Promis
 // One run per page load, however many times the dashboard mounts.
 let running: Promise<ImportResult> | null = null;
 
-export function importBrowserData(): Promise<ImportResult> {
-  running ??= runImport().catch((err) => {
+// propertyLimit: how many properties the plan covers.
+export function importBrowserData(propertyLimit: number): Promise<ImportResult> {
+  running ??= runImport(propertyLimit).catch((err) => {
     running = null;
     throw err;
   });
   return running;
 }
 
-async function runImport(): Promise<ImportResult> {
+async function runImport(propertyLimit: number): Promise<ImportResult> {
   try {
-    if (window.localStorage.getItem(IMPORTED_FLAG)) return "nothing";
+    if (window.localStorage.getItem(IMPORTED_FLAG)) return NOTHING;
   } catch {
-    return "nothing";
+    return NOTHING;
   }
   const userId = await currentUserId();
 
@@ -78,14 +85,14 @@ async function runImport(): Promise<ImportResult> {
     !!draft;
   if (!hasData) {
     markImported(userId);
-    return "nothing";
+    return NOTHING;
   }
 
   const existing = await supabaseCleaningRepository.load();
   const existingDraft = await supabaseListingDraftRepository.load();
   if (existing.host || existing.properties.length > 0 || existing.cleaners.length > 0 || existingDraft) {
     markImported(userId);
-    return "skipped";
+    return { status: "skipped" };
   }
 
   const repo = supabaseCleaningRepository;
@@ -97,7 +104,8 @@ async function runImport(): Promise<ImportResult> {
   const cleanerIds = new Set(cleaners.map((c) => c.id));
   await inChunks(cleaners, (c) => repo.saveCleaner(c));
 
-  const properties = local.properties.filter((p) => UUID_RE.test(p.id) && p.name.trim());
+  const valid = local.properties.filter((p) => UUID_RE.test(p.id) && p.name.trim());
+  const properties = valid.slice(0, Math.max(0, propertyLimit));
   const propertyIds = new Set(properties.map((p) => p.id));
   for (const p of properties) {
     // One at a time, so they keep their order (the dashboard sorts by when
@@ -143,5 +151,5 @@ async function runImport(): Promise<ImportResult> {
   }
 
   markImported(userId);
-  return "imported";
+  return { status: "imported", skippedProperties: valid.length - properties.length };
 }

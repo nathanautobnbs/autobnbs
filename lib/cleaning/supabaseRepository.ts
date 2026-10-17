@@ -153,19 +153,23 @@ export const supabaseCleaningRepository: CleaningRepository = {
 
   async saveProperty(property) {
     const userId = await currentUserId();
-    check(
-      await browserSupabase().from("properties").upsert({
-        id: property.id,
-        user_id: userId,
-        name: property.name,
-        ical_url: property.icalUrl,
-        address: property.address,
-        notes: property.notes,
-        default_cleaner_id: property.defaultCleanerId,
-        last_synced_at: property.lastSyncedAt,
-      }),
-      "save the property"
-    );
+    const result = await browserSupabase().from("properties").upsert({
+      id: property.id,
+      user_id: userId,
+      name: property.name,
+      ical_url: property.icalUrl,
+      address: property.address,
+      notes: property.notes,
+      default_cleaner_id: property.defaultCleanerId,
+      last_synced_at: property.lastSyncedAt,
+    });
+    // The database refuses a property beyond the plan (supabase/billing.sql);
+    // its message says how many the plan covers.
+    const hint = result.error?.hint;
+    if (hint === "property_limit_reached" || hint === "subscription_required") {
+      throw new Error(`${result.error!.message} Add more properties to your plan in Billing.`);
+    }
+    check(result, "save the property");
   },
 
   async deleteProperty(id) {

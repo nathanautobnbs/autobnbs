@@ -1,35 +1,62 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, CalendarDays, Check, CheckCircle2, CreditCard, House, Info, Loader2, Video, XCircle } from "lucide-react";
+import Link from "next/link";
+import {
+  AlertCircle,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  CreditCard,
+  House,
+  Info,
+  Loader2,
+  RotateCcw,
+  Video,
+  XCircle,
+} from "lucide-react";
 import { formatDate } from "@/lib/cleaning/dates";
 import { HOST_TOOLS_PLAN, INCLUDED_TOOLS, formatPrice, gstLabel, monthlyTotal, priceBreakdown } from "@/lib/billing/plans";
 import { billingSource, type Subscription, type SubscriptionStatus } from "@/lib/billing/source";
 import { firstOfNextMonth, usageRepository, type WalkthroughUsage } from "@/lib/billing/usage";
 import PropertyStepper from "@/components/pricing/PropertyStepper";
+import { usePlan } from "../PlanContext";
 import { primaryButton, secondaryButton, sectionHeading } from "../cleaning/ui";
 
 const STATUS: Record<SubscriptionStatus, { label: string; className: string }> = {
   active: { label: "Active", className: "bg-emerald-50 text-emerald-800 border border-emerald-200" },
+  trialing: { label: "Trial", className: "bg-emerald-50 text-emerald-800 border border-emerald-200" },
   past_due: { label: "Payment overdue", className: "bg-red-50 text-red-800 border border-red-200" },
+  unpaid: { label: "Unpaid", className: "bg-red-50 text-red-800 border border-red-200" },
   cancelled: { label: "Cancelled", className: "bg-gray-900/8 text-gray-600 border border-gray-900/15" },
+  none: { label: "No plan", className: "bg-gray-900/8 text-gray-600 border border-gray-900/15" },
 };
 
+const pluralProperties = (n: number) => `${n} ${n === 1 ? "property" : "properties"}`;
+
 export default function Billing() {
-  const [subscription, setSubscription] = useState<Subscription | null>(null);
+  // undefined while loading; null means the host has never subscribed.
+  const [subscription, setSubscription] = useState<Subscription | null | undefined>(undefined);
   const [usage, setUsage] = useState<WalkthroughUsage | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { setPropertyLimit } = usePlan();
 
   useEffect(() => {
     Promise.all([billingSource.getSubscription(), usageRepository.loadWalkthroughUsage()])
       .then(([s, u]) => {
         setSubscription(s);
         setUsage(u);
+        if (s) setPropertyLimit(s.properties);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Couldn't load your plan."));
-  }, []);
+  }, [setPropertyLimit]);
 
-  if (!subscription || !usage) {
+  const updated = (s: Subscription) => {
+    setSubscription(s);
+    setPropertyLimit(s.properties);
+  };
+
+  if (subscription === undefined || !usage) {
     return error ? (
       <div className="glass-card rounded-2xl p-6 flex items-center gap-2 text-sm text-red-700">
         <AlertCircle size={16} /> {error}
@@ -41,22 +68,69 @@ export default function Billing() {
     );
   }
 
+  if (!subscription) {
+    return (
+      <div className="glass-card rounded-2xl p-8 text-center">
+        <p className="text-gray-700 text-sm mb-4">You don&apos;t have a {HOST_TOOLS_PLAN.name} subscription yet.</p>
+        <Link href="/subscribe" className={primaryButton}>
+          Choose your plan
+        </Link>
+      </div>
+    );
+  }
+
+  const live = subscription.status === "active" || subscription.status === "trialing" || subscription.status === "past_due";
+
   return (
     <div className="space-y-5">
+      {(subscription.status === "past_due" || subscription.status === "unpaid") && <PaymentProblem />}
       <PlanSummary subscription={subscription} />
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        <ChangePlan subscription={subscription} onUpdated={setSubscription} />
+        {live ? (
+          <ChangePlan subscription={subscription} onUpdated={updated} />
+        ) : (
+          <div className="glass-card rounded-2xl p-6">
+            <h3 className={sectionHeading}>Change number of properties</h3>
+            <p className="text-gray-500 text-sm mt-0.5 mb-5">Your subscription has ended. Start a new one to keep using Host Tools.</p>
+            <Link href="/subscribe" className={primaryButton}>
+              Resubscribe
+            </Link>
+          </div>
+        )}
         <UsageCard usage={usage} />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         <IncludedCard />
-        <AccountCard />
+        <AccountCard subscription={subscription} />
       </div>
-      {!billingSource.live && (
-        <p className="text-xs text-gray-400 text-center">
-          Billing isn&apos;t connected yet. This plan is sample data and you won&apos;t be charged.
-        </p>
-      )}
+    </div>
+  );
+}
+
+function PaymentProblem() {
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 flex flex-wrap items-center gap-3 text-sm text-red-800">
+      <AlertCircle size={16} className="shrink-0" />
+      <p className="flex-1 min-w-[12rem]">
+        {error ?? "Your last payment didn't go through. Update your payment method so your plan keeps running."}
+      </p>
+      <button
+        onClick={async () => {
+          setOpening(true);
+          try {
+            window.location.href = await billingSource.paymentMethodUrl();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Couldn't open the billing portal.");
+            setOpening(false);
+          }
+        }}
+        disabled={opening}
+        className={secondaryButton}
+      >
+        {opening ? <Loader2 size={16} className="animate-spin" /> : <CreditCard size={16} />} Update payment method
+      </button>
     </div>
   );
 }
@@ -64,6 +138,7 @@ export default function Billing() {
 function PlanSummary({ subscription }: { subscription: Subscription }) {
   const status = STATUS[subscription.status];
   const n = subscription.properties;
+  const ending = subscription.cancelAt;
   return (
     <div className="glass-card rounded-2xl p-6">
       <div className="flex items-start justify-between gap-3 mb-5">
@@ -72,7 +147,7 @@ function PlanSummary({ subscription }: { subscription: Subscription }) {
           <p className="text-gray-500 text-sm mt-0.5">Billed monthly in {HOST_TOOLS_PLAN.currency}.</p>
         </div>
         <span className={`shrink-0 text-xs font-display font-semibold px-2.5 py-1 rounded-full ${status.className}`}>
-          {status.label}
+          {ending && subscription.status !== "cancelled" ? "Cancelling" : status.label}
         </span>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -82,12 +157,23 @@ function PlanSummary({ subscription }: { subscription: Subscription }) {
           label="Monthly total"
           value={
             <>
-              {formatPrice(monthlyTotal(n))} <Gst />
+              {formatPrice(subscription.monthlyTotal)} <Gst />
             </>
           }
           note={n > 1 ? priceBreakdown(n) : `${formatPrice(HOST_TOOLS_PLAN.firstPropertyPrice)} for your first property`}
         />
-        <SummaryTile icon={CalendarDays} label="Next billing date" value={formatDate(subscription.nextBillingDate)} />
+        <SummaryTile
+          icon={CalendarDays}
+          label={ending ? "Plan ends" : "Next billing date"}
+          value={
+            ending
+              ? formatDate(ending)
+              : subscription.nextBillingDate
+                ? formatDate(subscription.nextBillingDate)
+                : "—"
+          }
+          note={ending ? "You won't be charged again." : undefined}
+        />
       </div>
     </div>
   );
@@ -135,12 +221,8 @@ function ChangePlan({ subscription, onUpdated }: { subscription: Subscription; o
     try {
       const updated = await billingSource.updateProperties(count);
       onUpdated(updated);
-      setMessage({
-        ok: true,
-        text: billingSource.live
-          ? `Plan updated to ${updated.properties} ${updated.properties === 1 ? "property" : "properties"}.`
-          : `Plan updated to ${updated.properties} ${updated.properties === 1 ? "property" : "properties"} (sample only, no charge).`,
-      });
+      setCount(updated.properties);
+      setMessage({ ok: true, text: `Plan updated to ${pluralProperties(updated.properties)}.` });
     } catch (err) {
       setMessage({ ok: false, text: err instanceof Error ? err.message : "Couldn't update your plan." });
     } finally {
@@ -182,6 +264,14 @@ function ChangePlan({ subscription, onUpdated }: { subscription: Subscription; o
           Update plan
         </button>
       </div>
+      {difference !== 0 && (
+        <p className="text-xs text-gray-500 mt-3 flex items-start gap-1.5">
+          <Info size={13} className="shrink-0 mt-0.5" />
+          {difference > 0
+            ? "You'll be charged now for the rest of this billing period, prorated."
+            : "The unused part of this billing period comes off your next bill."}
+        </p>
+      )}
       {message && (
         <p className={`text-sm mt-3 flex items-center gap-1.5 ${message.ok ? "text-emerald-700" : "text-red-700"}`}>
           {message.ok ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />} {message.text}
@@ -249,33 +339,57 @@ function IncludedCard() {
   );
 }
 
-function AccountCard() {
-  const [note, setNote] = useState<string | null>(null);
+// Both buttons open the Stripe Customer Portal on that task.
+function AccountCard({ subscription }: { subscription: Subscription }) {
+  const [opening, setOpening] = useState<"payment" | "cancel" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const ended = subscription.status === "cancelled";
+  const cancelling = !!subscription.cancelAt && !ended;
 
-  const open = async (getUrl: () => Promise<string | null>) => {
-    const url = await getUrl().catch(() => null);
-    if (url) window.location.href = url;
-    else setNote("Payments aren't connected yet, so there's nothing to change here for now.");
+  const open = async (which: "payment" | "cancel", getUrl: () => Promise<string>) => {
+    setOpening(which);
+    setError(null);
+    try {
+      window.location.href = await getUrl();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't open the billing portal.");
+      setOpening(null);
+    }
   };
 
   return (
     <div className="glass-card rounded-2xl p-6 flex flex-col">
       <h3 className={sectionHeading}>Payment and subscription</h3>
-      <p className="text-gray-500 text-sm mt-0.5 mb-5">Update your card or cancel your subscription.</p>
+      <p className="text-gray-500 text-sm mt-0.5 mb-5">
+        {cancelling
+          ? `Your subscription ends on ${formatDate(subscription.cancelAt!)}. You can keep it from the billing portal.`
+          : "Update your card, see invoices or cancel your subscription. These open Stripe's secure billing portal."}
+      </p>
       <div className="flex flex-wrap gap-2">
-        <button onClick={() => open(billingSource.paymentMethodUrl)} className={secondaryButton}>
-          <CreditCard size={16} /> Manage payment method
+        <button onClick={() => open("payment", billingSource.paymentMethodUrl)} disabled={!!opening} className={secondaryButton}>
+          {opening === "payment" ? <Loader2 size={16} className="animate-spin" /> : <CreditCard size={16} />} Manage payment
+          method
         </button>
-        <button
-          onClick={() => open(billingSource.cancelUrl)}
-          className={`${secondaryButton} text-red-700 hover:bg-red-50`}
-        >
-          <XCircle size={16} /> Cancel subscription
-        </button>
+        {!ended && (
+          <button
+            onClick={() => open("cancel", billingSource.cancelUrl)}
+            disabled={!!opening}
+            className={`${secondaryButton} ${cancelling ? "" : "text-red-700 hover:bg-red-50"}`}
+          >
+            {opening === "cancel" ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : cancelling ? (
+              <RotateCcw size={16} />
+            ) : (
+              <XCircle size={16} />
+            )}
+            {cancelling ? "Keep my subscription" : "Cancel subscription"}
+          </button>
+        )}
       </div>
-      {note && (
-        <p className="text-sm text-gray-600 mt-4 flex items-start gap-1.5">
-          <Info size={14} className="shrink-0 mt-0.5" /> {note}
+      {error && (
+        <p className="text-sm text-red-700 mt-4 flex items-start gap-1.5">
+          <AlertCircle size={14} className="shrink-0 mt-0.5" /> {error}
         </p>
       )}
     </div>

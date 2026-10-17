@@ -5,8 +5,11 @@
 // Stripe: one subscription item with quantity = number of properties, on a
 // price using graduated tiered pricing (tier 1: up to 1 unit at
 // firstPropertyPrice; tier 2: every unit after at additionalPropertyPrice).
-// That makes Stripe's invoice match monthlyTotal() below. Put the price's
-// id in stripePriceId when it exists.
+// That makes Stripe's invoice match monthlyTotal() below. scripts/
+// stripe-setup.ts creates that price from these numbers; its id goes in
+// STRIPE_HOST_TOOLS_PRICE_ID. Stripe prices can't be edited, so after
+// changing a price here, run the script again and update that variable
+// (existing subscribers stay on the old price until moved).
 export const HOST_TOOLS_PLAN = {
   name: "Host Tools",
   currency: "NZD",
@@ -19,7 +22,6 @@ export const HOST_TOOLS_PLAN = {
   pricesIncludeGst: false,
   minProperties: 1,
   maxProperties: 50,
-  stripePriceId: null as string | null,
 } as const;
 
 export const INCLUDED_TOOLS: { name: string; detail: string }[] = [

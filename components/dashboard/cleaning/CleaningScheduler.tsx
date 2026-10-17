@@ -12,6 +12,7 @@ import HostDetailsCard, { isHostComplete } from "./HostDetailsCard";
 import ConfirmSendDialog from "./ConfirmSendDialog";
 import ChatPanel from "./ChatPanel";
 import { useUnreadMessages } from "./UnreadMessages";
+import { usePlan } from "../PlanContext";
 
 export default function CleaningScheduler() {
   const [data, setData] = useState<CleaningData | null>(null);
@@ -23,6 +24,7 @@ export default function CleaningScheduler() {
   // The job whose chat panel is open.
   const [chatJobId, setChatJobId] = useState<string | null>(null);
   const { unread } = useUnreadMessages();
+  const { propertyLimit, openBilling } = usePlan();
 
   // A failed load keeps whatever was showing and reports why.
   const refresh = useCallback(async () => {
@@ -299,6 +301,8 @@ export default function CleaningScheduler() {
           onSave={saveProperty}
           onDelete={(id) => mutate(() => repo.deleteProperty(id))}
           onSync={syncProperty}
+          propertyLimit={propertyLimit}
+          onUpgrade={openBilling}
         />
         <CleanersManager
           cleaners={data.cleaners}

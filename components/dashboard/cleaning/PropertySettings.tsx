@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   AlertCircle,
+  ArrowUpCircle,
   CheckCircle2,
   House,
   Link2,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import type { Cleaner, SchedulerProperty } from "@/lib/cleaning/types";
 import { validateICalUrl } from "@/lib/cleaning/icalUrl";
+import { HOST_TOOLS_PLAN, formatPrice, gstLabel } from "@/lib/billing/plans";
 import { formatDateTime } from "@/lib/cleaning/dates";
 import { iconButton, inputClass, labelClass, primaryButton, secondaryButton, sectionHeading, smallButton } from "./ui";
 
@@ -40,6 +42,8 @@ export default function PropertySettings({
   onSave,
   onDelete,
   onSync,
+  propertyLimit,
+  onUpgrade,
 }: {
   properties: SchedulerProperty[];
   cleaners: Cleaner[];
@@ -47,10 +51,14 @@ export default function PropertySettings({
   onSave: (property: SchedulerProperty) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onSync: (property: SchedulerProperty) => void;
+  // How many properties the plan covers. The database enforces it too.
+  propertyLimit: number;
+  onUpgrade: () => void;
 }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const atLimit = properties.length >= propertyLimit;
 
   const startEdit = (p: SchedulerProperty | null) => {
     setDraft(
@@ -96,12 +104,24 @@ export default function PropertySettings({
     <div className="glass-card rounded-2xl p-6">
       <div className="flex items-center justify-between gap-3 mb-4">
         <h3 className={sectionHeading}>Properties</h3>
-        {!draft && (
+        {!draft && !atLimit && (
           <button onClick={() => startEdit(null)} className={secondaryButton}>
             <Plus size={15} /> Add property
           </button>
         )}
       </div>
+
+      {atLimit && !draft?.id && (
+        <div className="rounded-xl bg-gold-600/40 border border-pink-200 p-4 mb-4 flex flex-wrap items-center gap-3 text-sm">
+          <p className="flex-1 min-w-[12rem] text-gray-700">
+            Your plan covers {propertyLimit} {propertyLimit === 1 ? "property" : "properties"}. To add another,
+            add a property to your plan ({formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} a month {gstLabel()}).
+          </p>
+          <button onClick={onUpgrade} className={primaryButton}>
+            <ArrowUpCircle size={15} /> Upgrade plan
+          </button>
+        </div>
+      )}
 
       {draft && (
         <form onSubmit={submit} className="rounded-xl bg-gold-600/40 border border-pink-200 p-4 mb-4 space-y-3">

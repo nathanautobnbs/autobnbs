@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   House,
   CalendarCheck,
@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import AccountMenu from "@/components/dashboard/AccountMenu";
+import { PlanContext } from "@/components/dashboard/PlanContext";
 import { importBrowserData } from "@/lib/accounts/importBrowserData";
 import WalkthroughBuilder from "@/components/dashboard/WalkthroughBuilder";
 import CleaningScheduler from "@/components/dashboard/cleaning/CleaningScheduler";
@@ -98,17 +99,35 @@ const initialProperties: Property[] = [
   },
 ];
 
-export default function Dashboard() {
+export default function Dashboard({
+  propertyLimit,
+  initialSection,
+  subscribed,
+}: {
+  // profiles.property_limit: how many properties the plan covers.
+  propertyLimit: number;
+  // ?section=billing (the Stripe portal returns there).
+  initialSection?: string;
+  // ?subscribed=1, straight after Stripe Checkout.
+  subscribed?: boolean;
+}) {
   // Data saved in this browser before accounts is moved into the account
   // first, so every tool loads the full picture.
   const [ready, setReady] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(
+    subscribed ? "You're subscribed. Welcome to Host Tools! Your plan and invoices are under Billing." : null
+  );
 
   useEffect(() => {
-    importBrowserData()
+    if (subscribed) window.history.replaceState(null, "", "/dashboard");
+    importBrowserData(propertyLimit)
       .then((result) => {
-        if (result === "imported") {
-          setNotice("We've moved the properties, cleaners and settings saved in this browser into your account.");
+        if (result.status === "imported") {
+          setNotice(
+            result.skippedProperties > 0
+              ? `We've moved the properties, cleaners and settings saved in this browser into your account. ${result.skippedProperties} ${result.skippedProperties === 1 ? "property was" : "properties were"} left out because your plan covers ${propertyLimit}. To add ${result.skippedProperties === 1 ? "it" : "them"}, raise your plan in Billing, then add ${result.skippedProperties === 1 ? "it" : "them"} in the Cleaning Scheduler.`
+              : "We've moved the properties, cleaners and settings saved in this browser into your account."
+          );
         }
       })
       .catch((err) => {
@@ -118,7 +137,7 @@ export default function Dashboard() {
         );
       })
       .finally(() => setReady(true));
-  }, []);
+  }, [propertyLimit, subscribed]);
 
   if (!ready) {
     return (
@@ -133,14 +152,34 @@ export default function Dashboard() {
   return (
     <UnreadMessagesProvider>
       <GuestRepliesProvider>
-        <DashboardContent notice={notice} onDismissNotice={() => setNotice(null)} />
+        <DashboardContent
+          notice={notice}
+          onDismissNotice={() => setNotice(null)}
+          initialPropertyLimit={propertyLimit}
+          initialSection={sections.some((s) => s.id === initialSection) ? (initialSection as SectionId) : "properties"}
+        />
       </GuestRepliesProvider>
     </UnreadMessagesProvider>
   );
 }
 
-function DashboardContent({ notice, onDismissNotice }: { notice: string | null; onDismissNotice: () => void }) {
-  const [active, setActive] = useState<SectionId>("properties");
+function DashboardContent({
+  notice,
+  onDismissNotice,
+  initialPropertyLimit,
+  initialSection,
+}: {
+  notice: string | null;
+  onDismissNotice: () => void;
+  initialPropertyLimit: number;
+  initialSection: SectionId;
+}) {
+  const [active, setActive] = useState<SectionId>(initialSection);
+  const [propertyLimit, setPropertyLimit] = useState(initialPropertyLimit);
+  const plan = useMemo(
+    () => ({ propertyLimit, setPropertyLimit, openBilling: () => setActive("billing") }),
+    [propertyLimit]
+  );
   const current = sections.find((s) => s.id === active)!;
   const { total: unreadMessages } = useUnreadMessages();
   const guestAlerts = useGuestAlertCount();
@@ -206,32 +245,34 @@ function DashboardContent({ notice, onDismissNotice }: { notice: string | null; 
           </aside>
 
           {/* Main panel */}
-          <div className="flex-1 min-w-0">
-            <div className="mb-6">
-              <h2 className="font-display font-bold text-2xl text-gray-900">{current.label}</h2>
-              <p className="text-gray-500 text-sm mt-1">{current.blurb}</p>
-            </div>
+          <PlanContext.Provider value={plan}>
+            <div className="flex-1 min-w-0">
+              <div className="mb-6">
+                <h2 className="font-display font-bold text-2xl text-gray-900">{current.label}</h2>
+                <p className="text-gray-500 text-sm mt-1">{current.blurb}</p>
+              </div>
 
-            {active === "properties" ? (
-              <PropertiesPanel />
-            ) : active === "cleaning" ? (
-              <CleaningScheduler />
-            ) : active === "listing" ? (
-              <ListingOptimiser />
-            ) : active === "images" ? (
-              <ImageRefinery />
-            ) : active === "walkthrough" ? (
-              <WalkthroughBuilder />
-            ) : active === "events" ? (
-              <EventFinder />
-            ) : active === "guests" ? (
-              <GuestReplies />
-            ) : active === "billing" ? (
-              <Billing />
-            ) : (
-              <ComingSoon icon={current.icon} label={current.label} blurb={current.blurb} />
-            )}
-          </div>
+              {active === "properties" ? (
+                <PropertiesPanel />
+              ) : active === "cleaning" ? (
+                <CleaningScheduler />
+              ) : active === "listing" ? (
+                <ListingOptimiser />
+              ) : active === "images" ? (
+                <ImageRefinery />
+              ) : active === "walkthrough" ? (
+                <WalkthroughBuilder />
+              ) : active === "events" ? (
+                <EventFinder />
+              ) : active === "guests" ? (
+                <GuestReplies />
+              ) : active === "billing" ? (
+                <Billing />
+              ) : (
+                <ComingSoon icon={current.icon} label={current.label} blurb={current.blurb} />
+              )}
+            </div>
+          </PlanContext.Provider>
         </div>
       </div>
     </section>

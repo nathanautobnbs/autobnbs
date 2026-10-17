@@ -15,10 +15,9 @@ export type SignupResult =
   // Supabase emailed a confirmation link; the account works once it's clicked.
   | { status: "confirm_email" };
 
-// Creating a Host Tools account goes through here. Once billing is live,
-// a signed-in result would go to a Stripe Checkout Session (subscription
-// mode, HOST_TOOLS_PLAN.stripePriceId, quantity = properties) instead of
-// straight to the dashboard.
+// Creating a Host Tools account goes through here. Next stop is
+// /subscribe, to choose the number of properties and pay with Stripe
+// Checkout (the dashboard sends anyone without a subscription there too).
 export interface SignupSource {
   signUp(details: SignupDetails): Promise<SignupResult>;
 }
@@ -36,13 +35,14 @@ export const supabaseSignupSource: SignupSource = {
     }
 
     // name and properties go into the user's metadata; the database's
-    // handle_new_user trigger copies them into their profile row.
+    // handle_new_user trigger copies them into their profile row, where
+    // /subscribe picks up the number of properties.
     const { data, error } = await browserSupabase().auth.signUp({
       email,
       password: details.password,
       options: {
         data: { name, properties: clampProperties(details.properties) },
-        emailRedirectTo: authCallbackUrl("/dashboard"),
+        emailRedirectTo: authCallbackUrl("/subscribe"),
       },
     });
     if (error) {
@@ -55,7 +55,9 @@ export const supabaseSignupSource: SignupSource = {
     if (data.user && data.user.identities?.length === 0) {
       throw new Error("There's already an account with that email. Try logging in.");
     }
-    return data.session ? { status: "signed_in", redirectTo: "/dashboard" } : { status: "confirm_email" };
+    return data.session
+      ? { status: "signed_in", redirectTo: `/subscribe?properties=${clampProperties(details.properties)}` }
+      : { status: "confirm_email" };
   },
 };
 

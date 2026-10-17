@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "stripe:setup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/stripe-setup.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -17,7 +18,8 @@
     "react": "^18",
     "react-dom": "^18",
     "resend": "^6.12.4",
-    "sharp": "^0.34.5"
+    "sharp": "^0.34.5",
+    "stripe": "^22.6.0"
   },
   "devDependencies": {
     "@types/node": "^20",

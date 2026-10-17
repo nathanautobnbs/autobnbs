@@ -6,7 +6,8 @@ import { publicSupabaseConfig } from "@/lib/supabase/config";
 // Cleaners have no login, so their routes (/cleaning/respond,
 // /cleaning/chat and the APIs those call) stay public: their signed email
 // links are what authorise them.
-const PROTECTED_PAGES = ["/dashboard"];
+// /subscribe: choosing a plan and paying, once logged in.
+const PROTECTED_PAGES = ["/dashboard", "/subscribe"];
 const PROTECTED_APIS = [
   "/api/cleaning/ical",
   "/api/cleaning/send",
