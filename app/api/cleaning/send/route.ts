@@ -6,7 +6,7 @@ import { LinkSecretMissingError, responseExpiry, signResponseToken } from "@/lib
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { ownsJob } from "@/lib/cleaning/messagesStore";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
-import { requireUser } from "@/lib/supabase/server";
+import { requireSubscriber } from "@/lib/billing/entitlement";
 
 export const runtime = "nodejs";
 
@@ -23,7 +23,7 @@ function siteUrl(req: NextRequest): string {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireUser();
+  const auth = await requireSubscriber();
   if ("error" in auth) return auth.error;
   if (!process.env.RESEND_API_KEY) {
     return NextResponse.json(

@@ -14,7 +14,7 @@ import { checkPhotos, orderByRoomType, VisionCheckError, type PhotoCheck } from 
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { refundWalkthroughVideo, usageMonthFor, takeWalkthroughVideo } from "@/lib/billing/serverUsage";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
-import { requireUser } from "@/lib/supabase/server";
+import { requireSubscriber } from "@/lib/billing/entitlement";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -61,7 +61,7 @@ function clientKey(req: NextRequest): string {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireUser();
+  const auth = await requireSubscriber();
   if ("error" in auth) return auth.error;
   if (!isSupabaseConfigured()) {
     return NextResponse.json(

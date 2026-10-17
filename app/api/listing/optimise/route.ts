@@ -11,13 +11,10 @@ import {
   type Tone,
 } from "@/lib/listing/types";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+import { requireSubscriber } from "@/lib/billing/entitlement";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
-
-function clientKey(req: NextRequest): string {
-  return req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
-}
 
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
@@ -25,8 +22,10 @@ const text = (value: unknown, max: number) => (typeof value === "string" ? value
 // or just one for "Regenerate") in parallel. Each section succeeds or
 // fails on its own, so one bad section doesn't sink the rest.
 export async function POST(req: NextRequest) {
+  const auth = await requireSubscriber();
+  if ("error" in auth) return auth.error;
   // Each request is up to five model calls, so keep this fairly tight.
-  if (isRateLimited(`listing:optimise:${clientKey(req)}`, { windowMs: 10 * 60 * 1000, max: 20 })) {
+  if (isRateLimited(`listing:optimise:${auth.user.id}`, { windowMs: 10 * 60 * 1000, max: 20 })) {
     return NextResponse.json({ error: "Too many requests. Please try again in a few minutes." }, { status: 429 });
   }
 

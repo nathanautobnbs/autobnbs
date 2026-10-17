@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { photoAdvice } from "@/lib/images/ai";
-import { aiSetupError, clientKey } from "@/lib/images/http";
+import { aiSetupError } from "@/lib/images/http";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+import { requireSubscriber } from "@/lib/billing/entitlement";
 
 export const runtime = "nodejs";
 export const maxDuration = 90;
@@ -13,7 +14,9 @@ const THUMB_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 // Best cover photo and recommended order, from small thumbnails the
 // dashboard makes in the browser.
 export async function POST(req: NextRequest) {
-  if (isRateLimited(`images:advice:${clientKey(req)}`, { windowMs: 10 * 60 * 1000, max: 15 })) {
+  const auth = await requireSubscriber();
+  if ("error" in auth) return auth.error;
+  if (isRateLimited(`images:advice:${auth.user.id}`, { windowMs: 10 * 60 * 1000, max: 15 })) {
     return NextResponse.json({ error: "Too many requests. Please wait a few minutes." }, { status: 429 });
   }
   const body = await req.json().catch(() => null);

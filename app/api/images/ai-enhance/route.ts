@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AiEditRejectedError, aiEnhance } from "@/lib/images/ai";
 import { PhotoInputError, readPhoto } from "@/lib/images/enhance";
-import { aiSetupError, clientKey, jpegResponse } from "@/lib/images/http";
+import { aiSetupError, jpegResponse } from "@/lib/images/http";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+import { requireSubscriber } from "@/lib/billing/entitlement";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -10,7 +11,9 @@ export const maxDuration = 120;
 // Optional AI enhance for one photo: lighting, colour, clarity and
 // straight verticals only (see lib/images/ai.ts for the rules).
 export async function POST(req: NextRequest) {
-  if (isRateLimited(`images:ai:${clientKey(req)}`, { windowMs: 10 * 60 * 1000, max: 40 })) {
+  const auth = await requireSubscriber();
+  if ("error" in auth) return auth.error;
+  if (isRateLimited(`images:ai:${auth.user.id}`, { windowMs: 10 * 60 * 1000, max: 40 })) {
     return NextResponse.json({ error: "Too many AI requests. Please wait a few minutes." }, { status: 429 });
   }
   const form = await req.formData().catch(() => null);

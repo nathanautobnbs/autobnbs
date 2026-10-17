@@ -6,7 +6,7 @@ import { insertMessage, ownsJob } from "@/lib/cleaning/messagesStore";
 import { LinkSecretMissingError, responseExpiry, signResponseToken } from "@/lib/cleaning/responseToken";
 import { JOB_ID_RE } from "@/lib/cleaning/supabase";
 import { EMAIL_RE, mailbox, siteUrl, supabaseMissing } from "@/lib/cleaning/http";
-import { requireUser } from "@/lib/supabase/server";
+import { requireSubscriber } from "@/lib/billing/entitlement";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
 export const runtime = "nodejs";
@@ -17,7 +17,7 @@ export const runtime = "nodejs";
 export async function POST(req: NextRequest) {
   const missing = supabaseMissing();
   if (missing) return missing;
-  const auth = await requireUser();
+  const auth = await requireSubscriber();
   if ("error" in auth) return auth.error;
   if (!process.env.RESEND_API_KEY) {
     return NextResponse.json(
