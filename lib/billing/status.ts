@@ -15,8 +15,12 @@ export function isEntitled(status: string | null | undefined): boolean {
 // The host's subscription as the Billing page shows it, read live from Stripe.
 export type Subscription = {
   status: SubscriptionStatus;
-  // The subscription item's quantity: how many properties the plan covers.
+  // The subscription item's quantity: how many properties the plan bills
+  // for from the next billing date.
   properties: number;
+  // How many properties the host can have now. Higher than `properties`
+  // after a removal, until the next billing date.
+  slots: number;
   // What Stripe will charge each month at this quantity, in dollars, before GST.
   monthlyTotal: number;
   // Null once the subscription has ended.

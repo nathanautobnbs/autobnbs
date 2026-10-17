@@ -131,6 +131,24 @@ const toIso = (unix: number) => new Date(unix * 1000).toISOString();
 const toNzDate = (unix: number) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" }).format(new Date(unix * 1000));
 
+// After a host removes properties, the subscription bills the lower
+// quantity from the next billing date, but they keep the slots they've
+// paid for until then. The subscription's metadata holds that:
+// held_quantity slots until held_until (unix seconds, the period end).
+// See lib/billing/planChanges.ts.
+export function heldSlots(sub: Stripe.Subscription): { quantity: number; until: number } | null {
+  const quantity = Number(sub.metadata?.held_quantity);
+  const until = Number(sub.metadata?.held_until);
+  if (!Number.isInteger(quantity) || !Number.isInteger(until) || until * 1000 <= Date.now()) return null;
+  return { quantity, until };
+}
+
+// How many properties the host can have right now.
+export function propertySlots(sub: Stripe.Subscription): number {
+  const quantity = sub.items.data[0]?.quantity ?? 1;
+  return Math.max(quantity, heldSlots(sub)?.quantity ?? 0);
+}
+
 // When a cancelled-but-still-running subscription ends.
 function endsAt(sub: Stripe.Subscription, item: Stripe.SubscriptionItem): number | null {
   if (sub.status === "canceled") return null;
@@ -160,7 +178,7 @@ export async function syncCustomer(
       ? {
           subscription_status: profileStatus(sub.status),
           stripe_subscription_id: sub.id,
-          property_limit: Math.min(1000, Math.max(0, item.quantity ?? 1)),
+          property_limit: Math.min(1000, Math.max(0, propertySlots(sub))),
           current_period_end: sub.status === "canceled" ? null : toIso(item.current_period_end),
           cancel_at: ends ? toIso(ends) : null,
         }
@@ -211,6 +229,7 @@ export async function describeSubscription(sub: Stripe.Subscription): Promise<Su
   return {
     status: profileStatus(sub.status),
     properties: quantity,
+    slots: propertySlots(sub),
     monthlyTotal: priceAmount(price, quantity) / 100,
     nextBillingDate: sub.status === "canceled" || ends ? null : toNzDate(item.current_period_end),
     cancelAt: ends ? toNzDate(ends) : null,

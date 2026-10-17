@@ -46,14 +46,14 @@ export default function Billing() {
       .then(([s, u]) => {
         setSubscription(s);
         setUsage(u);
-        if (s) setPropertyLimit(s.properties);
+        if (s) setPropertyLimit(s.slots);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Couldn't load your plan."));
   }, [setPropertyLimit]);
 
   const updated = (s: Subscription) => {
     setSubscription(s);
-    setPropertyLimit(s.properties);
+    setPropertyLimit(s.slots);
   };
 
   if (subscription === undefined || !usage) {
@@ -151,7 +151,16 @@ function PlanSummary({ subscription }: { subscription: Subscription }) {
         </span>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <SummaryTile icon={House} label="Properties" value={String(n)} />
+        <SummaryTile
+          icon={House}
+          label="Properties"
+          value={String(subscription.slots)}
+          note={
+            subscription.slots > n && subscription.nextBillingDate
+              ? `Drops to ${n} on ${formatDate(subscription.nextBillingDate)}`
+              : undefined
+          }
+        />
         <SummaryTile
           icon={CreditCard}
           label="Monthly total"
@@ -213,7 +222,14 @@ function ChangePlan({ subscription, onUpdated }: { subscription: Subscription; o
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const current = subscription.properties;
-  const difference = monthlyTotal(count) - monthlyTotal(current);
+  const nextBill = subscription.nextBillingDate ? formatDate(subscription.nextBillingDate) : null;
+  // Added properties are charged in full now, except slots still held
+  // after a removal (already paid for this period).
+  const chargeUnits = Math.max(0, count - subscription.slots);
+  const chargeNow = chargeUnits * HOST_TOOLS_PLAN.additionalPropertyPrice;
+  const cancelling = !!subscription.cancelAt;
+  const adding = count > current;
+  const removing = count < current;
 
   const update = async () => {
     setSaving(true);
@@ -222,7 +238,12 @@ function ChangePlan({ subscription, onUpdated }: { subscription: Subscription; o
       const updated = await billingSource.updateProperties(count);
       onUpdated(updated);
       setCount(updated.properties);
-      setMessage({ ok: true, text: `Plan updated to ${pluralProperties(updated.properties)}.` });
+      setMessage({
+        ok: true,
+        text: adding
+          ? `Plan updated to ${pluralProperties(updated.properties)}.${chargeNow > 0 ? ` ${formatPrice(chargeNow)} charged.` : ""}`
+          : `Your plan drops to ${pluralProperties(updated.properties)} from ${nextBill ?? "your next billing date"}. You keep ${pluralProperties(updated.slots)} until then.`,
+      });
     } catch (err) {
       setMessage({ ok: false, text: err instanceof Error ? err.message : "Couldn't update your plan." });
     } finally {
@@ -253,25 +274,28 @@ function ChangePlan({ subscription, onUpdated }: { subscription: Subscription; o
           <p className="text-xs text-gray-500 mt-0.5">{priceBreakdown(count)}</p>
         </div>
       </div>
-      <div className="mt-auto pt-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-gray-600" aria-live="polite">
-          {difference === 0
-            ? "This is your current plan."
-            : `${difference > 0 ? "+" : "−"}${formatPrice(Math.abs(difference))} a month compared with now.`}
+      <div className="mt-auto pt-5">
+        <p className="text-sm text-gray-700 mb-3 flex items-start gap-1.5" aria-live="polite">
+          {(adding || removing || cancelling) && <Info size={15} className="shrink-0 mt-0.5" />}
+          <span>
+            {cancelling
+              ? "Your subscription is set to end, so the plan can't be changed. Keep it from the billing portal first."
+              : adding
+                ? chargeNow > 0
+                  ? `Adding ${chargeUnits === 1 ? "a property" : `${chargeUnits} properties`} charges ${formatPrice(chargeNow)} now. Your next bill on ${nextBill} will be ${formatPrice(monthlyTotal(count))}.`
+                  : `No charge now: you've already paid for ${pluralProperties(subscription.slots)} this period. Your next bill on ${nextBill} will be ${formatPrice(monthlyTotal(count))}.`
+                : removing
+                  ? `Your plan drops to ${formatPrice(monthlyTotal(count))} from ${nextBill}. No refunds for the current period.`
+                  : "This is your current plan."}
+          </span>
         </p>
-        <button onClick={update} disabled={count === current || saving} className={primaryButton}>
-          {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
-          Update plan
-        </button>
+        <div className="flex justify-end">
+          <button onClick={update} disabled={count === current || saving || cancelling} className={primaryButton}>
+            {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+            {adding && chargeNow > 0 ? `Pay ${formatPrice(chargeNow)} and add` : "Update plan"}
+          </button>
+        </div>
       </div>
-      {difference !== 0 && (
-        <p className="text-xs text-gray-500 mt-3 flex items-start gap-1.5">
-          <Info size={13} className="shrink-0 mt-0.5" />
-          {difference > 0
-            ? "You'll be charged now for the rest of this billing period, prorated."
-            : "The unused part of this billing period comes off your next bill."}
-        </p>
-      )}
       {message && (
         <p className={`text-sm mt-3 flex items-center gap-1.5 ${message.ok ? "text-emerald-700" : "text-red-700"}`}>
           {message.ok ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />} {message.text}

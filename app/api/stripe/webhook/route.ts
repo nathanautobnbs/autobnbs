@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
+import { ADD_PROPERTIES_ACTION, applyAddition } from "@/lib/billing/planChanges";
 import { syncCustomer } from "@/lib/billing/stripeSync";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { stripe } from "@/lib/stripe/server";
@@ -47,6 +48,24 @@ function customerFor(event: Stripe.Event): { customerId: string | null; userId?:
   }
 }
 
+// A paid "add properties" invoice raises the subscription's quantity. The
+// Billing page route does this straight after payment; this covers that
+// request failing or timing out after the charge went through.
+async function finishAddedProperties(event: Stripe.Event): Promise<void> {
+  if (event.type !== "invoice.paid") return;
+  const meta = event.data.object.metadata;
+  if (meta?.host_tools_action !== ADD_PROPERTIES_ACTION || !meta.subscription) return;
+  const from = Number(meta.from_quantity);
+  const to = Number(meta.to_quantity);
+  if (!Number.isInteger(from) || !Number.isInteger(to) || to <= from) return;
+  try {
+    await applyAddition(meta.subscription, from, to);
+  } catch (err) {
+    // A different quantity now (e.g. changed again since): leave it, but say so.
+    console.error(`Stripe webhook: couldn't apply paid property addition on ${event.data.object.id}:`, err);
+  }
+}
+
 export async function POST(req: NextRequest) {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!secret || !process.env.STRIPE_SECRET_KEY || !isSupabaseConfigured()) {
@@ -71,6 +90,7 @@ export async function POST(req: NextRequest) {
   if (!target?.customerId) return NextResponse.json({ received: true });
 
   try {
+    await finishAddedProperties(event);
     await syncCustomer(target.customerId, target.userId);
   } catch (err) {
     // 500 so Stripe retries the event.

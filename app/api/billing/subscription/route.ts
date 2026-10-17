@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { HOST_TOOLS_PLAN } from "@/lib/billing/plans";
 import { billingError, billingMissing, countProperties, pluralProperties } from "@/lib/billing/http";
 import { describeSubscription, loadProfile, syncCustomer } from "@/lib/billing/stripeSync";
-import { stripe } from "@/lib/stripe/server";
+import { PlanChangePaymentError, addProperties, removeProperties } from "@/lib/billing/planChanges";
 import { requireUser } from "@/lib/supabase/server";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
@@ -29,9 +29,10 @@ export async function GET() {
 
 // Changes how many properties the plan covers. Body: { properties }.
 //
-// More properties: charged now for the rest of this billing period, and
-// only applied once that payment succeeds. Fewer: the unused part is
-// credited against the next invoice.
+// No proration (see lib/billing/planChanges.ts). More properties: each is
+// charged in full now, and the slots unlock once that's paid. Fewer: the
+// lower price applies from the next billing date, with no refund, and the
+// current slots stay until then.
 export async function POST(req: NextRequest) {
   const missing = billingMissing();
   if (missing) return missing;
@@ -66,6 +67,12 @@ export async function POST(req: NextRequest) {
     const item = current.items.data[0];
     const quantity = item.quantity ?? 1;
     if (properties === quantity) return NextResponse.json({ subscription: await describeSubscription(current) });
+    if (current.cancel_at || current.cancel_at_period_end) {
+      return NextResponse.json(
+        { error: "Your subscription is set to end. Keep it from the billing portal first, then change your plan." },
+        { status: 409 }
+      );
+    }
 
     const saved = await countProperties(auth.user);
     if (properties < saved) {
@@ -77,28 +84,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const increase = properties > quantity;
-    const updated = await stripe().subscriptions.update(current.id, {
-      items: [{ id: item.id, quantity: properties }],
-      ...(increase
-        ? { proration_behavior: "always_invoice", payment_behavior: "pending_if_incomplete" }
-        : { proration_behavior: "create_prorations" }),
-    });
-    // With pending_if_incomplete, a declined card leaves the old quantity
-    // in place and the change waiting.
-    if (updated.pending_update) {
-      return NextResponse.json(
-        {
-          error:
-            "Your card was declined, so your plan hasn't changed. Update your payment method and try again.",
-          subscription: await describeSubscription(updated),
-        },
-        { status: 402 }
-      );
-    }
+    const updated =
+      properties > quantity
+        ? await addProperties(current, auth.user.id, properties)
+        : await removeProperties(current, properties);
     const synced = await syncCustomer(profile.stripe_customer_id, auth.user.id);
     return NextResponse.json({ subscription: await describeSubscription(synced?.subscription ?? updated) });
   } catch (err) {
+    if (err instanceof PlanChangePaymentError) return NextResponse.json({ error: err.message }, { status: 402 });
     return billingError(err, "Couldn't update your plan. Please try again.");
   }
 }
