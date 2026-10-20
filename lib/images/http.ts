@@ -1,6 +1,6 @@
 // Server-only helpers shared by the Image Refinery routes.
 import { NextResponse, type NextRequest } from "next/server";
-import { GATEWAY_BILLING_MESSAGE, GatewayBillingError, GatewayNotConfiguredError } from "@/lib/ai/gateway";
+import { GatewayBillingError, GatewayNotConfiguredError } from "@/lib/ai/gateway";
 
 export function clientKey(req: NextRequest): string {
   return req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
@@ -21,7 +21,7 @@ export function jpegResponse(jpeg: Buffer, width: number, height: number): NextR
 // anything else, which the route handles itself.
 export function aiSetupError(err: unknown): NextResponse | null {
   if (err instanceof GatewayBillingError) {
-    return NextResponse.json({ error: GATEWAY_BILLING_MESSAGE, code: "gateway_billing" }, { status: 503 });
+    return NextResponse.json({ error: err.message, code: "gateway_billing" }, { status: 503 });
   }
   if (err instanceof GatewayNotConfiguredError) {
     return NextResponse.json(

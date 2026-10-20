@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GATEWAY_BILLING_MESSAGE, GatewayBillingError, GatewayNotConfiguredError } from "@/lib/ai/gateway";
+import { GatewayBillingError, GatewayNotConfiguredError } from "@/lib/ai/gateway";
 import { generateSection } from "@/lib/listing/sections";
 import {
   INPUT_LIMITS,
@@ -72,12 +72,10 @@ export async function POST(req: NextRequest) {
       { status: 503 }
     );
   }
-  if (settled.some((s) => s.status === "rejected" && s.reason instanceof GatewayBillingError)) {
+  const billing = settled.find((s) => s.status === "rejected" && s.reason instanceof GatewayBillingError);
+  if (billing) {
     return NextResponse.json(
-      {
-        error: GATEWAY_BILLING_MESSAGE,
-        code: "gateway_billing",
-      },
+      { error: (billing as PromiseRejectedResult).reason.message, code: "gateway_billing" },
       { status: 503 }
     );
   }

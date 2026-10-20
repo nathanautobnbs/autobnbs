@@ -3,6 +3,7 @@
 // applied to what comes back all live here.
 
 import { generateJson } from "@/lib/ai/gateway";
+import { AI_MODELS } from "@/lib/ai/models";
 import { charCount } from "./text";
 import {
   HOOK_MAX,
@@ -64,6 +65,7 @@ const part = obj({ text: str, needsInfo: { type: "boolean" } });
 async function score(input: ListingInput): Promise<ScoreResult> {
   const out = await generateJson<ScoreResult>({
     name: "listing_score",
+    model: AI_MODELS.listingOptimiser,
     system: SYSTEM,
     temperature: 0.2,
     schema: obj({
@@ -104,6 +106,7 @@ async function titles(input: ListingInput): Promise<TitlesResult> {
   for (let attempt = 0; attempt < 2 && kept.length < 3; attempt++) {
     const out = await generateJson<{ titles: { title: string; angle: string }[] }>({
       name: "listing_titles",
+      model: AI_MODELS.listingOptimiser,
       system: SYSTEM,
       temperature: 0.8,
       schema: obj({ titles: arr(obj({ title: str, angle: str })) }),
@@ -142,6 +145,7 @@ Write 6 different Airbnb title options. Hard limit: each title must be ${TITLE_M
 async function description(input: ListingInput): Promise<DescriptionResult> {
   const out = await generateJson<DescriptionResult>({
     name: "listing_description",
+    model: AI_MODELS.listingOptimiser,
     system: SYSTEM,
     temperature: 0.7,
     schema: obj({ hook: part, theSpace: part, guestAccess: part, theArea: part, otherThings: part }),
@@ -177,6 +181,7 @@ For any part where the host gave nothing to go on, set "needsInfo" to true and m
 async function keywords(input: ListingInput): Promise<KeywordsResult> {
   const out = await generateJson<KeywordsResult>({
     name: "listing_keywords",
+    model: AI_MODELS.listingOptimiser,
     system: SYSTEM,
     temperature: 0.6,
     schema: obj({ keywords: arr(obj({ phrase: str, why: str })) }),
@@ -198,6 +203,7 @@ Suggest 8 to 12 search phrases guests are likely to use when looking for a stay 
 async function amenities(input: ListingInput): Promise<AmenitiesResult> {
   const out = await generateJson<AmenitiesResult>({
     name: "listing_amenities",
+    model: AI_MODELS.listingOptimiser,
     system: SYSTEM,
     temperature: 0.4,
     schema: obj({ amenities: arr(obj({ name: str, why: str })) }),

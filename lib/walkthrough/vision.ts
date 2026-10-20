@@ -1,9 +1,9 @@
 // Ported from surveyor's lib/vision.ts. One vision call per photo that
 // answers both "is there a person in it?" and "which room is it?", via
-// Vercel AI Gateway.
+// Vercel AI Gateway. The model is set in lib/ai/models.ts.
+import { AI_MODELS } from "@/lib/ai/models";
 
 const AI_GATEWAY_URL = "https://ai-gateway.vercel.sh/v1/chat/completions";
-const VISION_MODEL = "anthropic/claude-sonnet-5";
 
 // Ordered the way a walkthrough should flow — entry/social spaces first,
 // private spaces last. "other" sorts to the end rather than blocking.
@@ -53,7 +53,7 @@ async function checkPhoto(imageUrl: string, index: number): Promise<PhotoCheck> 
         Authorization: authHeader(),
       },
       body: JSON.stringify({
-        model: VISION_MODEL,
+        model: AI_MODELS.walkthroughPhotoCheck,
         messages: [
           {
             role: "user",

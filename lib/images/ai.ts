@@ -3,6 +3,7 @@
 
 import sharp from "sharp";
 import { editImage, generateJson, type ContentPart } from "@/lib/ai/gateway";
+import { AI_MODELS } from "@/lib/ai/models";
 import { MAX_LONG_EDGE, toDataUrl } from "./enhance";
 
 // Accuracy is non-negotiable: Airbnb requires photos to reflect the real
@@ -86,6 +87,7 @@ export async function photoAdvice(thumbs: string[]): Promise<PhotoAdvice> {
 
   const out = await generateJson<{ cover: { photo: number; reason: string }; order: number[]; orderReason: string }>({
     name: "photo_advice",
+    model: AI_MODELS.photoAdvice,
     system:
       "You are an expert Airbnb listing photographer and conversion specialist. Judge only what is visible in the photos. Be specific and brief.",
     temperature: 0.2,
