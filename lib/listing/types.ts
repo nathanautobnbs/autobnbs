@@ -1,5 +1,5 @@
 // Shared by the Listing Optimiser's API route and dashboard UI.
-import { isAmenity, parseAmenityText } from "./amenities";
+import { amenityName } from "./amenities";
 
 export const TONES = ["warm", "luxury", "practical"] as const;
 export type Tone = (typeof TONES)[number];
@@ -7,8 +7,8 @@ export type Tone = (typeof TONES)[number];
 export type ListingInput = {
   title: string;
   description: string;
-  amenities: string[]; // Airbnb amenity names the host ticked
-  amenitiesOther: string; // anything not in the checklist
+  // Airbnb amenity names, plus anything else the host added as typed.
+  amenities: string[];
   propertyType: string;
   location: string;
   suits: string; // who the stay suits, e.g. "families, couples"
@@ -19,7 +19,6 @@ export const EMPTY_LISTING_INPUT: ListingInput = {
   title: "",
   description: "",
   amenities: [],
-  amenitiesOther: "",
   propertyType: "",
   location: "",
   suits: "",
@@ -81,7 +80,8 @@ export const SUMMARY_MAX = 500;
 export const INPUT_LIMITS = {
   title: 200,
   description: 6000,
-  amenitiesOther: 500,
+  amenity: 60, // characters in one amenity the host types
+  amenities: 80, // amenities in total
   propertyType: 100,
   location: 150,
   suits: 200,
@@ -89,24 +89,41 @@ export const INPUT_LIMITS = {
   currentField: 4000,
 };
 
-// Fills in a draft saved by any version of the form. Drafts from before the
-// checklist kept amenities as free text: known Airbnb names are ticked and
-// the rest moves to "Other".
+// Cleans a list of amenities: Airbnb names in Airbnb's spelling (so "wifi"
+// or "fridge" become "Wifi" and "Refrigerator"), anything else as typed,
+// no blanks or duplicates.
+export function cleanAmenities(list: unknown[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of list) {
+    if (typeof item !== "string") continue;
+    const typed = item.trim().replace(/\s+/g, " ").slice(0, INPUT_LIMITS.amenity);
+    const name = typed ? amenityName(typed) ?? typed : "";
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    out.push(name);
+    if (out.length >= INPUT_LIMITS.amenities) break;
+  }
+  return out;
+}
+
+// Splits free text ("wifi, kitchen; heat pump") into amenities.
+const splitAmenityText = (text: string) => text.split(/[,\n;•]+/);
+
+// Fills in a draft saved by any version of the form. Older drafts kept
+// amenities as free text, or had a separate "Other" field; both become
+// entries in the one list.
 export function normaliseListingInput(raw: unknown): ListingInput {
   const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v : "");
-  let amenities = Array.isArray(d.amenities) ? d.amenities.filter((a): a is string => typeof a === "string" && isAmenity(a)) : [];
-  let amenitiesOther = str(d.amenitiesOther);
-  if (typeof d.amenities === "string") {
-    const parsed = parseAmenityText(d.amenities);
-    amenities = parsed.amenities;
-    amenitiesOther = [amenitiesOther, parsed.other].filter(Boolean).join(", ");
-  }
+  const amenities = cleanAmenities([
+    ...(Array.isArray(d.amenities) ? d.amenities : splitAmenityText(str(d.amenities))),
+    ...splitAmenityText(str(d.amenitiesOther)),
+  ]);
   return {
     title: str(d.title),
     description: str(d.description),
-    amenities: Array.from(new Set(amenities)),
-    amenitiesOther,
+    amenities,
     propertyType: str(d.propertyType),
     location: str(d.location),
     suits: str(d.suits),

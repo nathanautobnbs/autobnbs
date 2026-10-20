@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GatewayBillingError, GatewayNotConfiguredError } from "@/lib/ai/gateway";
 import { SectionCheckError, optimiseListing, regenerateSection } from "@/lib/listing/sections";
-import { isAmenity } from "@/lib/listing/amenities";
 import {
   INPUT_LIMITS,
   LISTING_FIELDS,
   SECTION_IDS,
   TONES,
+  cleanAmenities,
   type CurrentListing,
   type ListingInput,
   type SectionId,
@@ -40,10 +40,7 @@ export async function POST(req: NextRequest) {
   const input: ListingInput = {
     title: text(raw.title, INPUT_LIMITS.title),
     description: text(raw.description, INPUT_LIMITS.description),
-    amenities: Array.isArray(raw.amenities)
-      ? Array.from(new Set((raw.amenities as unknown[]).filter((a): a is string => typeof a === "string" && isAmenity(a))))
-      : [],
-    amenitiesOther: text(raw.amenitiesOther, INPUT_LIMITS.amenitiesOther),
+    amenities: Array.isArray(raw.amenities) ? cleanAmenities(raw.amenities) : [],
     propertyType: text(raw.propertyType, INPUT_LIMITS.propertyType),
     location: text(raw.location, INPUT_LIMITS.location),
     suits: text(raw.suits, INPUT_LIMITS.suits),

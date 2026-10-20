@@ -8,6 +8,7 @@
 import { generateJson } from "@/lib/ai/gateway";
 import { AI_MODELS } from "@/lib/ai/models";
 import { charCount } from "./text";
+import { isAmenity } from "./amenities";
 import {
   FIELD_LABELS,
   LISTING_FIELDS,
@@ -42,14 +43,16 @@ const TONE_GUIDE: Record<string, string> = {
 };
 
 function listingBlock(input: ListingInput): string {
+  const airbnb = input.amenities.filter(isAmenity);
+  const other = input.amenities.filter((a) => !isAmenity(a));
   const line = (label: string, value: string) => `${label}: ${value.trim() || "(not provided)"}`;
   return `<listing>
 ${line("Current title", input.title)}
 ${line("Property type", input.propertyType)}
 ${line("Location", input.location)}
 ${line("Best suited to", input.suits)}
-${line("Amenities ticked (Airbnb names)", input.amenities.join(", "))}
-${line("Other amenities", input.amenitiesOther)}
+${line("Amenities ticked (Airbnb names)", airbnb.join(", "))}
+${line("Other amenities", other.join(", "))}
 Current description:
 ${input.description.trim() || "(not provided)"}
 </listing>

@@ -1,8 +1,8 @@
 // Airbnb's amenity names, grouped the way Airbnb's amenity editor groups
-// them, for the Listing Optimiser's checklist. Names match Airbnb's own
-// wording so the host can tick the same items there. Each amenity is in
-// one group only; Airbnb's most-used ones are pulled up into Essentials.
-// `common` shows straight away; `more` sits behind "Show more".
+// them. Names match Airbnb's own wording so the host can tick the same
+// items there. The Listing Optimiser's picker shows COMMON_AMENITIES as
+// chips and searches the rest; the groups order its "Amenities to tick"
+// output. Each amenity is in one group only.
 
 export type AmenityGroup = { id: string; label: string; common: string[]; more: string[] };
 
@@ -114,6 +114,27 @@ export const AMENITY_GROUPS: AmenityGroup[] = [
   },
 ];
 
+// The chips the picker always shows, most common first.
+export const COMMON_AMENITIES = [
+  "Wifi",
+  "Kitchen",
+  "Washer",
+  "Heating",
+  "TV",
+  "Free parking on premises",
+  "Free street parking",
+  "Hot water",
+  "Essentials",
+  "Dedicated workspace",
+  "Coffee maker",
+  "Patio or balcony",
+  "BBQ grill",
+  "Smoke alarm",
+  "Self check-in",
+];
+
+export const ALL_AMENITIES = AMENITY_GROUPS.flatMap((g) => [...g.common, ...g.more]);
+
 const BY_KEY = new Map<string, string>();
 for (const g of AMENITY_GROUPS) for (const name of [...g.common, ...g.more]) BY_KEY.set(name.toLowerCase(), name);
 
@@ -167,24 +188,27 @@ export function groupOf(name: string): AmenityGroup | undefined {
   return AMENITY_GROUPS.find((g) => g.common.includes(name) || g.more.includes(name));
 }
 
+// Up to `limit` Airbnb amenities matching what the host typed: names
+// starting with it first, then names containing it, then everyday words
+// ("fridge", "bbq") that mean an Airbnb amenity.
+export function searchAmenities(query: string, exclude: string[] = [], limit = 8): string[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const skip = new Set(exclude.map((e) => e.toLowerCase()));
+  const starts = ALL_AMENITIES.filter((n) => n.toLowerCase().startsWith(q));
+  const contains = ALL_AMENITIES.filter((n) => !n.toLowerCase().startsWith(q) && n.toLowerCase().includes(q));
+  const synonyms = Object.entries(SYNONYMS)
+    .filter(([word]) => word.includes(q))
+    .map(([, name]) => name);
+  return Array.from(new Set([...starts, ...contains, ...synonyms]))
+    .filter((n) => !skip.has(n.toLowerCase()))
+    .slice(0, limit);
+}
+
 // Ticked amenities in Airbnb's group order, for display and copying.
 export function groupSelected(selected: string[]): { group: AmenityGroup; names: string[] }[] {
   const set = new Set(selected);
   return AMENITY_GROUPS.map((group) => ({ group, names: [...group.common, ...group.more].filter((n) => set.has(n)) })).filter(
     (g) => g.names.length > 0
   );
-}
-
-// Splits the old free-text amenities box into ticked Airbnb amenities and
-// whatever's left over (for "Other").
-export function parseAmenityText(text: string): { amenities: string[]; other: string } {
-  const amenities: string[] = [];
-  const other: string[] = [];
-  for (const piece of text.split(/[,\n;•]+/).map((s) => s.trim()).filter(Boolean)) {
-    const name = amenityName(piece);
-    if (name) {
-      if (!amenities.includes(name)) amenities.push(name);
-    } else other.push(piece);
-  }
-  return { amenities, other: other.join(", ") };
 }

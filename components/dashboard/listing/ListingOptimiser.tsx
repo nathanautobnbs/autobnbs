@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowRight, Check, ChevronDown, Copy, Info, Loader2, PencilLine, RefreshCw, Sparkles } from "lucide-react";
 import { listingDraftRepository } from "@/lib/listing/draftRepository";
 import { charCount } from "@/lib/listing/text";
-import { groupSelected } from "@/lib/listing/amenities";
+import { groupSelected, isAmenity } from "@/lib/listing/amenities";
 import {
   EMPTY_LISTING_INPUT,
   FIELD_LABELS,
@@ -13,6 +13,7 @@ import {
   PLACEHOLDER_PATTERN,
   SUMMARY_MAX,
   TITLE_MAX,
+  cleanAmenities,
   hasPlaceholder,
   type CurrentListing,
   type FieldResult,
@@ -202,10 +203,6 @@ export default function ListingOptimiser() {
       const has = list.some((s) => s.toLowerCase() === chip.toLowerCase());
       return { suits: (has ? list.filter((s) => s.toLowerCase() !== chip.toLowerCase()) : [...list, chip]).join(", ") };
     });
-  const toggleAmenity = (name: string) =>
-    update((prev) => ({
-      amenities: prev.amenities.includes(name) ? prev.amenities.filter((a) => a !== name) : [...prev.amenities, name],
-    }));
 
   const regenBusy = running || !canRegenerate;
 
@@ -274,9 +271,8 @@ export default function ListingOptimiser() {
 
         <AmenityPicker
           selected={input.amenities}
-          other={input.amenitiesOther}
-          onToggle={toggleAmenity}
-          onOtherChange={(amenitiesOther) => update({ amenitiesOther })}
+          onAdd={(name) => update((prev) => ({ amenities: cleanAmenities([...prev.amenities, name]) }))}
+          onRemove={(name) => update((prev) => ({ amenities: prev.amenities.filter((a) => a !== name) }))}
         />
 
         <label className="block">
@@ -336,7 +332,6 @@ export default function ListingOptimiser() {
             titleChoice={titleChoice}
             onChooseTitle={setTitleChoice}
             amenities={input.amenities}
-            amenitiesOther={input.amenitiesOther}
             onRegenerate={run}
             regenBusy={regenBusy}
             running={running}
@@ -356,7 +351,6 @@ function NewListing({
   titleChoice,
   onChooseTitle,
   amenities,
-  amenitiesOther,
   onRegenerate,
   regenBusy,
   running,
@@ -366,15 +360,15 @@ function NewListing({
   titleChoice: number;
   onChooseTitle: (i: number) => void;
   amenities: string[];
-  amenitiesOther: string;
   onRegenerate: (section: SectionId) => void;
   regenBusy: boolean;
   running: boolean;
 }) {
   const grouped = groupSelected(amenities);
+  const custom = amenities.filter((a) => !isAmenity(a));
   const amenitiesText = [
     ...grouped.map(({ group, names }) => `${group.label}: ${names.join(", ")}`),
-    ...(amenitiesOther.trim() ? [`Not in Airbnb's list (mention in your description): ${amenitiesOther.trim()}`] : []),
+    ...(custom.length ? [`Not in Airbnb's list (mention in your description): ${custom.join(", ")}`] : []),
   ].join("\n");
   const ready = !!current.title && LISTING_FIELDS.every((f) => current[f]);
   const placeholders = [current.title, ...LISTING_FIELDS.map((f) => current[f])].some(hasPlaceholder);
@@ -468,8 +462,8 @@ function NewListing({
           <p className="text-xs font-display font-semibold text-gray-500 uppercase tracking-widest">Amenities to tick in Airbnb</p>
           {amenitiesText && <CopyButton text={amenitiesText} label="Copy amenities" iconOnly />}
         </div>
-        {grouped.length === 0 && !amenitiesOther.trim() ? (
-          <p className="text-sm text-gray-500">Tick your amenities in the form above and they&apos;ll show here, grouped the way Airbnb lists them.</p>
+        {amenities.length === 0 ? (
+          <p className="text-sm text-gray-500">Add your amenities in the form above and they&apos;ll show here, grouped the way Airbnb lists them.</p>
         ) : (
           <div className="space-y-2.5">
             {grouped.map(({ group, names }) => (
@@ -484,9 +478,9 @@ function NewListing({
                 </ul>
               </div>
             ))}
-            {amenitiesOther.trim() && (
+            {custom.length > 0 && (
               <p className="text-xs text-gray-600">
-                <span className="font-semibold">Not in Airbnb&apos;s list:</span> {amenitiesOther.trim()}. Mention these in your description instead.
+                <span className="font-semibold">Not in Airbnb&apos;s list:</span> {custom.join(", ")}. Mention these in your description instead.
               </p>
             )}
           </div>
