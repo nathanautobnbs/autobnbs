@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GatewayBillingError, GatewayNotConfiguredError } from "@/lib/ai/gateway";
-import { generateSection } from "@/lib/listing/sections";
+import { SectionCheckError, optimiseListing, regenerateSection } from "@/lib/listing/sections";
+import { isAmenity } from "@/lib/listing/amenities";
 import {
   INPUT_LIMITS,
+  LISTING_FIELDS,
   SECTION_IDS,
   TONES,
+  type CurrentListing,
   type ListingInput,
   type SectionId,
   type SectionOutcome,
@@ -13,19 +16,21 @@ import {
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { requireSubscriber } from "@/lib/billing/entitlement";
 import { refundUsage, takeUsage } from "@/lib/billing/serverUsage";
+import { LISTING_SECTIONS_PER_OPTIMISATION } from "@/lib/billing/usageLimits";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
-// Generates the requested Listing Optimiser sections (all five by default,
-// or just one for "Regenerate") in parallel. Each section succeeds or
-// fails on its own, so one bad section doesn't sink the rest.
+// A full optimisation (no `section`), or one regenerated section. Usage is
+// counted in fifths of an optimisation: a full run takes five units, a
+// regenerate one. Sections that fail are given back, so regenerating a
+// failed one costs nothing extra.
 export async function POST(req: NextRequest) {
   const auth = await requireSubscriber();
   if ("error" in auth) return auth.error;
-  // Each request is up to five model calls, so keep this fairly tight.
+  // A full run is up to four model calls, so keep this fairly tight.
   if (isRateLimited(`listing:optimise:${auth.user.id}`, { windowMs: 10 * 60 * 1000, max: 20 })) {
     return NextResponse.json({ error: "Too many requests. Please try again in a few minutes." }, { status: 429 });
   }
@@ -35,7 +40,10 @@ export async function POST(req: NextRequest) {
   const input: ListingInput = {
     title: text(raw.title, INPUT_LIMITS.title),
     description: text(raw.description, INPUT_LIMITS.description),
-    amenities: text(raw.amenities, INPUT_LIMITS.amenities),
+    amenities: Array.isArray(raw.amenities)
+      ? Array.from(new Set((raw.amenities as unknown[]).filter((a): a is string => typeof a === "string" && isAmenity(a))))
+      : [],
+    amenitiesOther: text(raw.amenitiesOther, INPUT_LIMITS.amenitiesOther),
     propertyType: text(raw.propertyType, INPUT_LIMITS.propertyType),
     location: text(raw.location, INPUT_LIMITS.location),
     suits: text(raw.suits, INPUT_LIMITS.suits),
@@ -45,56 +53,66 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Paste at least your title or description." }, { status: 400 });
   }
 
-  const requested: SectionId[] = Array.isArray(body?.sections)
-    ? SECTION_IDS.filter((id) => body.sections.includes(id))
-    : [...SECTION_IDS];
-  if (requested.length === 0) return NextResponse.json({ error: "No sections requested." }, { status: 400 });
+  const section: SectionId | null = body?.section == null ? null : SECTION_IDS.includes(body.section) ? body.section : null;
+  if (body?.section != null && !section) return NextResponse.json({ error: "Unknown section." }, { status: 400 });
+  const rawCurrent = body?.current ?? {};
+  const current = {
+    title: text(rawCurrent.title, INPUT_LIMITS.title),
+    ...Object.fromEntries(LISTING_FIELDS.map((f) => [f, text(rawCurrent[f], INPUT_LIMITS.currentField)])),
+  } as CurrentListing;
 
-  // One unit per section: a full optimisation is five, a regenerated
-  // section is one (a fifth of an optimisation). Sections that fail are
-  // given back below.
+  const units = section ? 1 : LISTING_SECTIONS_PER_OPTIMISATION;
   let taken;
   try {
-    taken = await takeUsage(auth.user.id, "listing", requested.length);
+    taken = await takeUsage(auth.user.id, "listing", units);
   } catch (err) {
     console.error("Counting Listing Optimiser usage failed:", err);
     return NextResponse.json({ error: "Couldn't start the optimisation. Please try again." }, { status: 502 });
   }
   if ("error" in taken) return taken.error;
-  const ticket = taken.ticket;
 
-  const settled = await Promise.allSettled(requested.map((id) => generateSection(id, input)));
-  await refundUsage(ticket, settled.filter((s) => s.status === "rejected").length);
+  let settled: Partial<Record<SectionId, PromiseSettledResult<unknown>>>;
+  let refund: number;
+  if (section) {
+    settled = { [section]: await regenerateSection(section, input, current).then(
+      (value) => ({ status: "fulfilled", value }) as const,
+      (reason) => ({ status: "rejected", reason }) as const
+    ) };
+    refund = settled[section]!.status === "rejected" ? 1 : 0;
+  } else {
+    settled = await optimiseListing(input);
+    // One unit for the title and one per description field (the review is
+    // included). A failed review gives one back, so rescoring is free.
+    const failed = (id: SectionId) => settled[id]!.status === "rejected";
+    refund = Math.min(
+      units,
+      (failed("titles") ? 1 : 0) + (failed("summary") ? LISTING_FIELDS.length : 0) + (failed("review") ? 1 : 0)
+    );
+  }
+  await refundUsage(taken.ticket, refund);
 
-  if (settled.some((s) => s.status === "rejected" && s.reason instanceof GatewayNotConfiguredError)) {
+  const failures = Object.values(settled).flatMap((s) => (s?.status === "rejected" ? [s.reason] : []));
+  if (failures.some((e) => e instanceof GatewayNotConfiguredError)) {
     return NextResponse.json(
       { error: "The Listing Optimiser isn't set up yet: AI_GATEWAY_API_KEY is missing on the server." },
       { status: 503 }
     );
   }
-  const billing = settled.find((s) => s.status === "rejected" && s.reason instanceof GatewayBillingError);
-  if (billing) {
-    return NextResponse.json(
-      { error: (billing as PromiseRejectedResult).reason.message, code: "gateway_billing" },
-      { status: 503 }
-    );
-  }
+  const billing = failures.find((e) => e instanceof GatewayBillingError);
+  if (billing) return NextResponse.json({ error: (billing as Error).message, code: "gateway_billing" }, { status: 503 });
 
   const results: Partial<Record<SectionId, SectionOutcome<SectionId>>> = {};
-  requested.forEach((id, i) => {
-    const s = settled[i];
+  for (const [id, s] of Object.entries(settled) as [SectionId, PromiseSettledResult<unknown>][]) {
     if (s.status === "fulfilled") {
-      results[id] = { ok: true, data: s.value };
+      results[id] = { ok: true, data: s.value } as SectionOutcome<SectionId>;
     } else {
       console.error(`Listing Optimiser "${id}" failed:`, s.reason);
-      const message = s.reason instanceof Error ? s.reason.message : "";
       // Our own checks have friendly messages; gateway/network errors don't.
       results[id] = {
         ok: false,
-        error: /Try regenerating|within \d+ characters/.test(message) ? message : "This section couldn't be generated. Try regenerating.",
+        error: s.reason instanceof SectionCheckError ? s.reason.message : "This section couldn't be generated. Try regenerating.",
       };
     }
-  });
-
+  }
   return NextResponse.json({ results });
 }

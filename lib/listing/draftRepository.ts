@@ -1,12 +1,12 @@
 "use client";
 
 import { browserSupabase, check, currentUserId } from "@/lib/supabase/browser";
-import type { ListingInput } from "./types";
+import { normaliseListingInput, type ListingInput } from "./types";
 
 // The Listing Optimiser form as the host last left it, one per account
 // (listing_drafts). Only the inputs are kept, not the AI's results.
 export interface ListingDraftRepository {
-  load(): Promise<Partial<ListingInput> | null>;
+  load(): Promise<ListingInput | null>;
   save(draft: ListingInput): Promise<void>;
 }
 
@@ -19,8 +19,8 @@ export const supabaseListingDraftRepository: ListingDraftRepository = {
     const row = check(
       await browserSupabase().from("listing_drafts").select("draft").eq("user_id", userId).maybeSingle(),
       "load your draft"
-    ) as { draft: Partial<ListingInput> } | null;
-    return row?.draft ?? null;
+    ) as { draft: unknown } | null;
+    return row?.draft ? normaliseListingInput(row.draft) : null;
   },
 
   async save(draft) {

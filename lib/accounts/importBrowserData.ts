@@ -6,6 +6,7 @@ import type { JobStatus } from "@/lib/cleaning/types";
 import { LEGACY_GUEST_REPLIES_KEYS, supabaseGuestRepliesRepository } from "@/lib/guest-replies/repository";
 import { defaultSettings, emptyHouseInfo, type AISettings, type HouseInfo } from "@/lib/guest-replies/types";
 import { LEGACY_LISTING_DRAFT_KEY, supabaseListingDraftRepository } from "@/lib/listing/draftRepository";
+import { normaliseListingInput } from "@/lib/listing/types";
 import { currentUserId } from "@/lib/supabase/browser";
 
 // Before accounts, the dashboard kept everything in this browser's
@@ -138,16 +139,7 @@ async function runImport(propertyLimit: number): Promise<ImportResult> {
   });
 
   if (draft) {
-    await supabaseListingDraftRepository.save({
-      title: "",
-      description: "",
-      amenities: "",
-      propertyType: "",
-      location: "",
-      suits: "",
-      tone: null,
-      ...draft,
-    });
+    await supabaseListingDraftRepository.save(normaliseListingInput(draft));
   }
 
   markImported(userId);

@@ -1,15 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, Copy, Info, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { AlertCircle, ArrowRight, Check, ChevronDown, Copy, Info, Loader2, PencilLine, RefreshCw, Sparkles } from "lucide-react";
 import { listingDraftRepository } from "@/lib/listing/draftRepository";
 import { charCount } from "@/lib/listing/text";
+import { groupSelected } from "@/lib/listing/amenities";
 import {
-  HOOK_MAX,
+  EMPTY_LISTING_INPUT,
+  FIELD_LABELS,
   INPUT_LIMITS,
+  LISTING_FIELDS,
+  PLACEHOLDER_PATTERN,
+  SUMMARY_MAX,
   TITLE_MAX,
-  type DescriptionResult,
+  hasPlaceholder,
+  type CurrentListing,
+  type FieldResult,
+  type ListingField,
   type ListingInput,
+  type ReviewResult,
   type SectionId,
   type SectionOutcome,
   type SectionResults,
@@ -18,10 +27,10 @@ import {
 import { inputClass, labelClass, primaryButton, sectionHeading, smallButton } from "../cleaning/ui";
 import UsageBadge, { useUsage } from "../usage/UsageBadge";
 import { LISTING_SECTIONS_PER_OPTIMISATION } from "@/lib/billing/usageLimits";
+import AmenityPicker from "./AmenityPicker";
 
 // How long typing has to pause before the draft is saved to the account.
 const SAVE_DELAY_MS = 800;
-const EMPTY: ListingInput = { title: "", description: "", amenities: "", propertyType: "", location: "", suits: "", tone: null };
 const PROPERTY_TYPES = ["Apartment", "House", "Townhouse", "Cottage", "Cabin", "Bach", "Studio", "Guest suite", "Villa", "Tiny home"];
 const SUIT_CHIPS = ["Families", "Couples", "Solo travellers", "Groups", "Business travellers", "Workers", "Pet owners"];
 const TONE_OPTIONS: { id: Tone | null; label: string }[] = [
@@ -40,25 +49,27 @@ type SectionState<K extends SectionId> =
 type AllSections = { [K in SectionId]: SectionState<K> };
 
 const IDLE: AllSections = {
-  score: { status: "idle" },
   titles: { status: "idle" },
-  description: { status: "idle" },
-  keywords: { status: "idle" },
-  amenities: { status: "idle" },
+  summary: { status: "idle" },
+  theSpace: { status: "idle" },
+  guestAccess: { status: "idle" },
+  otherThings: { status: "idle" },
+  review: { status: "idle" },
 };
 
-const DESCRIPTION_PARTS: { key: keyof DescriptionResult; label: string }[] = [
-  { key: "hook", label: "Description (shown first)" },
-  { key: "theSpace", label: "The space" },
-  { key: "guestAccess", label: "Guest access" },
-  { key: "theArea", label: "The area" },
-  { key: "otherThings", label: "Other things to note" },
-];
+const dataOf = <K extends SectionId>(s: SectionState<K>): SectionResults[K] | undefined =>
+  s.status === "done" ? s.data : s.status === "loading" ? s.previous : undefined;
+
+const fieldText = (s: SectionState<ListingField>) => (dataOf(s) as FieldResult | undefined)?.text ?? "";
 
 export default function ListingOptimiser() {
-  const [input, setInput] = useState<ListingInput>(EMPTY);
+  const [input, setInput] = useState<ListingInput>(EMPTY_LISTING_INPUT);
   const [sections, setSections] = useState<AllSections>(IDLE);
   const [error, setError] = useState<string | null>(null);
+  // Which title option is the main one (the host can swap in an alternative).
+  const [titleChoice, setTitleChoice] = useState(0);
+  // The review scored an earlier version of the listing.
+  const [reviewStale, setReviewStale] = useState(false);
   // Monthly limit, counted by the server: a full optimisation is 1, a
   // regenerated section is a fifth.
   const usage = useUsage("listing");
@@ -66,7 +77,6 @@ export default function ListingOptimiser() {
   // Rounded to dodge floating point (0.2 + 0.2 + …).
   const canOptimise = left >= 1 - 1e-9;
   const canRegenerate = left >= 1 / LISTING_SECTIONS_PER_OPTIMISATION - 1e-9;
-  const [confirmed, setConfirmed] = useState<Set<string>>(new Set());
 
   // The draft saved to the account, and whether there are edits not yet saved.
   const unsaved = useRef<ListingInput | null>(null);
@@ -77,7 +87,7 @@ export default function ListingOptimiser() {
     listingDraftRepository
       .load()
       .then((draft) => {
-        if (draft && !edited.current) setInput({ ...EMPTY, ...draft });
+        if (draft && !edited.current) setInput(draft);
       })
       .catch(() => {
         // Not fatal: the form just starts empty.
@@ -116,24 +126,32 @@ export default function ListingOptimiser() {
   const hasResults = Object.values(sections).some((s) => s.status !== "idle");
   const canRun = !!(input.title.trim() || input.description.trim());
 
-  const run = async (ids: SectionId[]) => {
+  const titleOptions = dataOf(sections.titles)?.titles ?? [];
+  const mainTitle = titleOptions[Math.min(titleChoice, titleOptions.length - 1)]?.title ?? "";
+  const current: CurrentListing = {
+    title: mainTitle,
+    ...(Object.fromEntries(LISTING_FIELDS.map((f) => [f, fieldText(sections[f])])) as Record<ListingField, string>),
+  };
+
+  // No section: a full optimisation. Otherwise regenerate just that one.
+  const run = async (section?: SectionId) => {
+    const ids: SectionId[] = section ? [section] : ["titles", ...LISTING_FIELDS, "review"];
     setError(null);
     setSections((prev) => {
       const next = { ...prev };
       for (const id of ids) {
-        const current = prev[id];
+        const s = prev[id];
         // Keep showing the old result (dimmed) while a section regenerates.
-        next[id] = { status: "loading", previous: current.status === "done" ? current.data : undefined } as never;
+        next[id] = { status: "loading", previous: s.status === "done" ? s.data : undefined } as never;
       }
       return next;
     });
-    if (ids.includes("amenities")) setConfirmed(new Set());
 
     try {
       const res = await fetch("/api/listing/optimise", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input, sections: ids }),
+        body: JSON.stringify(section ? { input, section, current } : { input }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error || `Something went wrong (${res.status}).`);
@@ -142,10 +160,23 @@ export default function ListingOptimiser() {
         const next = { ...prev };
         for (const id of ids) {
           const r = results[id];
-          next[id] = (r?.ok ? { status: "done", data: r.data } : { status: "error", error: r?.error ?? "No result." }) as never;
+          if (r?.ok) next[id] = { status: "done", data: r.data } as never;
+          else {
+            // A failed regenerate keeps the version the host already had.
+            const s = prev[id];
+            next[id] = (section && s.status === "loading" && s.previous
+              ? { status: "done", data: s.previous }
+              : { status: "error", error: r?.error ?? "No result." }) as never;
+          }
         }
         return next;
       });
+      if (section && !results[section]?.ok) {
+        setError(results[section]?.ok === false ? results[section].error : "That section couldn't be regenerated. Try again.");
+      }
+      if (!section || section === "titles") setTitleChoice(0);
+      if (!section || section === "review") setReviewStale(false);
+      else if (results[section]?.ok) setReviewStale(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
       // Put back whatever was showing before.
@@ -171,19 +202,25 @@ export default function ListingOptimiser() {
       const has = list.some((s) => s.toLowerCase() === chip.toLowerCase());
       return { suits: (has ? list.filter((s) => s.toLowerCase() !== chip.toLowerCase()) : [...list, chip]).join(", ") };
     });
+  const toggleAmenity = (name: string) =>
+    update((prev) => ({
+      amenities: prev.amenities.includes(name) ? prev.amenities.filter((a) => a !== name) : [...prev.amenities, name],
+    }));
+
+  const regenBusy = running || !canRegenerate;
 
   return (
     <div className="space-y-6">
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (canRun && !running) run(["score", "titles", "description", "keywords", "amenities"]);
+          if (canRun && !running) run();
         }}
         className="glass-card rounded-2xl p-6 space-y-4"
       >
         <div>
           <h3 className={sectionHeading}>Your current listing</h3>
-          <p className="text-xs text-gray-500 mt-0.5">Paste what&apos;s on Airbnb now. The more you include, the better the suggestions.</p>
+          <p className="text-xs text-gray-500 mt-0.5">Paste what&apos;s on Airbnb now. The more you include, the better the new listing.</p>
         </div>
 
         <label className="block">
@@ -235,10 +272,12 @@ export default function ListingOptimiser() {
           </div>
         </div>
 
-        <label className="block">
-          <span className={labelClass}>Amenities</span>
-          <textarea value={input.amenities} onChange={(e) => update({ amenities: e.target.value })} rows={3} maxLength={INPUT_LIMITS.amenities} placeholder="e.g. Wifi, kitchen, washing machine, free parking, heat pump" className={`${inputClass} resize-y`} />
-        </label>
+        <AmenityPicker
+          selected={input.amenities}
+          other={input.amenitiesOther}
+          onToggle={toggleAmenity}
+          onOtherChange={(amenitiesOther) => update({ amenitiesOther })}
+        />
 
         <label className="block">
           <span className="flex items-baseline justify-between">
@@ -273,7 +312,7 @@ export default function ListingOptimiser() {
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <button type="submit" disabled={!canRun || running || !canOptimise} className={primaryButton}>
             {running ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-            {running ? "Optimising…" : hasResults ? "Optimise again" : "Optimise listing"}
+            {running ? "Writing your new listing…" : hasResults ? "Optimise again" : "Optimise listing"}
           </button>
           {!canRun && <span className="text-xs text-gray-500">Paste at least your title or description.</span>}
           <UsageBadge usage={usage.usage} />
@@ -284,175 +323,221 @@ export default function ListingOptimiser() {
       </form>
 
       {error && (
-        <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 flex items-start gap-2.5 text-sm text-red-800">
+        <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 flex items-start gap-2.5 text-sm text-red-800">
           <AlertCircle size={16} className="shrink-0 mt-0.5" /> {error}
         </div>
       )}
 
       {hasResults && (
         <>
-          <ResultCard
-            title="Listing score"
-            state={sections.score}
-            onRegenerate={() => run(["score"])}
-            busy={running || !canRegenerate}
-            copyText={(d) =>
-              `Listing score: ${d.score}/100\n${d.summary}\n\n${d.fixes.map((f, i) => `${i + 1}. ${f.title}: ${f.detail}`).join("\n")}`
-            }
-            render={(d) => <ScoreView data={d} />}
+          <NewListing
+            sections={sections}
+            current={current}
+            titleChoice={titleChoice}
+            onChooseTitle={setTitleChoice}
+            amenities={input.amenities}
+            amenitiesOther={input.amenitiesOther}
+            onRegenerate={run}
+            regenBusy={regenBusy}
+            running={running}
           />
-          <ResultCard
-            title="Title options"
-            state={sections.titles}
-            onRegenerate={() => run(["titles"])}
-            busy={running || !canRegenerate}
-            copyText={(d) => d.titles.map((t) => t.title).join("\n")}
-            render={(d) => (
-              <ul className="space-y-2.5">
-                {d.titles.map((t) => (
-                  <li key={t.title} className="flex items-start gap-3 rounded-xl border border-pink-200 bg-white px-4 py-3">
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-gray-900 break-words">{t.title}</p>
-                      {t.angle && <p className="text-xs text-gray-500 mt-0.5">{t.angle}</p>}
-                    </div>
-                    <span className="shrink-0 text-xs text-gray-500 tabular-nums mt-0.5">
-                      {t.length}/{TITLE_MAX}
-                    </span>
-                    <CopyButton text={t.title} label={`Copy "${t.title}"`} iconOnly />
-                  </li>
-                ))}
-              </ul>
-            )}
-          />
-          <ResultCard
-            title="Rewritten description"
-            state={sections.description}
-            onRegenerate={() => run(["description"])}
-            busy={running || !canRegenerate}
-            copyText={(d) =>
-              DESCRIPTION_PARTS.filter((p) => !d[p.key].needsInfo && d[p.key].text)
-                .map((p, i) => (i === 0 ? d[p.key].text : `${p.label}\n${d[p.key].text}`))
-                .join("\n\n")
-            }
-            render={(d) => <DescriptionView data={d} />}
-          />
-          <ResultCard
-            title="Search keywords"
-            state={sections.keywords}
-            onRegenerate={() => run(["keywords"])}
-            busy={running || !canRegenerate}
-            copyText={(d) => d.keywords.map((k) => k.phrase).join(", ")}
-            render={(d) => (
-              <>
-                <p className="mb-3 flex items-start gap-2 rounded-xl bg-gold-600/50 border border-pink-200 px-3 py-2 text-xs text-gray-700">
-                  <Info size={14} className="shrink-0 mt-px" />
-                  These are AI estimates of what guests might search for, not data from Airbnb search. Use them as ideas for your title and description.
-                </p>
-                <ul className="flex flex-wrap gap-2">
-                  {d.keywords.map((k) => (
-                    <li key={k.phrase} title={k.why} className="rounded-full bg-gray-900/8 border border-gray-900/10 px-3 py-1.5 text-sm text-gray-900">
-                      {k.phrase}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          />
-          <ResultCard
-            title="Amenities to check"
-            state={sections.amenities}
-            onRegenerate={() => run(["amenities"])}
-            busy={running || !canRegenerate}
-            copyLabel={confirmed.size > 0 ? `Copy ticked (${confirmed.size})` : "Copy all"}
-            copyText={(d) =>
-              d.amenities
-                .filter((a) => confirmed.size === 0 || confirmed.has(a.name))
-                .map((a) => a.name)
-                .join("\n")
-            }
-            render={(d) =>
-              d.amenities.length === 0 ? (
-                <p className="text-sm text-gray-500">Your amenities list already covers the usual ones for this kind of stay.</p>
-              ) : (
-                <>
-                  <p className="mb-3 text-xs text-gray-500">
-                    Common for this kind of stay but not in your list. Tick the ones you really have, then add them on Airbnb.
-                  </p>
-                  <ul className="grid sm:grid-cols-2 gap-2">
-                    {d.amenities.map((a) => {
-                      const on = confirmed.has(a.name);
-                      return (
-                        <li key={a.name}>
-                          <label className={`flex items-start gap-3 rounded-xl border px-3.5 py-2.5 cursor-pointer transition-colors ${on ? "border-gray-900 bg-white" : "border-pink-200 bg-white hover:bg-navy-800"}`}>
-                            <input
-                              type="checkbox"
-                              checked={on}
-                              onChange={() =>
-                                setConfirmed((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(a.name)) next.delete(a.name);
-                                  else next.add(a.name);
-                                  return next;
-                                })
-                              }
-                              className="mt-0.5 h-4 w-4 accent-gray-900"
-                            />
-                            <span>
-                              <span className="block text-sm font-medium text-gray-900">{a.name}</span>
-                              {a.why && <span className="block text-xs text-gray-500">{a.why}</span>}
-                            </span>
-                          </label>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </>
-              )
-            }
-          />
+          <WhyWeChangedIt state={sections.review} stale={reviewStale} onRegenerate={() => run("review")} busy={regenBusy} />
         </>
       )}
     </div>
   );
 }
 
-function ResultCard<K extends SectionId>({
-  title,
+// ---------- The new listing ----------
+
+function NewListing({
+  sections,
+  current,
+  titleChoice,
+  onChooseTitle,
+  amenities,
+  amenitiesOther,
+  onRegenerate,
+  regenBusy,
+  running,
+}: {
+  sections: AllSections;
+  current: CurrentListing;
+  titleChoice: number;
+  onChooseTitle: (i: number) => void;
+  amenities: string[];
+  amenitiesOther: string;
+  onRegenerate: (section: SectionId) => void;
+  regenBusy: boolean;
+  running: boolean;
+}) {
+  const grouped = groupSelected(amenities);
+  const amenitiesText = [
+    ...grouped.map(({ group, names }) => `${group.label}: ${names.join(", ")}`),
+    ...(amenitiesOther.trim() ? [`Not in Airbnb's list (mention in your description): ${amenitiesOther.trim()}`] : []),
+  ].join("\n");
+  const ready = !!current.title && LISTING_FIELDS.every((f) => current[f]);
+  const placeholders = [current.title, ...LISTING_FIELDS.map((f) => current[f])].some(hasPlaceholder);
+  const copyAll = [
+    `Title\n${current.title}`,
+    ...LISTING_FIELDS.filter((f) => current[f]).map((f) => `${FIELD_LABELS[f]}\n${current[f]}`),
+    ...(amenitiesText ? [`Amenities to tick\n${amenitiesText}`] : []),
+  ].join("\n\n");
+
+  return (
+    <section className="glass-card rounded-2xl p-6 space-y-5" aria-busy={running}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className={sectionHeading}>Your new listing</h3>
+          <p className="text-xs text-gray-500 mt-0.5">Laid out like Airbnb&apos;s listing editor. Copy each field into the matching box.</p>
+        </div>
+        {ready && !running && <CopyButton text={copyAll} label="Copy all" />}
+      </div>
+
+      {ready && placeholders && (
+        <p role="note" className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-sm text-amber-900">
+          <PencilLine size={16} className="shrink-0 mt-0.5" />
+          <span>
+            <span className="font-semibold">Fill in the highlighted bits before pasting.</span> They&apos;re details your listing
+            didn&apos;t include, so we left a gap instead of guessing.
+          </span>
+        </p>
+      )}
+
+      <FieldCard
+        label="Title"
+        state={sections.titles}
+        onRegenerate={() => onRegenerate("titles")}
+        busy={regenBusy}
+        copyText={current.title}
+        counter={{ length: charCount(current.title), max: TITLE_MAX }}
+        render={(d) => (
+          <>
+            <p className="text-lg font-semibold text-gray-900 break-words">{current.title}</p>
+            {d.titles.length > 1 && (
+              <div className="mt-3">
+                <p className="text-xs text-gray-500 mb-1.5">Alternatives</p>
+                <ul className="space-y-1.5">
+                  {d.titles.map((t, i) =>
+                    i === Math.min(titleChoice, d.titles.length - 1) ? null : (
+                      <li key={t.title} className="flex items-center gap-2 rounded-xl border border-pink-200 bg-white px-3.5 py-2">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-gray-900 break-words">{t.title}</p>
+                          {t.angle && <p className="text-xs text-gray-500">{t.angle}</p>}
+                        </div>
+                        <span className="shrink-0 text-xs text-gray-500 tabular-nums">
+                          {t.length}/{TITLE_MAX}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onChooseTitle(i)}
+                          className={`${smallButton} bg-gray-900/8 text-gray-900 hover:bg-gray-900/15`}
+                        >
+                          Use this
+                        </button>
+                        <CopyButton text={t.title} label={`Copy "${t.title}"`} iconOnly />
+                      </li>
+                    )
+                  )}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+      />
+
+      {LISTING_FIELDS.map((f) => (
+        <FieldCard
+          key={f}
+          label={FIELD_LABELS[f]}
+          state={sections[f]}
+          onRegenerate={() => onRegenerate(f)}
+          busy={regenBusy}
+          copyText={current[f]}
+          counter={f === "summary" ? { length: charCount(current[f]), max: SUMMARY_MAX } : undefined}
+          render={(d) => (
+            <p className="whitespace-pre-line text-sm text-gray-800 leading-relaxed">
+              <Highlighted text={(d as FieldResult).text} />
+            </p>
+          )}
+        />
+      ))}
+
+      <div className="rounded-2xl border border-pink-200 bg-white/70 p-4">
+        <div className="flex items-center justify-between gap-3 mb-2">
+          <p className="text-xs font-display font-semibold text-gray-500 uppercase tracking-widest">Amenities to tick in Airbnb</p>
+          {amenitiesText && <CopyButton text={amenitiesText} label="Copy amenities" iconOnly />}
+        </div>
+        {grouped.length === 0 && !amenitiesOther.trim() ? (
+          <p className="text-sm text-gray-500">Tick your amenities in the form above and they&apos;ll show here, grouped the way Airbnb lists them.</p>
+        ) : (
+          <div className="space-y-2.5">
+            {grouped.map(({ group, names }) => (
+              <div key={group.id}>
+                <p className="text-xs text-gray-500 mb-1">{group.label}</p>
+                <ul className="flex flex-wrap gap-1.5">
+                  {names.map((n) => (
+                    <li key={n} className="inline-flex items-center gap-1 rounded-full bg-gray-900 text-white px-2.5 py-1 text-xs font-semibold">
+                      <Check size={11} /> {n}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {amenitiesOther.trim() && (
+              <p className="text-xs text-gray-600">
+                <span className="font-semibold">Not in Airbnb&apos;s list:</span> {amenitiesOther.trim()}. Mention these in your description instead.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function FieldCard<K extends SectionId>({
+  label,
   state,
   onRegenerate,
   busy,
   copyText,
-  copyLabel = "Copy",
+  counter,
   render,
 }: {
-  title: string;
+  label: string;
   state: SectionState<K>;
   onRegenerate: () => void;
   busy: boolean;
-  copyText: (data: SectionResults[K]) => string;
-  copyLabel?: string;
+  copyText: string;
+  counter?: { length: number; max: number };
   render: (data: SectionResults[K]) => React.ReactNode;
 }) {
-  const data = state.status === "done" ? state.data : state.status === "loading" ? state.previous : undefined;
+  const data = dataOf(state);
   const loading = state.status === "loading";
-
   return (
-    <section className="glass-card rounded-2xl p-6" aria-busy={loading}>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <h3 className={sectionHeading}>{title}</h3>
-        <div className="flex items-center gap-2">
-          {data && !loading && <CopyButton text={copyText(data)} label={copyLabel} />}
+    <div className="rounded-2xl border border-pink-200 bg-white/70 p-4" aria-busy={loading}>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <p className="text-xs font-display font-semibold text-gray-500 uppercase tracking-widest">{label}</p>
+        <div className="flex items-center gap-1.5">
+          {counter && data && (
+            <span className={`text-xs tabular-nums ${counter.length > counter.max ? "text-red-700 font-semibold" : "text-gray-500"}`}>
+              {counter.length}/{counter.max}
+            </span>
+          )}
+          {data && !loading && copyText && <CopyButton text={copyText} label={`Copy ${label.toLowerCase()}`} iconOnly />}
           <button
             type="button"
             onClick={onRegenerate}
             disabled={busy}
-            className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}
+            aria-label={`Regenerate ${label.toLowerCase()}`}
+            title={`Regenerate ${label.toLowerCase()}`}
+            className="shrink-0 p-1.5 rounded-full text-gray-500 hover:bg-gold-600 hover:text-gray-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Regenerate
+            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
           </button>
         </div>
       </div>
-
       {state.status === "error" ? (
         <p className="flex items-start gap-2 text-sm text-red-700">
           <AlertCircle size={16} className="shrink-0 mt-0.5" /> {state.error}
@@ -460,77 +545,170 @@ function ResultCard<K extends SectionId>({
       ) : data ? (
         <div className={loading ? "opacity-40 pointer-events-none transition-opacity" : "transition-opacity"}>{render(data)}</div>
       ) : (
-        <div className="space-y-2.5" aria-label="Loading">
-          <div className="h-4 rounded-full bg-navy-700 animate-pulse w-3/4" />
-          <div className="h-4 rounded-full bg-navy-700 animate-pulse w-full" />
-          <div className="h-4 rounded-full bg-navy-700 animate-pulse w-5/6" />
+        <div className="space-y-2" aria-label="Loading">
+          <div className="h-3.5 rounded-full bg-navy-700 animate-pulse w-3/4" />
+          <div className="h-3.5 rounded-full bg-navy-700 animate-pulse w-5/6" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Text with its [placeholders] highlighted.
+function Highlighted({ text }: { text: string }) {
+  const parts = text.split(new RegExp(`(${PLACEHOLDER_PATTERN.source})`, "g"));
+  return (
+    <>
+      {parts.map((part, i) =>
+        i % 2 === 1 ? (
+          <mark key={i} className="rounded px-1 bg-amber-200 text-amber-950 font-medium">
+            {part}
+          </mark>
+        ) : (
+          <Fragment key={i}>{part}</Fragment>
+        )
+      )}
+    </>
+  );
+}
+
+// ---------- Why we changed it ----------
+
+function WhyWeChangedIt({
+  state,
+  stale,
+  onRegenerate,
+  busy,
+}: {
+  state: SectionState<"review">;
+  stale: boolean;
+  onRegenerate: () => void;
+  busy: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const data = dataOf(state);
+  const loading = state.status === "loading";
+
+  return (
+    <section className="glass-card rounded-2xl" aria-busy={loading}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="w-full flex flex-wrap items-center justify-between gap-3 px-6 py-4 text-left"
+      >
+        <span className={sectionHeading}>Why we changed it</span>
+        <span className="flex items-center gap-3">
+          {data ? (
+            <span className="flex items-center gap-1.5 text-sm font-semibold tabular-nums text-gray-700">
+              <span className="text-gray-500">{data.oldScore}</span>
+              <ArrowRight size={14} className="text-gray-400" />
+              <span className="text-emerald-700">{data.newScore}</span>
+              <span className="text-gray-400 font-normal">/100</span>
+            </span>
+          ) : loading ? (
+            <Loader2 size={15} className="animate-spin text-gray-400" />
+          ) : null}
+          <ChevronDown size={18} className={`text-gray-500 transition-transform ${open ? "rotate-180" : ""}`} />
+        </span>
+      </button>
+
+      {open && (
+        <div className="px-6 pb-6 -mt-1">
+          {state.status === "error" ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="flex items-start gap-2 text-sm text-red-700">
+                <AlertCircle size={16} className="shrink-0 mt-0.5" /> {state.error}
+              </p>
+              <RescoreButton onClick={onRegenerate} busy={busy} loading={loading} />
+            </div>
+          ) : data ? (
+            <div className={loading ? "opacity-40 pointer-events-none" : ""}>
+              <ReviewView data={data} />
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                {stale && (
+                  <p className="flex items-center gap-1.5 text-xs text-gray-500">
+                    <Info size={13} /> Scored before your latest regenerate.
+                  </p>
+                )}
+                <RescoreButton onClick={onRegenerate} busy={busy} loading={loading} />
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2" aria-label="Loading">
+              <div className="h-3.5 rounded-full bg-navy-700 animate-pulse w-3/4" />
+              <div className="h-3.5 rounded-full bg-navy-700 animate-pulse w-5/6" />
+            </div>
+          )}
         </div>
       )}
     </section>
   );
 }
 
-function ScoreView({ data }: { data: SectionResults["score"] }) {
-  const tone = data.score >= 75 ? "bg-emerald-600" : data.score >= 50 ? "bg-amber-500" : "bg-red-600";
+function RescoreButton({ onClick, busy, loading }: { onClick: () => void; busy: boolean; loading: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}
+    >
+      <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Rescore
+    </button>
+  );
+}
+
+function ScoreMeter({ label, score, muted }: { label: string; score: number; muted?: boolean }) {
+  const tone = muted ? "bg-gray-400" : score >= 75 ? "bg-emerald-600" : score >= 50 ? "bg-amber-500" : "bg-red-600";
   return (
     <div>
-      <div className="flex items-end gap-4">
-        <p className="font-display font-extrabold text-5xl text-gray-900 leading-none tabular-nums">
-          {data.score}
-          <span className="text-lg font-bold text-gray-400">/100</span>
-        </p>
-        <div className="flex-1 pb-1.5">
-          <div className="h-2.5 rounded-full bg-navy-700 overflow-hidden" role="meter" aria-valuenow={data.score} aria-valuemin={0} aria-valuemax={100} aria-label="Listing score">
-            <div className={`h-full rounded-full ${tone}`} style={{ width: `${data.score}%` }} />
-          </div>
-        </div>
+      <div className="flex items-baseline justify-between mb-1">
+        <span className="text-xs font-display font-semibold text-gray-500 uppercase tracking-widest">{label}</span>
+        <span className="font-display font-extrabold text-2xl text-gray-900 tabular-nums leading-none">
+          {score}
+          <span className="text-sm font-bold text-gray-400">/100</span>
+        </span>
       </div>
-      {data.summary && <p className="mt-3 text-sm text-gray-700">{data.summary}</p>}
-      <ol className="mt-4 space-y-2.5">
-        {data.fixes.map((f, i) => (
-          <li key={f.title} className="flex gap-3">
-            <span className="shrink-0 w-6 h-6 rounded-full bg-gray-900 text-white text-xs font-bold flex items-center justify-center">{i + 1}</span>
-            <div>
-              <p className="text-sm font-semibold text-gray-900">{f.title}</p>
-              <p className="text-sm text-gray-600">{f.detail}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
+      <div className="h-2 rounded-full bg-navy-700 overflow-hidden" role="meter" aria-valuenow={score} aria-valuemin={0} aria-valuemax={100} aria-label={`${label} score`}>
+        <div className={`h-full rounded-full ${tone}`} style={{ width: `${score}%` }} />
+      </div>
     </div>
   );
 }
 
-function DescriptionView({ data }: { data: DescriptionResult }) {
+function ReviewView({ data }: { data: ReviewResult }) {
   return (
-    <div className="space-y-4">
-      {DESCRIPTION_PARTS.map(({ key, label }) => {
-        const part = data[key];
-        const length = charCount(part.text);
-        return (
-          <div key={key}>
-            <div className="flex items-center justify-between gap-3 mb-1.5">
-              <p className="text-xs font-display font-semibold text-gray-500 uppercase tracking-widest">{label}</p>
-              <div className="flex items-center gap-2">
-                {key === "hook" && !part.needsInfo && (
-                  <span className={`text-xs tabular-nums ${length > HOOK_MAX ? "text-red-700 font-semibold" : "text-gray-500"}`}>
-                    {length}/{HOOK_MAX}
-                  </span>
-                )}
-                {!part.needsInfo && part.text && <CopyButton text={part.text} label={`Copy ${label}`} iconOnly />}
-              </div>
+    <div>
+      <div className="grid sm:grid-cols-2 gap-4">
+        <ScoreMeter label="Your listing" score={data.oldScore} muted />
+        <ScoreMeter label="New listing" score={data.newScore} />
+      </div>
+      {data.summary && <p className="mt-4 text-sm text-gray-700">{data.summary}</p>}
+      <ol className="mt-4 space-y-2.5">
+        {data.changes.map((c, i) => (
+          <li key={c.title} className="flex gap-3">
+            <span className="shrink-0 w-6 h-6 rounded-full bg-gray-900 text-white text-xs font-bold flex items-center justify-center">{i + 1}</span>
+            <div>
+              <p className="text-sm font-semibold text-gray-900">{c.title}</p>
+              <p className="text-sm text-gray-600">{c.detail}</p>
             </div>
-            {part.needsInfo ? (
-              <p className="rounded-xl border border-dashed border-amber-400 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
-                <span className="font-semibold">Add this yourself: </span>
-                {part.text || "Nothing in your listing covers this yet."}
-              </p>
-            ) : (
-              <p className="whitespace-pre-line text-sm text-gray-800 leading-relaxed">{part.text}</p>
-            )}
-          </div>
-        );
-      })}
+          </li>
+        ))}
+      </ol>
+      {data.keywords.length > 0 && (
+        <div className="mt-5">
+          <p className="text-xs font-display font-semibold text-gray-500 uppercase tracking-widest mb-1.5">Search phrases worked in</p>
+          <ul className="flex flex-wrap gap-1.5">
+            {data.keywords.map((k) => (
+              <li key={k} className="rounded-full bg-gray-900/8 border border-gray-900/10 px-2.5 py-1 text-xs text-gray-800">
+                {k}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-gray-500">AI estimates of what guests search for, not Airbnb search data.</p>
+        </div>
+      )}
     </div>
   );
 }
