@@ -1,14 +1,16 @@
-// Server-only: the Image Refinery's optional AI steps (per-photo AI
-// enhance and photo advice), both through Vercel's AI Gateway.
+// Server-only: the Image Refinery's optional AI steps. AI enhance edits the
+// photo with BytePlus Seedream; photo advice goes through Vercel's AI
+// Gateway.
 
 import sharp from "sharp";
-import { editImage, generateJson, type ContentPart } from "@/lib/ai/gateway";
+import { BytePlusAccountError, MissingApiKeyError, seedreamEdit } from "@/lib/ai/byteplus";
+import { generateJson, type ContentPart } from "@/lib/ai/gateway";
 import { AI_MODELS } from "@/lib/ai/models";
 import { MAX_LONG_EDGE, toDataUrl } from "./enhance";
 
 // Accuracy is non-negotiable: Airbnb requires photos to reflect the real
 // property, so the model may only make photographic corrections.
-const EDIT_INSTRUCTIONS = `You are retouching a real estate listing photo for an Airbnb listing. The edited photo must show exactly the same place.
+export const EDIT_INSTRUCTIONS = `You are retouching a real estate listing photo for an Airbnb listing. The edited photo must show exactly the same place.
 
 Only make these photographic corrections:
 - balanced, natural exposure (brighten dark areas, recover blown highlights where possible)
@@ -28,12 +30,35 @@ When in doubt, change less. The result must look like the same photograph, profe
 
 export class AiEditRejectedError extends Error {}
 
+// Seedream works at a fixed pixel count; asking for the photo's own aspect
+// ratio at about this size keeps the framing (1536x1152 was tested).
+const EDIT_PIXELS = 1536 * 1152;
+
+function editSize(width: number, height: number): string {
+  const ratio = width / height;
+  const w = Math.round(Math.sqrt(EDIT_PIXELS * ratio));
+  return `${w}x${Math.round(w / ratio)}`;
+}
+
+// Flash first. Pro only when flash refuses the photo with an error (pro
+// is slower and dearer); account problems aren't retried.
+async function editPhoto(imageDataUrl: string, size: string): Promise<Buffer> {
+  const edit = (model: string) => seedreamEdit({ model, prompt: EDIT_INSTRUCTIONS, imageDataUrl, size });
+  try {
+    return await edit(AI_MODELS.imageEdit);
+  } catch (err) {
+    if (err instanceof BytePlusAccountError || err instanceof MissingApiKeyError) throw err;
+    console.warn(`AI enhance: ${AI_MODELS.imageEdit} failed, trying ${AI_MODELS.imageEditFallback}:`, err);
+    return edit(AI_MODELS.imageEditFallback);
+  }
+}
+
 // Runs the AI edit, then checks the result still has the photo's shape (a
 // changed aspect ratio means the model reframed or invented content) and
 // sizes it like the auto-enhanced photos.
 export async function aiEnhance(input: Buffer): Promise<{ jpeg: Buffer; width: number; height: number }> {
   const source = await toDataUrl(input, 1536, 90);
-  const edited = await editImage({ instructions: EDIT_INSTRUCTIONS, imageDataUrl: source.url });
+  const edited = await editPhoto(source.url, editSize(source.width, source.height));
 
   const meta = await sharp(edited).metadata();
   if (!meta.width || !meta.height) throw new Error("The AI returned an unreadable image.");

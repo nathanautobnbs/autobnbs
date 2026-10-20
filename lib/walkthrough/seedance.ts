@@ -2,11 +2,16 @@
 // Keep the model ID, prompt and limits in sync with that project — they
 // were all confirmed live there.
 
-const ARK_BASE_URL = "https://ark.ap-southeast.bytepluses.com/api/v3";
-// Dreamina Seedance 2.5 on BytePlus Ark. The model must be activated for the
-// account in the Ark Console first, otherwise every request 404s with
-// ModelNotOpen regardless of how correct the request body is.
-const SEEDANCE_MODEL = "dreamina-seedance-2-5-260628";
+import { ARK_BASE_URL, MissingApiKeyError, arkAuthHeader } from "@/lib/ai/byteplus";
+import { AI_MODELS } from "@/lib/ai/models";
+
+export { MissingApiKeyError };
+
+// Dreamina Seedance 2.5 on BytePlus ModelArk (lib/ai/models.ts). The model
+// must be activated for the account in the ModelArk console first,
+// otherwise every request 404s with ModelNotOpen regardless of how correct
+// the request body is.
+const SEEDANCE_MODEL = AI_MODELS.walkthroughVideo;
 
 // BytePlus rejects reference images under 300px on either side; photos are
 // upscaled to at least this on upload so they don't look soft in the video.
@@ -43,15 +48,7 @@ The motion is not one flat constant speed. Near the entry the glide is slow and 
 
 Warm natural daylight throughout, consistent lighting across all rooms, premium real estate cinematography style.`;
 
-export class MissingApiKeyError extends Error {}
-
-function authHeader(): string {
-  const key = process.env.BYTEPLUS_API_KEY;
-  if (!key) {
-    throw new MissingApiKeyError("BYTEPLUS_API_KEY is not configured.");
-  }
-  return `Bearer ${key}`;
-}
+const authHeader = arkAuthHeader;
 
 // Starts a Seedance omni-reference generation task. imageUrls (public URLs
 // or base64 data URIs) must already be in walkthrough order and already

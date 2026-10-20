@@ -1,7 +1,7 @@
 // Server-only: calls models through Vercel's AI Gateway (same endpoint and
 // key as the Walkthrough Builder's photo checks). Used by the Listing
-// Optimiser and the Image Refinery. Model names live in lib/ai/models.ts.
-import { AI_MODELS } from "./models";
+// Optimiser and the Image Refinery's photo advice. Model names live in
+// lib/ai/models.ts.
 
 const AI_GATEWAY_URL = "https://ai-gateway.vercel.sh/v1/chat/completions";
 const TIMEOUT_MS = 90_000;
@@ -77,26 +77,4 @@ export async function generateJson<T>(opts: {
   } catch {
     throw new Error("AI Gateway returned malformed JSON.");
   }
-}
-
-// Edits one image following `instructions`. Returns the edited image bytes.
-export async function editImage(opts: { instructions: string; imageDataUrl: string }): Promise<Buffer> {
-  const message = await chat({
-    model: AI_MODELS.imageEdit,
-    modalities: ["text", "image"],
-    temperature: 0.2,
-    messages: [
-      {
-        role: "user",
-        content: [
-          { type: "image_url", image_url: { url: opts.imageDataUrl } },
-          { type: "text", text: opts.instructions },
-        ],
-      },
-    ],
-  });
-  const url = message.images?.[0]?.image_url?.url;
-  const match = typeof url === "string" ? url.match(/^data:image\/[\w+.-]+;base64,(.+)$/) : null;
-  if (!match) throw new Error("The AI didn't return an edited photo.");
-  return Buffer.from(match[1], "base64");
 }

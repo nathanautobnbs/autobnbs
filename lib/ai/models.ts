@@ -1,13 +1,18 @@
-// Every AI model Host Tools calls through Vercel's AI Gateway, in one place.
-// Ids are "provider/model" as listed at https://vercel.com/ai-gateway/models.
+// Every AI model Host Tools calls, in one place.
 //
-// Vercel's free AI Gateway credit only covers some models; the others
-// answer 403 "Free tier users do not have access to this model" until the
-// Vercel account buys paid credits. Models marked "free tier" below were
-// checked against the free credit in October 2026. All three text/vision
-// features need structured (JSON schema) output and image input.
+// Vercel AI Gateway (text and vision). Ids are "provider/model" as listed
+// at https://vercel.com/ai-gateway/models. Vercel's free AI Gateway credit
+// only covers some models; the others answer 403 "Free tier users do not
+// have access to this model" until the Vercel account buys paid credits.
+// Models marked "free tier" below were checked against the free credit in
+// October 2026. All three need structured (JSON schema) output and image
+// input.
+//
+// BytePlus ModelArk (video and photo edits), on the AutoBNBs Ltd account in
+// Asia Pacific (Johor). Ids are the ModelArk model ids (GET /api/v3/models
+// lists them); each must be activated in the ModelArk console.
 export const AI_MODELS = {
-  // Listing Optimiser: score, titles, description, keywords, amenities.
+  // Listing Optimiser: titles, description fields and the review.
   // Free tier. (Was anthropic/claude-sonnet-5, which needs paid credits.)
   listingOptimiser: "openai/gpt-5.2",
   // Image Refinery: picks the cover photo and the photo order.
@@ -16,7 +21,13 @@ export const AI_MODELS = {
   // Walkthrough Builder: checks each photo for people and labels the room.
   // Free tier. (Was anthropic/claude-sonnet-5.)
   walkthroughPhotoCheck: "openai/gpt-5.2",
-  // Image Refinery "AI enhance": returns an edited photo. No image-editing
-  // model is in the free tier, so this one needs paid credits.
-  imageEdit: "google/gemini-3.1-flash-image-preview",
+
+  // Walkthrough Builder video: Dreamina Seedance 2.5 (BytePlus).
+  walkthroughVideo: "dreamina-seedance-2-5-260628",
+  // Image Refinery "AI enhance": Dola Seedream 5.0 flash (BytePlus). Tested
+  // on a real interior photo: corrected exposure and colour with every
+  // object, colour and the view unchanged.
+  imageEdit: "dola-seedream-5-0-flash-260915",
+  // Used only when flash refuses a photo outright (an error, not a result).
+  imageEditFallback: "dola-seedream-5-0-pro-260628",
 } as const;
