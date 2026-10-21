@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle, MailCheck } from "lucide-react";
 import GoogleButton, { OrDivider } from "@/components/auth/GoogleButton";
@@ -17,6 +17,17 @@ export default function SignupForm({ initialProperties: properties }: { initialP
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [checkEmail, setCheckEmail] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const agreeRef = useRef<HTMLInputElement>(null);
+
+  // The form's own submit is stopped by the checkbox's `required`; Google
+  // sign-up is a plain button, so it checks here.
+  const confirmAgreed = () => {
+    if (agreed) return true;
+    setError("Please agree to the Terms of Service and Privacy Policy to continue.");
+    agreeRef.current?.focus();
+    return false;
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -69,7 +80,12 @@ export default function SignupForm({ initialProperties: properties }: { initialP
       <form onSubmit={handleSubmit} className="glass-card rounded-2xl p-8 lg:p-10 lg:col-span-3">
         <h2 className="font-display font-bold text-gray-900 text-2xl mb-6">Create your account</h2>
 
-        <GoogleButton label="Sign up with Google" next={`/subscribe?properties=${properties}`} onError={setError} />
+        <GoogleButton
+          label="Sign up with Google"
+          next={`/subscribe?properties=${properties}`}
+          onError={setError}
+          canStart={confirmAgreed}
+        />
         <OrDivider />
 
         <div className="mb-5">
@@ -123,6 +139,33 @@ export default function SignupForm({ initialProperties: properties }: { initialP
           <p id="password-hint" className="text-gray-400 text-xs mt-1.5">
             At least {MIN_PASSWORD_LENGTH} characters.
           </p>
+        </div>
+
+        <div className="mb-6 flex items-start gap-3">
+          <input
+            ref={agreeRef}
+            id="agree"
+            name="agree"
+            type="checkbox"
+            required
+            checked={agreed}
+            onChange={(e) => {
+              setAgreed(e.target.checked);
+              if (e.target.checked) setError("");
+            }}
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-gray-900"
+          />
+          <label htmlFor="agree" className="text-sm text-gray-600 leading-snug">
+            I agree to the{" "}
+            <Link href="/terms" target="_blank" className="font-medium text-gray-900 underline">
+              Terms of Service
+            </Link>{" "}
+            and{" "}
+            <Link href="/privacy" target="_blank" className="font-medium text-gray-900 underline">
+              Privacy Policy
+            </Link>
+            . <span className="text-gray-600">*</span>
+          </label>
         </div>
 
         {error && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ArrowRight, CheckCircle, Info, Lock } from "lucide-react";
 import AccountMenu from "@/components/dashboard/AccountMenu";
 import { labelClass, spinner, submitClass } from "@/components/auth/styles";
@@ -141,6 +142,21 @@ export default function SubscribeForm({
         </button>
         <p className="text-gray-400 text-xs text-center mt-4 flex items-center justify-center gap-1.5">
           <Lock size={12} /> Payments are handled by Stripe.{email ? ` Receipts go to ${email}.` : ""}
+        </p>
+        <p className="text-gray-400 text-xs text-center mt-2 leading-relaxed">
+          By continuing, you agree to our{" "}
+          <Link href="/terms" target="_blank" className="underline hover:text-gray-600">
+            Terms of Service
+          </Link>
+          ,{" "}
+          <Link href="/privacy" target="_blank" className="underline hover:text-gray-600">
+            Privacy Policy
+          </Link>{" "}
+          and{" "}
+          <Link href="/refunds" target="_blank" className="underline hover:text-gray-600">
+            Cancellation &amp; Refund Policy
+          </Link>
+          .
         </p>
       </div>
 
