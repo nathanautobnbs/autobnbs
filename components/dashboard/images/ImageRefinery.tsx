@@ -34,15 +34,20 @@ type Photo = {
   file: File;
   originalUrl: string;
   auto?: Result;
-  ai?: Result;
+  ai?: Result & { tidied: boolean };
   autoStatus: StepStatus;
   aiStatus: StepStatus;
+  tidy: boolean; // the "Tidy up" toggle for the next AI enhance
   selected: Version; // what Download and the comparison use
 };
 
 type Advice = { coverId: string; coverReason: string; orderIds: string[]; orderReason: string };
 
 const VERSION_LABEL: Record<Version, string> = { original: "Original", auto: "Auto", ai: "AI" };
+
+function versionLabel(photo: Photo, version: Version): string {
+  return version === "ai" && photo.ai?.tidied ? "AI + tidied" : VERSION_LABEL[version];
+}
 
 // Plain-ASCII file names, so every ZIP tool shows them correctly.
 function safeName(name: string): string {
@@ -57,7 +62,8 @@ function downloadName(photo: Photo, version: Version, index?: number): string {
     const ext = photo.name.match(/\.(jpe?g|png|webp)$/i)?.[1].toLowerCase() ?? "jpg";
     return `${prefix}${safeName(photo.name)}.${ext}`;
   }
-  return `${prefix}${safeName(photo.name)}-${version === "ai" ? "ai-enhanced" : "enhanced"}.jpg`;
+  const suffix = version === "ai" ? (photo.ai?.tidied ? "ai-enhanced-tidied" : "ai-enhanced") : "enhanced";
+  return `${prefix}${safeName(photo.name)}-${suffix}.jpg`;
 }
 
 function blobFor(photo: Photo, version: Version): Blob {
@@ -91,9 +97,10 @@ async function thumbnail(src: string, longEdge = 512): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.75);
 }
 
-async function postPhoto(endpoint: string, file: File): Promise<Blob> {
+async function postPhoto(endpoint: string, file: File, fields: Record<string, string> = {}): Promise<Blob> {
   const form = new FormData();
   form.append("photo", file);
+  for (const [key, value] of Object.entries(fields)) form.append(key, value);
   const res = await fetch(endpoint, { method: "POST", body: form });
   if (!res.ok) {
     const json = await res.json().catch(() => null);
@@ -153,6 +160,7 @@ export default function ImageRefinery() {
         originalUrl: URL.createObjectURL(file),
         autoStatus: { state: "idle" as const },
         aiStatus: { state: "idle" as const },
+        tidy: false,
         selected: "original" as Version,
       })),
     ]);
@@ -208,13 +216,14 @@ export default function ImageRefinery() {
   // ---------- AI enhance (optional, per photo) ----------
 
   const aiEnhance = async (photo: Photo) => {
+    const tidied = photo.tidy;
     patch(photo.id, { aiStatus: { state: "working" } });
     try {
-      const blob = await postPhoto("/api/images/ai-enhance", photo.file);
+      const blob = await postPhoto("/api/images/ai-enhance", photo.file, tidied ? { tidy: "1" } : {});
       const url = URL.createObjectURL(blob);
       patch(photo.id, (p) => {
         if (p.ai) URL.revokeObjectURL(p.ai.url);
-        return { ai: { blob, url }, aiStatus: { state: "done" }, selected: "ai" };
+        return { ai: { blob, url, tidied }, aiStatus: { state: "done" }, selected: "ai" };
       });
       setAiNotice(null);
     } catch (err) {
@@ -222,7 +231,7 @@ export default function ImageRefinery() {
       const message = err instanceof Error ? err.message : "AI enhance failed.";
       // Account problems and the monthly limit affect every photo, so say
       // it once at the top.
-      if (code === "gateway_billing" || code === "gateway_missing" || code === "usage_limit") {
+      if (code === "byteplus_account" || code === "byteplus_missing" || code === "usage_limit") {
         setAiNotice(message);
         patch(photo.id, { aiStatus: { state: "idle" } });
       } else {
@@ -435,6 +444,7 @@ export default function ImageRefinery() {
               onSelect={(v) => patch(photo.id, { selected: v })}
               onAutoEnhance={() => autoEnhanceOne(photo)}
               onAiEnhance={() => aiEnhance(photo)}
+              onTidyChange={(tidy) => patch(photo.id, { tidy })}
               aiLimitReached={aiUsage.limitReached}
               onRemove={() => removePhoto(photo.id)}
               onDownload={() => saveBlob(blobFor(photo, photo.selected), downloadName(photo, photo.selected))}
@@ -454,6 +464,7 @@ function PhotoCard({
   onSelect,
   onAutoEnhance,
   onAiEnhance,
+  onTidyChange,
   onRemove,
   onDownload,
   busy,
@@ -465,6 +476,7 @@ function PhotoCard({
   onSelect: (v: Version) => void;
   onAutoEnhance: () => void;
   onAiEnhance: () => void;
+  onTidyChange: (tidy: boolean) => void;
   onRemove: () => void;
   onDownload: () => void;
   busy: boolean;
@@ -479,7 +491,7 @@ function PhotoCard({
     <li className="glass-card rounded-2xl overflow-hidden flex flex-col">
       <div className="relative">
         {after ? (
-          <CompareSlider beforeUrl={photo.originalUrl} afterUrl={after.url} afterLabel={photo.selected === "ai" ? "AI enhanced" : "Enhanced"} alt={photo.name} />
+          <CompareSlider beforeUrl={photo.originalUrl} afterUrl={after.url} afterLabel={photo.selected === "ai" ? (photo.ai?.tidied ? "AI enhanced + tidied" : "AI enhanced") : "Enhanced"} alt={photo.name} />
         ) : (
           <div className="relative aspect-[4/3] bg-gray-100">
             {/* eslint-disable-next-line @next/next/no-img-element -- local object URL */}
@@ -497,7 +509,7 @@ function PhotoCard({
         {working && (
           <div className="absolute inset-0 bg-white/60 flex items-center justify-center gap-2 text-sm font-semibold text-gray-900">
             <Loader2 size={18} className="animate-spin" />
-            {photo.aiStatus.state === "working" ? "AI enhancing…" : "Enhancing…"}
+            {photo.aiStatus.state === "working" ? (photo.tidy ? "AI enhancing and tidying… (about 2 min)" : "AI enhancing…") : "Enhancing…"}
           </div>
         )}
       </div>
@@ -525,11 +537,25 @@ function PhotoCard({
                   photo.selected === v ? "bg-gray-900 text-white" : "text-gray-600 hover:text-gray-900"
                 }`}
               >
-                {VERSION_LABEL[v]}
+                {versionLabel(photo, v)}
               </button>
             ))}
           </div>
         )}
+
+        <label className="flex items-start gap-2 text-xs text-gray-700 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={photo.tidy}
+            onChange={(e) => onTidyChange(e.target.checked)}
+            disabled={working}
+            className="mt-px accent-gray-900"
+          />
+          <span>
+            <span className="font-semibold text-gray-900">Tidy up</span> with AI enhance: removes people and loose clutter
+            (blankets, clothes, bags, bottles, cables). Check the result before using it.
+          </span>
+        </label>
 
         {error && (
           <p className="flex items-start gap-1.5 text-xs text-red-700">
@@ -552,7 +578,7 @@ function PhotoCard({
             <Wand2 size={13} /> {photo.ai ? "Redo AI enhance" : "AI enhance"}
           </button>
           <button type="button" onClick={onDownload} disabled={working} className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}>
-            <Download size={13} /> Download {photo.selected === "original" ? "original" : VERSION_LABEL[photo.selected]}
+            <Download size={13} /> Download {photo.selected === "original" ? "original" : versionLabel(photo, photo.selected)}
           </button>
         </div>
       </div>

@@ -25,9 +25,13 @@ export const AI_MODELS = {
   // Walkthrough Builder video: Dreamina Seedance 2.5 (BytePlus).
   walkthroughVideo: "dreamina-seedance-2-5-260628",
   // Image Refinery "AI enhance": Dola Seedream 5.0 flash (BytePlus). Tested
-  // on a real interior photo: corrected exposure and colour with every
-  // object, colour and the view unchanged.
+  // on real interior photos: brighter, cleaner light with every object and
+  // the view unchanged. About 20-40s.
   imageEdit: "dola-seedream-5-0-flash-260915",
   // Used only when flash refuses a photo outright (an error, not a result).
   imageEditFallback: "dola-seedream-5-0-pro-260628",
+  // AI enhance with "Tidy up": Dola Seedream 5.0 pro. Flash removed decor
+  // (cushions, a fruit board), added a cushion and garbled a sign when
+  // tidying; pro removed only people and clutter. About 2 minutes.
+  imageTidy: "dola-seedream-5-0-pro-260628",
 } as const;

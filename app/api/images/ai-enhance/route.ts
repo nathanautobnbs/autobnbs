@@ -7,10 +7,13 @@ import { requireSubscriber } from "@/lib/billing/entitlement";
 import { refundUsage, takeUsage, type UsageTicket } from "@/lib/billing/serverUsage";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+// Tidy up uses Seedream pro, which takes about 2 minutes.
+export const maxDuration = 300;
 
-// Optional AI enhance for one photo: lighting, colour, clarity and
-// straight verticals only (see lib/images/ai.ts for the rules).
+// Optional AI enhance for one photo: a professional real estate edit
+// (lighting, colour, clarity, straight verticals, window pull) and, when the
+// form has tidy=1, removal of temporary clutter and people. Either way it
+// counts as one AI enhance. See lib/images/ai.ts for the rules.
 export async function POST(req: NextRequest) {
   const auth = await requireSubscriber();
   if ("error" in auth) return auth.error;
@@ -26,7 +29,7 @@ export async function POST(req: NextRequest) {
     const taken = await takeUsage(auth.user.id, "ai_enhance");
     if ("error" in taken) return taken.error;
     ticket = taken.ticket;
-    const { jpeg, width, height } = await aiEnhance(input);
+    const { jpeg, width, height } = await aiEnhance(input, { tidy: form?.get("tidy") === "1" });
     return jpegResponse(jpeg, width, height);
   } catch (err) {
     if (ticket) await refundUsage(ticket);
