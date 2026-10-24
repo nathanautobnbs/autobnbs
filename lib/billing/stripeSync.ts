@@ -9,7 +9,7 @@
 import type Stripe from "stripe";
 import { supabaseRest } from "@/lib/cleaning/supabase";
 import type { SignedInUser } from "@/lib/supabase/server";
-import { stripe } from "@/lib/stripe/server";
+import { GST_NUMBER_FIELD, gstNumberField, stripe } from "@/lib/stripe/server";
 import type { Subscription, SubscriptionStatus } from "./status";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -58,6 +58,7 @@ export async function getOrCreateCustomer(user: SignedInUser): Promise<{ custome
       email: profile.email || user.email || undefined,
       name: profile.name || undefined,
       metadata: { user_id: user.id },
+      invoice_settings: { custom_fields: [gstNumberField()] },
     },
     { idempotencyKey: `host-tools-customer-${user.id}` }
   );
@@ -67,6 +68,22 @@ export async function getOrCreateCustomer(user: SignedInUser): Promise<{ custome
     if (linked) return { customerId: linked, profile: { ...profile, stripe_customer_id: linked } };
   }
   return { customerId: customer.id, profile: { ...profile, stripe_customer_id: customer.id } };
+}
+
+// Puts the current GST number on a customer's invoices if it isn't there
+// (customers made before it was added, or after GST_NUMBER changes). Any
+// other custom fields are kept.
+export async function ensureGstNumberOnInvoices(customerId: string): Promise<void> {
+  const field = gstNumberField();
+  const customer = await stripe().customers.retrieve(customerId);
+  if (customer.deleted) return;
+  const fields = customer.invoice_settings?.custom_fields ?? [];
+  if (fields.some((f) => f.name === field.name && f.value === field.value)) return;
+  await stripe().customers.update(customerId, {
+    invoice_settings: {
+      custom_fields: [...fields.filter((f) => f.name !== GST_NUMBER_FIELD).slice(0, 3), field],
+    },
+  });
 }
 
 // The user a Stripe customer belongs to. Customers made by

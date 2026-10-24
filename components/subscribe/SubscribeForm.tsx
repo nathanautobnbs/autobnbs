@@ -6,7 +6,7 @@ import { ArrowRight, CheckCircle, Info, Lock } from "lucide-react";
 import AccountMenu from "@/components/dashboard/AccountMenu";
 import { labelClass, spinner, submitClass } from "@/components/auth/styles";
 import PropertyStepper from "@/components/pricing/PropertyStepper";
-import { HOST_TOOLS_PLAN, INCLUDED_TOOLS, formatPrice, gstLabel, monthlyTotal, priceBreakdown } from "@/lib/billing/plans";
+import { HOST_TOOLS_PLAN, INCLUDED_TOOLS, formatPrice, gstLabel, monthlyTotal, priceBreakdownWithGst } from "@/lib/billing/plans";
 import { startCheckout } from "@/lib/billing/source";
 
 // While Stripe's webhook catches up after a payment, the page reloads a
@@ -119,7 +119,7 @@ export default function SubscribeForm({
         <p className={`text-xs mb-8 ${tooFew ? "text-red-600" : "text-gray-400"}`}>
           {tooFew
             ? `You already have ${minProperties} properties saved, so your plan needs to cover at least ${minProperties}.`
-            : `${priceBreakdown(properties)}. You can add or remove properties anytime.`}
+            : `${priceBreakdownWithGst(properties)} a month. You can add or remove properties anytime.`}
         </p>
 
         {error && (

@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { HOST_TOOLS_PLAN } from "@/lib/billing/plans";
 import { billingError, billingMissing, countProperties, pluralProperties } from "@/lib/billing/http";
 import { isEntitled } from "@/lib/billing/status";
-import { getOrCreateCustomer, profileStatus, syncCustomer } from "@/lib/billing/stripeSync";
+import { ensureGstNumberOnInvoices, getOrCreateCustomer, profileStatus, syncCustomer } from "@/lib/billing/stripeSync";
 import { siteUrl } from "@/lib/cleaning/http";
-import { hostToolsPriceId, stripe } from "@/lib/stripe/server";
+import { gstTaxRateIds, hostToolsPriceId, stripe } from "@/lib/stripe/server";
 import { requireUser } from "@/lib/supabase/server";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
@@ -59,12 +59,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ url: "/dashboard" });
     }
 
+    await ensureGstNumberOnInvoices(customerId);
     const origin = siteUrl(req);
     const session = await stripe().checkout.sessions.create({
       mode: "subscription",
       customer: customerId,
       client_reference_id: auth.user.id,
-      line_items: [{ price: hostToolsPriceId(), quantity: properties }],
+      // The tax rate carries over to the subscription item, so renewals
+      // are charged GST too.
+      line_items: [{ price: hostToolsPriceId(), quantity: properties, tax_rates: gstTaxRateIds() }],
       subscription_data: { metadata: { user_id: auth.user.id } },
       success_url: `${origin}/subscribe/complete?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/subscribe?properties=${properties}&checkout=cancelled`,

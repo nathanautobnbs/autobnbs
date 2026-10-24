@@ -26,7 +26,12 @@ export const HOST_TOOLS_PLAN = {
   listingOptimisationsPerMonth: 50,
   // Cleaning job emails plus chat emails to cleaners.
   cleaningEmailsPerMonth: 300,
-  // false shows prices as "+ GST"; true shows them as "incl. GST".
+  // New Zealand GST. AUTOBNBS LIMITED is GST-registered: Stripe adds it to
+  // every invoice through the tax rate scripts/stripe-setup.ts creates
+  // (STRIPE_GST_TAX_RATE_ID), and invoices show GST_NUMBER.
+  gstRate: 0.15,
+  // false: the prices above exclude GST and show as "+ GST"; true: they
+  // include it and show as "incl. GST".
   pricesIncludeGst: false,
   minProperties: 1,
   maxProperties: 50,
@@ -78,6 +83,19 @@ export function gstLabel(): string {
   return HOST_TOOLS_PLAN.pricesIncludeGst ? "incl. GST" : "+ GST";
 }
 
+// What the host pays for a price from this file, GST included, to the
+// cent (Stripe works the GST out the same way, on each invoice line).
+export function withGst(amount: number): number {
+  if (HOST_TOOLS_PLAN.pricesIncludeGst) return amount;
+  return Math.round(amount * (1 + HOST_TOOLS_PLAN.gstRate) * 100) / 100;
+}
+
+// e.g. "$120 + GST = $138".
+export function gstTotal(amount: number): string {
+  if (HOST_TOOLS_PLAN.pricesIncludeGst) return `${formatPrice(amount)} incl. GST`;
+  return `${formatPrice(amount)} + GST = ${formatPrice(withGst(amount))}`;
+}
+
 // e.g. "$120 + 2 × $50 = $220", or just "$120" for one property.
 export function priceBreakdown(properties: number): string {
   const n = clampProperties(properties);
@@ -85,4 +103,12 @@ export function priceBreakdown(properties: number): string {
   if (n === 1) return first;
   const extra = n - 1;
   return `${first} + ${extra} × ${formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} = ${formatPrice(monthlyTotal(n))}`;
+}
+
+// priceBreakdown() with the GST-inclusive total: "$120 + 2 × $50 = $220 +
+// GST = $253", or "$120 + GST = $138" for one property.
+export function priceBreakdownWithGst(properties: number): string {
+  const breakdown = priceBreakdown(properties);
+  if (HOST_TOOLS_PLAN.pricesIncludeGst) return `${breakdown} incl. GST`;
+  return `${breakdown} + GST = ${formatPrice(withGst(monthlyTotal(properties)))}`;
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { HOST_TOOLS_PLAN } from "@/lib/billing/plans";
 import { billingError, billingMissing, countProperties, pluralProperties } from "@/lib/billing/http";
-import { describeSubscription, loadProfile, syncCustomer } from "@/lib/billing/stripeSync";
+import { describeSubscription, ensureGstNumberOnInvoices, loadProfile, syncCustomer } from "@/lib/billing/stripeSync";
 import { PlanChangePaymentError, addProperties, removeProperties } from "@/lib/billing/planChanges";
 import { requireUser } from "@/lib/supabase/server";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
@@ -84,6 +84,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    await ensureGstNumberOnInvoices(profile.stripe_customer_id);
     const updated =
       properties > quantity
         ? await addProperties(current, auth.user.id, properties)

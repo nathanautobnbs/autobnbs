@@ -6,6 +6,9 @@
 //     price, every unit after at the additional-property price. A
 //     subscription has one item on it with quantity = number of properties,
 //     so changing the plan is just a quantity change, prorated by Stripe.
+//   - a 15% New Zealand GST tax rate (exclusive or inclusive to match
+//     pricesIncludeGst), added to the subscription and to the one-off
+//     "add properties" invoices.
 //   - a Customer Portal configuration for updating the card, seeing
 //     invoices and cancelling (plan changes happen on the Billing page).
 //
@@ -89,6 +92,30 @@ async function main() {
     console.log(`Price: created ${price.id} (${lookupKey})`);
   }
 
+  // GST. Tax rates can't change percentage once made, so a different rate
+  // in plans.ts gets a new one.
+  const percentage = Math.round(plan.gstRate * 10000) / 100;
+  const inclusive = plan.pricesIncludeGst;
+  const taxRates = await stripe.taxRates.list({ active: true, limit: 100 });
+  let gst = taxRates.data.find(
+    (r) => r.metadata?.app === APP && r.percentage === percentage && r.inclusive === inclusive && r.country === "NZ"
+  );
+  if (gst) {
+    console.log(`GST tax rate: found ${gst.id} (${percentage}%)`);
+  } else {
+    gst = await stripe.taxRates.create({
+      display_name: "GST",
+      description: `New Zealand GST ${percentage}%`,
+      percentage,
+      inclusive,
+      country: "NZ",
+      jurisdiction: "NZ",
+      tax_type: "gst",
+      metadata: { app: APP },
+    });
+    console.log(`GST tax rate: created ${gst.id} (${percentage}%)`);
+  }
+
   // Customer Portal
   const features: Stripe.BillingPortal.ConfigurationCreateParams.Features = {
     customer_update: { enabled: true, allowed_updates: ["email", "name", "address"] },
@@ -125,7 +152,10 @@ async function main() {
 Add these to .env.local (and to Vercel's environment variables):
 
 STRIPE_HOST_TOOLS_PRICE_ID=${price.id}
+STRIPE_GST_TAX_RATE_ID=${gst.id}
 STRIPE_PORTAL_CONFIGURATION_ID=${portal.id}
+
+and GST_NUMBER (AutoBNBs' GST number, shown on every invoice) if it isn't there yet.
 `);
 }
 

@@ -10,7 +10,8 @@ export function billingMissing(): NextResponse | null {
   if (isStripeConfigured() && isSupabaseConfigured()) return null;
   return NextResponse.json(
     {
-      error: "Payments aren't set up yet (STRIPE_SECRET_KEY or STRIPE_HOST_TOOLS_PRICE_ID missing).",
+      error:
+        "Payments aren't set up yet (STRIPE_SECRET_KEY, STRIPE_HOST_TOOLS_PRICE_ID, STRIPE_GST_TAX_RATE_ID or GST_NUMBER missing).",
       code: "billing_not_configured",
     },
     { status: 503 }

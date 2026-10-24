@@ -11,11 +11,14 @@
 //   paid for stay until the next billing date (heldSlots in stripeSync.ts).
 //
 // The price comes from lib/billing/plans.ts, the same numbers the Stripe
-// price was created from (scripts/stripe-setup.ts).
+// price was created from (scripts/stripe-setup.ts). Both the one-off
+// invoice and the subscription item carry the GST tax rate; setting it on
+// every quantity change also adds GST to subscriptions started before it
+// existed.
 
 import Stripe from "stripe";
 import { HOST_TOOLS_PLAN } from "@/lib/billing/plans";
-import { stripe } from "@/lib/stripe/server";
+import { gstTaxRateIds, stripe } from "@/lib/stripe/server";
 import { heldSlots, propertySlots } from "./stripeSync";
 
 // invoice.metadata.host_tools_action on the one-off invoices made here, so
@@ -45,7 +48,7 @@ export async function applyAddition(subscriptionId: string, from: number, to: nu
   }
   const held = heldSlots(sub);
   return stripe().subscriptions.update(sub.id, {
-    items: [{ id: item.id, quantity: to }],
+    items: [{ id: item.id, quantity: to, tax_rates: gstTaxRateIds() }],
     proration_behavior: "none",
     // Back up to (or past) the kept slots: nothing is held any more.
     ...(held && to >= held.quantity ? { metadata: { held_quantity: "", held_until: "" } } : {}),
@@ -90,6 +93,7 @@ async function chargeForAddition(
     invoice: invoice.id,
     currency: HOST_TOOLS_PLAN.currency.toLowerCase(),
     amount,
+    tax_rates: gstTaxRateIds(),
     description: `${units} × additional property (${HOST_TOOLS_PLAN.currency} ${HOST_TOOLS_PLAN.additionalPropertyPrice} each), ${HOST_TOOLS_PLAN.name}`,
     metadata,
   });
@@ -128,7 +132,7 @@ export async function addProperties(sub: Stripe.Subscription, userId: string, pr
 export async function removeProperties(sub: Stripe.Subscription, properties: number): Promise<Stripe.Subscription> {
   const item = sub.items.data[0];
   return stripe().subscriptions.update(sub.id, {
-    items: [{ id: item.id, quantity: properties }],
+    items: [{ id: item.id, quantity: properties, tax_rates: gstTaxRateIds() }],
     proration_behavior: "none",
     metadata: {
       held_quantity: String(propertySlots(sub)),
