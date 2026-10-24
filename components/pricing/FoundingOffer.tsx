@@ -21,8 +21,8 @@ import {
 // served from a cache built earlier), and turns itself off at the end.
 // The checkout route checks the time again before applying the coupon.
 //
-// Fair Trading Act: the standard price is shown as what applies from the
-// end date, never as a struck-through or "instead of" price.
+// While it runs, prices show the standard price struck through, with a
+// label saying it's the price from the end date (see foundingPriceText).
 export function useFoundingOffer(): {
   active: boolean;
   msLeft: number;
@@ -49,13 +49,33 @@ export function useFoundingOffer(): {
   return { active, msLeft, endsAt, prices: active ? FOUNDING_PRICES : LIST_PRICES };
 }
 
-// "Founding member price: $119/month + GST for life. Standard price from
-// Monday 2 November: $170/month + GST."
+// "Standard price $170/month + GST from Monday, 2 November. Founding
+// members lock in $119 for life (first property)."
 export function foundingPriceText(endsAt: number): string {
-  const gst = gstLabel();
   return (
-    `${FOUNDING_OFFER.name} price: ${formatPrice(FOUNDING_PRICES.first)}/month ${gst} for life. ` +
-    `Standard price from ${formatStandardPriceStart(endsAt)}: ${formatPrice(LIST_PRICES.first)}/month ${gst}.`
+    `Standard price ${formatPrice(LIST_PRICES.first)}/month ${gstLabel()} from ${formatStandardPriceStart(endsAt)}. ` +
+    `${FOUNDING_OFFER.name}s lock in ${formatPrice(FOUNDING_PRICES.first)} for life (first property).`
+  );
+}
+
+// During the offer: the standard price struck through in grey, before the
+// founding member price (shown in red by the caller).
+export function StandardPrice({ amount, className = "" }: { amount: number; className?: string }) {
+  return (
+    <s className={`font-display font-bold text-gray-400 tabular-nums ${className}`}>
+      <span className="sr-only">Standard price </span>
+      {formatPrice(amount)}
+    </s>
+  );
+}
+
+// "30% OFF". The discount is on the first property only, so with more
+// properties the badge says so rather than overstate it.
+export function SaleBadge({ properties }: { properties: number }) {
+  return (
+    <span className="self-center inline-block rounded-full bg-red-600 px-2 py-0.5 font-display text-[11px] font-bold uppercase tracking-wide text-white">
+      {FOUNDING_OFFER.percentOffFirstProperty}% off{properties > 1 ? " first property" : ""}
+    </span>
   );
 }
 

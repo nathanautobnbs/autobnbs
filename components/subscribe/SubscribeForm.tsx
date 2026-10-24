@@ -6,7 +6,13 @@ import { ArrowRight, CheckCircle, Info, Lock } from "lucide-react";
 import AccountMenu from "@/components/dashboard/AccountMenu";
 import { labelClass, spinner, submitClass } from "@/components/auth/styles";
 import PropertyStepper from "@/components/pricing/PropertyStepper";
-import { FoundingOfferBanner, FoundingPriceNote, useFoundingOffer } from "@/components/pricing/FoundingOffer";
+import {
+  FoundingOfferBanner,
+  FoundingPriceNote,
+  SaleBadge,
+  StandardPrice,
+  useFoundingOffer,
+} from "@/components/pricing/FoundingOffer";
 import {
   FOUNDING_OFFER_TAGLINE,
   HOST_TOOLS_PLAN,
@@ -121,14 +127,20 @@ export default function SubscribeForm({
               setError("");
             }}
           />
-          <p className="font-display font-extrabold text-3xl text-gray-900 tabular-nums" aria-live="polite">
-            {formatPrice(monthlyTotal(properties, prices))}
-            <span className="text-sm font-sans font-medium text-gray-500">
-              {" "}
+          <p className="flex items-baseline gap-1.5 flex-wrap justify-end" aria-live="polite">
+            {founding && <StandardPrice amount={monthlyTotal(properties)} className="text-xl" />}
+            <span
+              className={`font-display font-extrabold text-3xl tabular-nums ${founding ? "text-red-600" : "text-gray-900"}`}
+            >
+              {formatPrice(monthlyTotal(properties, prices))}
+            </span>
+            <span className="text-sm font-medium text-gray-500">
               {HOST_TOOLS_PLAN.currency} /month {gstLabel()}
             </span>
+            {founding && <SaleBadge properties={properties} />}
           </p>
         </div>
+        <FoundingPriceNote className="mb-2 sm:text-right" />
         <p className={`text-xs mb-8 ${tooFew ? "text-red-600" : "text-gray-400"}`}>
           {tooFew
             ? `You already have ${minProperties} properties saved, so your plan needs to cover at least ${minProperties}.`
@@ -182,9 +194,7 @@ export default function SubscribeForm({
             {formatPrice(prices.first)} a month for your first property, then{" "}
             {formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} for each extra one, {gstLabel()}. Billed monthly
             in {HOST_TOOLS_PLAN.currency}; cancel anytime.
-          </p>
-          <FoundingPriceNote className="-mt-3 mb-6" />
-          <ul className="space-y-3 pt-5 border-t border-gray-900/10">
+          </p>          <ul className="space-y-3 pt-5 border-t border-gray-900/10">
             {INCLUDED_TOOLS.map((t) => (
               <li key={t.name} className="flex items-start gap-3 text-sm">
                 <CheckCircle size={16} className="text-gray-900 shrink-0 mt-0.5" />

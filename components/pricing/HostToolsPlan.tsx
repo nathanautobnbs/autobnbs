@@ -14,7 +14,7 @@ import {
   monthlyTotal,
   priceBreakdown,
 } from "@/lib/billing/plans";
-import { FoundingOfferBanner, FoundingPriceNote, useFoundingOffer } from "./FoundingOffer";
+import { FoundingOfferBanner, FoundingPriceNote, SaleBadge, StandardPrice, useFoundingOffer } from "./FoundingOffer";
 
 // The self-managed plan: hosts run their own listings with our tools.
 export default function HostToolsPlan() {
@@ -49,15 +49,19 @@ export default function HostToolsPlan() {
             <PropertyStepper id="host-tools-properties" value={properties} onChange={setProperties} />
 
             <div className="mt-8 mb-2 flex items-baseline gap-1.5 flex-wrap" aria-live="polite">
-              <span className="font-display font-extrabold text-5xl text-gray-900 tabular-nums">
+              {founding && <StandardPrice amount={monthlyTotal(properties)} className="text-2xl" />}
+              <span
+                className={`font-display font-extrabold text-5xl tabular-nums ${founding ? "text-red-600" : "text-gray-900"}`}
+              >
                 {formatPrice(monthlyTotal(properties, prices))}
               </span>
               <span className="text-gray-500 text-sm font-medium">
                 {HOST_TOOLS_PLAN.currency} /month {gstLabel()}
               </span>
+              {founding && <SaleBadge properties={properties} />}
             </div>
+            <FoundingPriceNote className="mb-2" />
             <p className="text-gray-500 text-sm mb-6">{priceBreakdown(properties, prices)}</p>
-            <FoundingPriceNote className="-mt-4 mb-6" />
 
             <div className="flex-1 rounded-xl bg-gold-600 border border-pink-200 px-5 py-4 text-sm text-gray-900 leading-relaxed mb-8">
               {formatPrice(prices.first)} for your first property
