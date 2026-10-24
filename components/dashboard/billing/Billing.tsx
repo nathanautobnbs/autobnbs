@@ -19,7 +19,15 @@ import {
   XCircle,
 } from "lucide-react";
 import { formatDate } from "@/lib/cleaning/dates";
-import { HOST_TOOLS_PLAN, INCLUDED_TOOLS, formatPrice, gstLabel, monthlyTotal } from "@/lib/billing/plans";
+import {
+  HOST_TOOLS_PLAN,
+  INCLUDED_TOOLS,
+  formatPrice,
+  gstLabel,
+  monthlyTotal,
+  priceBreakdownWithGst,
+  priceWithGst,
+} from "@/lib/billing/plans";
 import { billingSource, type Subscription, type SubscriptionStatus } from "@/lib/billing/source";
 import { usageRepository, type AllUsage } from "@/lib/billing/usage";
 import { USAGE_METRICS, USAGE_METRIC_IDS, formatCount, type UsageMetric } from "@/lib/billing/usageLimits";
@@ -38,10 +46,6 @@ const STATUS: Record<SubscriptionStatus, { label: string; className: string }> =
 };
 
 const pluralProperties = (n: number) => `${n} ${n === 1 ? "property" : "properties"}`;
-
-// "$50 + GST" and "$170 /month + GST". Stripe's invoices show the GST itself.
-const withGstLabel = (amount: number) => `${formatPrice(amount)} ${gstLabel()}`;
-const perMonth = (amount: number) => `${formatPrice(amount)} /month ${gstLabel()}`;
 
 export default function Billing() {
   // undefined while loading; null means the host has never subscribed.
@@ -178,6 +182,11 @@ function PlanSummary({ subscription }: { subscription: Subscription }) {
               {formatPrice(subscription.monthlyTotal)} <Gst />
             </>
           }
+          note={
+            n > 1
+              ? priceBreakdownWithGst(n)
+              : `${priceWithGst(HOST_TOOLS_PLAN.firstPropertyPrice)} for your first property`
+          }
         />
         <SummaryTile
           icon={CalendarDays}
@@ -249,7 +258,7 @@ function ChangePlan({ subscription, onUpdated }: { subscription: Subscription; o
       setMessage({
         ok: true,
         text: adding
-          ? `Plan updated to ${pluralProperties(updated.properties)}.${chargeNow > 0 ? ` ${withGstLabel(chargeNow)} charged.` : ""}`
+          ? `Plan updated to ${pluralProperties(updated.properties)}.${chargeNow > 0 ? ` ${priceWithGst(chargeNow)} charged.` : ""}`
           : `Your plan drops to ${pluralProperties(updated.properties)} from ${nextBill ?? "your next billing date"}. You keep ${pluralProperties(updated.slots)} until then.`,
       });
     } catch (err) {
@@ -279,6 +288,7 @@ function ChangePlan({ subscription, onUpdated }: { subscription: Subscription; o
             {formatPrice(monthlyTotal(count))}
             <span className="text-sm font-sans font-medium text-gray-500"> /month {gstLabel()}</span>
           </p>
+          <p className="text-xs text-gray-500 mt-0.5">{priceBreakdownWithGst(count)}</p>
         </div>
       </div>
       <div className="mt-auto pt-5">
@@ -289,17 +299,17 @@ function ChangePlan({ subscription, onUpdated }: { subscription: Subscription; o
               ? "Your subscription is set to end, so the plan can't be changed. Keep it from the billing portal first."
               : adding
                 ? chargeNow > 0
-                  ? `Adding ${chargeUnits === 1 ? "a property" : `${chargeUnits} properties`} charges ${withGstLabel(chargeNow)} now. From ${nextBill} your plan will be ${perMonth(monthlyTotal(count))}.`
-                  : `No charge now: you've already paid for ${pluralProperties(subscription.slots)} this period. From ${nextBill} your plan will be ${perMonth(monthlyTotal(count))}.`
+                  ? `Adding ${chargeUnits === 1 ? "a property" : `${chargeUnits} properties`} charges ${priceWithGst(chargeNow)} now. From ${nextBill} your plan will be ${priceBreakdownWithGst(count)} a month.`
+                  : `No charge now: you've already paid for ${pluralProperties(subscription.slots)} this period. From ${nextBill} your plan will be ${priceBreakdownWithGst(count)} a month.`
                 : removing
-                  ? `Your plan drops to ${perMonth(monthlyTotal(count))} from ${nextBill}. No refunds for the current period.`
+                  ? `Your plan drops to ${priceBreakdownWithGst(count)} a month from ${nextBill}. No refunds for the current period.`
                   : "This is your current plan."}
           </span>
         </p>
         <div className="flex justify-end">
           <button onClick={update} disabled={count === current || saving || cancelling} className={primaryButton}>
             {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
-            {adding && chargeNow > 0 ? `Pay ${withGstLabel(chargeNow)} and add` : "Update plan"}
+            {adding && chargeNow > 0 ? `Pay ${priceWithGst(chargeNow)} and add` : "Update plan"}
           </button>
         </div>
       </div>

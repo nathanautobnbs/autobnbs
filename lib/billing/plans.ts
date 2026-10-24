@@ -83,17 +83,10 @@ export function gstLabel(): string {
   return HOST_TOOLS_PLAN.pricesIncludeGst ? "incl. GST" : "+ GST";
 }
 
-// What the host pays for a price from this file, GST included, to the
-// cent (Stripe works the GST out the same way, on each invoice line).
-export function withGst(amount: number): number {
-  if (HOST_TOOLS_PLAN.pricesIncludeGst) return amount;
-  return Math.round(amount * (1 + HOST_TOOLS_PLAN.gstRate) * 100) / 100;
-}
-
-// e.g. "$120 + GST = $138".
-export function gstTotal(amount: number): string {
-  if (HOST_TOOLS_PLAN.pricesIncludeGst) return `${formatPrice(amount)} incl. GST`;
-  return `${formatPrice(amount)} + GST = ${formatPrice(withGst(amount))}`;
+// e.g. "$50 + GST". Prices are shown without the GST worked out; Stripe's
+// invoices show the GST itself.
+export function priceWithGst(amount: number): string {
+  return `${formatPrice(amount)} ${gstLabel()}`;
 }
 
 // e.g. "$120 + 2 × $50 = $220", or just "$120" for one property.
@@ -105,10 +98,8 @@ export function priceBreakdown(properties: number): string {
   return `${first} + ${extra} × ${formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} = ${formatPrice(monthlyTotal(n))}`;
 }
 
-// priceBreakdown() with the GST-inclusive total: "$120 + 2 × $50 = $220 +
-// GST = $253", or "$120 + GST = $138" for one property.
+// priceBreakdown() with the GST label: "$120 + 2 × $50 = $220 + GST", or
+// "$120 + GST" for one property. Never the GST-inclusive total.
 export function priceBreakdownWithGst(properties: number): string {
-  const breakdown = priceBreakdown(properties);
-  if (HOST_TOOLS_PLAN.pricesIncludeGst) return `${breakdown} incl. GST`;
-  return `${breakdown} + GST = ${formatPrice(withGst(monthlyTotal(properties)))}`;
+  return `${priceBreakdown(properties)} ${gstLabel()}`;
 }
