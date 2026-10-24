@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 import {
   FOUNDING_OFFER,
+  FOUNDING_OFFER_TAGLINE,
   FOUNDING_PRICES,
   HOST_TOOLS_PLAN,
   LIST_PRICES,
   foundingOfferEndsAt,
   formatOfferEnd,
   formatPrice,
+  formatStandardPriceStart,
   gstLabel,
   type PlanPrices,
 } from "@/lib/billing/plans";
@@ -18,6 +20,9 @@ import {
 // it out in the browser after the page loads (the pages using it can be
 // served from a cache built earlier), and turns itself off at the end.
 // The checkout route checks the time again before applying the coupon.
+//
+// Fair Trading Act: the standard price is shown as what applies from the
+// end date, never as a struck-through or "instead of" price.
 export function useFoundingOffer(): {
   active: boolean;
   msLeft: number;
@@ -44,14 +49,21 @@ export function useFoundingOffer(): {
   return { active, msLeft, endsAt, prices: active ? FOUNDING_PRICES : LIST_PRICES };
 }
 
-// The normal price, struck through next to the founding member one.
-export function StruckPrice({ amount, className = "" }: { amount: number; className?: string }) {
+// "Founding member price: $119/month + GST for life. Standard price from
+// Monday 2 November: $170/month + GST."
+export function foundingPriceText(endsAt: number): string {
+  const gst = gstLabel();
   return (
-    <s className={`text-gray-400 font-semibold tabular-nums ${className}`}>
-      <span className="sr-only">Normally </span>
-      {formatPrice(amount)}
-    </s>
+    `${FOUNDING_OFFER.name} price: ${formatPrice(FOUNDING_PRICES.first)}/month ${gst} for life. ` +
+    `Standard price from ${formatStandardPriceStart(endsAt)}: ${formatPrice(LIST_PRICES.first)}/month ${gst}.`
   );
+}
+
+// The line under a price during the founding member week.
+export function FoundingPriceNote({ className = "" }: { className?: string }) {
+  const { active, endsAt } = useFoundingOffer();
+  if (!active || endsAt === null) return null;
+  return <p className={`text-xs text-gray-600 leading-relaxed ${className}`}>{foundingPriceText(endsAt)}</p>;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -77,13 +89,12 @@ export function FoundingOfferBanner({ className = "" }: { className?: string }) 
         <Sparkles size={20} className="shrink-0 mt-0.5 text-gold-500" />
         <div>
           <p className="font-display font-bold text-base leading-snug">
-            {FOUNDING_OFFER.name} week: {FOUNDING_OFFER.percentOffFirstProperty}% off for life.{" "}
-            {formatPrice(FOUNDING_PRICES.first)}/month instead of{" "}
-            <s className="text-white/60">{formatPrice(LIST_PRICES.first)}</s>. Ends {formatOfferEnd(endsAt)}.
+            {FOUNDING_OFFER.name} week: {FOUNDING_OFFER_TAGLINE}. Ends {formatOfferEnd(endsAt)}.
           </p>
+          <p className="text-sm text-white/80 mt-1">{foundingPriceText(endsAt)}</p>
           <p className="text-white/60 text-xs mt-1">
-            Applies to your first property for as long as you stay subscribed. Extra properties are{" "}
-            {formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} each. Prices {gstLabel()}.
+            Lasts while your subscription stays active. Extra properties are{" "}
+            {formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)}/month {gstLabel()} each.
           </p>
         </div>
       </div>

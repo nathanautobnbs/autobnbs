@@ -6,7 +6,7 @@ import { ArrowRight, CheckCircle } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import PropertyStepper from "@/components/pricing/PropertyStepper";
 import {
-  FOUNDING_OFFER,
+  FOUNDING_OFFER_TAGLINE,
   HOST_TOOLS_PLAN,
   INCLUDED_TOOLS,
   formatPrice,
@@ -14,13 +14,12 @@ import {
   monthlyTotal,
   priceBreakdown,
 } from "@/lib/billing/plans";
-import { FoundingOfferBanner, StruckPrice, useFoundingOffer } from "./FoundingOffer";
+import { FoundingOfferBanner, FoundingPriceNote, useFoundingOffer } from "./FoundingOffer";
 
 // The self-managed plan: hosts run their own listings with our tools.
 export default function HostToolsPlan() {
   const [properties, setProperties] = useState(1);
-  // During the founding member week: the discounted price, with the normal
-  // one struck through.
+  // During the founding member week: the founding member price.
   const { active: founding, prices } = useFoundingOffer();
 
   return (
@@ -50,7 +49,6 @@ export default function HostToolsPlan() {
             <PropertyStepper id="host-tools-properties" value={properties} onChange={setProperties} />
 
             <div className="mt-8 mb-2 flex items-baseline gap-1.5 flex-wrap" aria-live="polite">
-              {founding && <StruckPrice amount={monthlyTotal(properties)} className="text-2xl" />}
               <span className="font-display font-extrabold text-5xl text-gray-900 tabular-nums">
                 {formatPrice(monthlyTotal(properties, prices))}
               </span>
@@ -59,15 +57,11 @@ export default function HostToolsPlan() {
               </span>
             </div>
             <p className="text-gray-500 text-sm mb-6">{priceBreakdown(properties, prices)}</p>
+            <FoundingPriceNote className="-mt-4 mb-6" />
 
             <div className="flex-1 rounded-xl bg-gold-600 border border-pink-200 px-5 py-4 text-sm text-gray-900 leading-relaxed mb-8">
-              {founding && (
-                <>
-                  <StruckPrice amount={HOST_TOOLS_PLAN.firstPropertyPrice} />{" "}
-                </>
-              )}
               {formatPrice(prices.first)} for your first property
-              {founding && ` (${FOUNDING_OFFER.percentOffFirstProperty}% off for life)`}, then{" "}
+              {founding && ` (${FOUNDING_OFFER_TAGLINE})`}, then{" "}
               {formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} for each extra property. Prices are per month in{" "}
               {HOST_TOOLS_PLAN.currency} {gstLabel()}.
             </div>

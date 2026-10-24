@@ -143,7 +143,9 @@ async function main() {
   } else {
     coupon = await stripe.coupons.create({
       id: founding.couponId,
-      name: `${founding.name}: ${founding.percentOffFirstProperty}% off for life`,
+      // Shown on invoices. Stripe allows 40 characters, so this is the short
+      // form of "30% off your first property for life".
+      name: `${founding.name}: ${founding.percentOffFirstProperty}% off first property`,
       amount_off: couponAmount,
       currency,
       duration: "forever",

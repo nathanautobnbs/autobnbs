@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import LegalPage, { List, Section, Strong, TextLink } from "@/components/legal/LegalPage";
-import { HOST_TOOLS_PLAN, formatPrice } from "@/lib/billing/plans";
-import { COMPANY } from "@/lib/legal";
+import { FOUNDING_DISCOUNT, FOUNDING_OFFER_TAGLINE, FOUNDING_PRICES, HOST_TOOLS_PLAN, formatPrice } from "@/lib/billing/plans";
+import { COMPANY, TERMS_LAST_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Terms of Service — AutoBNBs Host Tools",
@@ -14,6 +14,7 @@ export const metadata: Metadata = {
 const plan = HOST_TOOLS_PLAN;
 const first = formatPrice(plan.firstPropertyPrice);
 const extra = formatPrice(plan.additionalPropertyPrice);
+const foundingFirst = formatPrice(FOUNDING_PRICES.first);
 const gst = plan.pricesIncludeGst ? "including GST" : "plus GST";
 
 export default function TermsPage() {
@@ -22,6 +23,7 @@ export default function TermsPage() {
       eyebrow="Legal"
       title="Terms of Service"
       current="/terms"
+      lastUpdated={TERMS_LAST_UPDATED}
       intro={`These terms cover your ${plan.name} subscription. Please read them before you sign up. They're written in plain English, but they're still a binding agreement.`}
     >
       <Section title="1. Who we are">
@@ -107,7 +109,40 @@ export default function TermsPage() {
         </List>
       </Section>
 
-      <Section title="6. Adding and removing properties">
+      <Section id="founding-members" title="6. Founding member offer">
+        <p>
+          If you subscribed during our founding member offer, you get{" "}
+          <Strong>{FOUNDING_OFFER_TAGLINE}</Strong>: your first property costs{" "}
+          <Strong>{foundingFirst} a month</Strong>, {gst}, which is {formatPrice(FOUNDING_DISCOUNT)} a month off the
+          standard price. Stripe shows it as a discount on each invoice.
+        </p>
+        <List>
+          <li>
+            <Strong>First property only.</Strong> The discount applies to the first property on your plan. Each
+            additional property is charged at the standard {extra} a month, {gst}.
+          </li>
+          <li>
+            <Strong>For as long as your subscription stays active.</Strong> It continues each month while your
+            subscription does, including when you add or remove properties and while Stripe retries a failed payment.
+            We won&apos;t raise your founding member price for your first property while your subscription continues,
+            even if we change our standard prices under section 5. Prices for additional properties can change as set
+            out in section 5.
+          </li>
+          <li>
+            <Strong>Lost if your subscription ends.</Strong> If you cancel and your subscription ends, or it ends
+            because a payment couldn&apos;t be collected, the discount ends with it. If you subscribe again later, you
+            pay the standard price at that time, and the founding member price can&apos;t be restored. If you cancel
+            but keep your subscription from the billing portal before it ends, you keep the discount.
+          </li>
+          <li>
+            It&apos;s only available on subscriptions started at checkout before the offer&apos;s end date shown on
+            our website. It&apos;s added automatically, applies once per account, can&apos;t be transferred, and
+            can&apos;t be exchanged for cash or credit.
+          </li>
+        </List>
+      </Section>
+
+      <Section title="7. Adding and removing properties">
         <p>
           You can change the number of properties on your plan at any time from the Billing section of your dashboard.
           We don&apos;t prorate changes in either direction.
@@ -128,7 +163,7 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="7. Cancelling">
+      <Section title="8. Cancelling">
         <p>
           You can cancel at any time from the Billing section of your dashboard, which opens Stripe&apos;s secure
           billing portal. Your cancellation takes effect at the end of your current billing period. You keep full
@@ -142,7 +177,7 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="8. Usage limits">
+      <Section title="9. Usage limits">
         <p>
           Each {plan.name} account includes the following each month. The limits are per account, not per property, and
           reset on the 1st of each month, New Zealand time:
@@ -159,11 +194,11 @@ export default function TermsPage() {
         <p>
           Unused allowances don&apos;t roll over and can&apos;t be exchanged for a refund or credit. Once you reach a
           limit, that feature is unavailable until it resets. We may also apply reasonable rate limits to protect the
-          Service, and we may change these limits with notice as described in section 18.
+          Service, and we may change these limits with notice as described in section 20.
         </p>
       </Section>
 
-      <Section title="9. Acceptable use">
+      <Section title="10. Acceptable use">
         <p>You must not use the Service to:</p>
         <List>
           <li>break any law, or Airbnb&apos;s or any other platform&apos;s terms and policies;</li>
@@ -179,7 +214,7 @@ export default function TermsPage() {
         </List>
       </Section>
 
-      <Section id="ai" title="10. AI-generated content">
+      <Section id="ai" title="11. AI-generated content">
         <p>
           Several tools use artificial intelligence to create listing text, edited photos, walkthrough videos, photo
           advice and replies to guests. AI can make mistakes. It can get facts wrong, describe features your property
@@ -207,7 +242,7 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="11. Airbnb and other platforms">
+      <Section title="12. Airbnb and other platforms">
         <p>
           {COMPANY.tradingName} is not affiliated with, endorsed by or sponsored by Airbnb. You are responsible for
           complying with Airbnb&apos;s Terms of Service, host policies, content and photo rules and community
@@ -220,7 +255,7 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section id="co-host" title="12. Co-host access for AI Guest Replies">
+      <Section id="co-host" title="13. Co-host access for AI Guest Replies">
         <p>
           AI Guest Replies works by adding us ({COMPANY.email}) as a co-host on your Airbnb listings. When you invite us
           as a co-host, you authorise us, and our messaging provider Hospitable, to:
@@ -241,7 +276,7 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="13. Cleaners and other people's information">
+      <Section title="14. Cleaners and other people's information">
         <p>
           When you add cleaners or connect booking calendars and guest messages, you give us information about other
           people. You confirm that you have the right to share it with us and that you&apos;ve told those people how it
@@ -250,7 +285,7 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="14. Third-party services">
+      <Section title="15. Third-party services">
         <p>
           The Service relies on third-party providers, including Stripe for payments, Supabase for data storage and
           sign-in, Resend for email, Vercel for hosting, BytePlus and OpenAI (through Vercel AI Gateway) for AI
@@ -260,7 +295,7 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="15. Your content and our service">
+      <Section title="16. Your content and our service">
         <p>
           You keep ownership of the content you give us, such as property details, photos and house information. You
           give us permission to store, copy, process and adapt it, and to send it to our providers, only as needed to
@@ -273,7 +308,7 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="16. Availability">
+      <Section title="17. Availability">
         <p>
           We work hard to keep the Service running, but we can&apos;t promise it will always be available, error-free or
           uninterrupted. We may need to pause it for maintenance, and we may change, add or remove features over time.
@@ -281,7 +316,7 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section id="liability" title="17. Limitation of liability">
+      <Section id="liability" title="18. Limitation of liability">
         <p>To the maximum extent permitted by law:</p>
         <List>
           <li>
@@ -306,9 +341,9 @@ export default function TermsPage() {
         <p>Nothing in these terms limits any liability that cannot be limited or excluded by law.</p>
       </Section>
 
-      <Section title="18. Suspension and termination">
+      <Section title="19. Suspension and termination">
         <p>
-          You can end your subscription at any time by cancelling it (see section 7). We may suspend or end your
+          You can end your subscription at any time by cancelling it (see section 8). We may suspend or end your
           account, with notice where reasonable, if you break these terms, don&apos;t pay what you owe, or use the
           Service in a way that could harm us, our providers, other users, guests or cleaners. If we end your
           subscription for any other reason, we&apos;ll give you at least 30 days&apos; notice and refund any fees
@@ -321,7 +356,7 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="19. Changes to these terms">
+      <Section title="20. Changes to these terms">
         <p>
           We may update these terms from time to time. If a change materially affects you, we&apos;ll email you at
           least 14 days before it takes effect. The &quot;Last updated&quot; date at the top shows when they last
@@ -330,7 +365,7 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="20. Governing law">
+      <Section title="21. Governing law">
         <p>
           These terms are governed by the laws of New Zealand, and the courts of New Zealand have jurisdiction over any
           dispute about them. Before going to court, we both agree to try to resolve any dispute by talking to each
@@ -338,7 +373,7 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="21. General">
+      <Section title="22. General">
         <List>
           <li>
             These terms, together with our <TextLink href="/privacy">Privacy Policy</TextLink> and{" "}

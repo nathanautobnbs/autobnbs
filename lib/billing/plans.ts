@@ -53,6 +53,9 @@ export const FOUNDING_OFFER = {
 // Zealand offset, e.g. "2026-11-08T23:59:59+13:00". null: no offer.
 export const FOUNDING_OFFER_ENDS_AT: string | null = null;
 
+// How the offer is described everywhere it's shown.
+export const FOUNDING_OFFER_TAGLINE = `${FOUNDING_OFFER.percentOffFirstProperty}% off your first property for life`;
+
 // The coupon's amount off each month, in dollars: $51 off $170.
 export const FOUNDING_DISCOUNT =
   Math.round(HOST_TOOLS_PLAN.firstPropertyPrice * FOUNDING_OFFER.percentOffFirstProperty) / 100;
@@ -77,6 +80,22 @@ export function formatOfferEnd(ends: number): string {
     minute: "2-digit",
     timeZone: "Pacific/Auckland",
   }).format(new Date(ends));
+}
+
+// When new sign-ups start paying the standard price: the second after the
+// offer ends. Just the date ("Monday, 9 November") when that's midnight in
+// New Zealand, otherwise with the time.
+export function formatStandardPriceStart(ends: number): string {
+  const start = new Date(Math.floor(ends / 1000) * 1000 + 1000);
+  const time = new Intl.DateTimeFormat("en-NZ", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "Pacific/Auckland",
+  }).format(start);
+  const date = { weekday: "long", day: "numeric", month: "long", timeZone: "Pacific/Auckland" } as const;
+  if (time === "00:00") return new Intl.DateTimeFormat("en-NZ", date).format(start);
+  return new Intl.DateTimeFormat("en-NZ", { ...date, hour: "numeric", minute: "2-digit" }).format(start);
 }
 
 // What the host pays per property: the plan's prices, or a subscription's

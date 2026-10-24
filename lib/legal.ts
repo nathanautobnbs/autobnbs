@@ -14,12 +14,15 @@ export const COMPANY = {
 // Shown as "21 October 2026".
 export const LEGAL_LAST_UPDATED = "2026-10-21";
 
+// The Terms of Service changed on their own (the founding member offer).
+export const TERMS_LAST_UPDATED = "2026-10-25";
+
 // The Terms and Privacy Policy a host agrees to at sign-up, saved on their
 // profile (terms_version) with the time they agreed. Change it when those
 // terms change in a way hosts must agree to again: anyone whose profile has
 // a different version is asked to accept on their next dashboard visit.
 // Small fixes that don't change what they agreed to can leave it alone.
-export const TERMS_VERSION = "2026-10-21";
+export const TERMS_VERSION = "2026-10-25";
 
 export const LEGAL_LINKS = [
   { label: "Terms of Service", href: "/terms" },

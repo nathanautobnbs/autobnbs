@@ -6,9 +6,9 @@ import { ArrowRight, CheckCircle, Info, Lock } from "lucide-react";
 import AccountMenu from "@/components/dashboard/AccountMenu";
 import { labelClass, spinner, submitClass } from "@/components/auth/styles";
 import PropertyStepper from "@/components/pricing/PropertyStepper";
-import { FoundingOfferBanner, StruckPrice, useFoundingOffer } from "@/components/pricing/FoundingOffer";
+import { FoundingOfferBanner, FoundingPriceNote, useFoundingOffer } from "@/components/pricing/FoundingOffer";
 import {
-  FOUNDING_OFFER,
+  FOUNDING_OFFER_TAGLINE,
   HOST_TOOLS_PLAN,
   INCLUDED_TOOLS,
   formatPrice,
@@ -122,11 +122,6 @@ export default function SubscribeForm({
             }}
           />
           <p className="font-display font-extrabold text-3xl text-gray-900 tabular-nums" aria-live="polite">
-            {founding && (
-              <>
-                <StruckPrice amount={monthlyTotal(properties)} className="text-xl" />{" "}
-              </>
-            )}
             {formatPrice(monthlyTotal(properties, prices))}
             <span className="text-sm font-sans font-medium text-gray-500">
               {" "}
@@ -137,7 +132,7 @@ export default function SubscribeForm({
         <p className={`text-xs mb-8 ${tooFew ? "text-red-600" : "text-gray-400"}`}>
           {tooFew
             ? `You already have ${minProperties} properties saved, so your plan needs to cover at least ${minProperties}.`
-            : `${priceBreakdownWithGst(properties, prices)} a month${founding ? `, with ${FOUNDING_OFFER.percentOffFirstProperty}% off your first property for life` : ""}. You can add or remove properties anytime.`}
+            : `${priceBreakdownWithGst(properties, prices)} a month${founding ? `, with ${FOUNDING_OFFER_TAGLINE}` : ""}. You can add or remove properties anytime.`}
         </p>
 
         {error && (
@@ -184,15 +179,11 @@ export default function SubscribeForm({
             {HOST_TOOLS_PLAN.name} plan
           </span>
           <p className="text-gray-700 text-sm mb-6">
-            {founding && (
-              <>
-                <StruckPrice amount={HOST_TOOLS_PLAN.firstPropertyPrice} />{" "}
-              </>
-            )}
             {formatPrice(prices.first)} a month for your first property, then{" "}
             {formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} for each extra one, {gstLabel()}. Billed monthly
             in {HOST_TOOLS_PLAN.currency}; cancel anytime.
           </p>
+          <FoundingPriceNote className="-mt-3 mb-6" />
           <ul className="space-y-3 pt-5 border-t border-gray-900/10">
             {INCLUDED_TOOLS.map((t) => (
               <li key={t.name} className="flex items-start gap-3 text-sm">
