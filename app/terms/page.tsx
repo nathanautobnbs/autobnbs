@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import LegalPage, { List, Section, Strong, TextLink } from "@/components/legal/LegalPage";
 import { FOUNDING_DISCOUNT, FOUNDING_OFFER_TAGLINE, FOUNDING_PRICES, HOST_TOOLS_PLAN, formatPrice } from "@/lib/billing/plans";
-import { COMPANY, TERMS_LAST_UPDATED } from "@/lib/legal";
+import { CO_HOST_EMAIL, COMPANY, TERMS_LAST_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Terms of Service — AutoBNBs Host Tools",
@@ -257,7 +257,7 @@ export default function TermsPage() {
 
       <Section id="co-host" title="13. Co-host access for AI Guest Replies">
         <p>
-          AI Guest Replies works by adding us ({COMPANY.email}) as a co-host on your Airbnb listings. When you invite us
+          AI Guest Replies works by adding us ({CO_HOST_EMAIL}) as a co-host on your Airbnb listings. When you invite us
           as a co-host, you authorise us, and our messaging provider Hospitable, to:
         </p>
         <List>

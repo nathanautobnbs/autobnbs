@@ -4,8 +4,8 @@ import type { ISODate } from "@/lib/cleaning/types";
 export type PropertyRef = { id: string; name: string };
 
 // Whether AutoBNBs can read and send the property's Airbnb messages:
-// through Hospitable, once contact@autobnbs.com is a co-host on the
-// listing with messaging access.
+// through Hospitable, once CO_HOST_EMAIL (lib/legal.ts) is a co-host on
+// the listing with messaging access.
 export type ConnectionStatus = "connected" | "not_connected";
 
 export type MessageSender = "guest" | "host" | "ai";

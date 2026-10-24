@@ -3,9 +3,8 @@
 import { useState } from "react";
 import { Check, CheckCircle2, Copy, House, PlugZap } from "lucide-react";
 import { sectionHeading, smallButton } from "../cleaning/ui";
+import { CO_HOST_EMAIL } from "@/lib/legal";
 import { useGuestReplies } from "./GuestRepliesContext";
-
-const CO_HOST_EMAIL = "contact@autobnbs.com";
 
 export default function ConnectionsPanel() {
   const { snapshot, usingOwnProperties } = useGuestReplies();

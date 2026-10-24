@@ -11,6 +11,10 @@ export const COMPANY = {
   location: "Christchurch, New Zealand",
 } as const;
 
+// The Airbnb account hosts invite as a co-host for AI Guest Replies. Shown
+// in the dashboard's setup guide and the Terms of Service.
+export const CO_HOST_EMAIL = "autobnbshosttools@gmail.com";
+
 // Shown as "21 October 2026".
 export const LEGAL_LAST_UPDATED = "2026-10-21";
 
