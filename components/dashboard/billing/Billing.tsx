@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { formatDate } from "@/lib/cleaning/dates";
 import {
+  FOUNDING_OFFER,
   HOST_TOOLS_PLAN,
   INCLUDED_TOOLS,
   formatPrice,
@@ -158,6 +159,12 @@ function PlanSummary({ subscription }: { subscription: Subscription }) {
         <div>
           <h3 className={sectionHeading}>{HOST_TOOLS_PLAN.name} plan</h3>
           <p className="text-gray-500 text-sm mt-0.5">Billed monthly in {HOST_TOOLS_PLAN.currency}.</p>
+          {subscription.foundingMember && (
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-gray-900 text-white text-xs font-display font-semibold px-3 py-1">
+              <Sparkles size={13} className="text-gold-500" />
+              {FOUNDING_OFFER.name}: {formatPrice(subscription.prices.first)}/month for life
+            </p>
+          )}
         </div>
         <span className={`shrink-0 text-xs font-display font-semibold px-2.5 py-1 rounded-full ${status.className}`}>
           {ending && subscription.status !== "cancelled" ? "Cancelling" : status.label}
@@ -184,8 +191,8 @@ function PlanSummary({ subscription }: { subscription: Subscription }) {
           }
           note={
             n > 1
-              ? priceBreakdownWithGst(n)
-              : `${priceWithGst(HOST_TOOLS_PLAN.firstPropertyPrice)} for your first property`
+              ? priceBreakdownWithGst(n, subscription.prices)
+              : `${priceWithGst(subscription.prices.first)} for your first property`
           }
         />
         <SummaryTile
@@ -244,6 +251,8 @@ function ChangePlan({ subscription, onUpdated }: { subscription: Subscription; o
   // after a removal (already paid for this period).
   const chargeUnits = Math.max(0, count - subscription.slots);
   const chargeNow = chargeUnits * HOST_TOOLS_PLAN.additionalPropertyPrice;
+  // The subscription's own prices: an older price, or the founding member one.
+  const prices = subscription.prices;
   const cancelling = !!subscription.cancelAt;
   const adding = count > current;
   const removing = count < current;
@@ -272,8 +281,8 @@ function ChangePlan({ subscription, onUpdated }: { subscription: Subscription; o
     <div className="glass-card rounded-2xl p-6 flex flex-col">
       <h3 className={sectionHeading}>Change number of properties</h3>
       <p className="text-gray-500 text-sm mt-0.5 mb-5">
-        {formatPrice(HOST_TOOLS_PLAN.firstPropertyPrice)} for the first property, then{" "}
-        {formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} for each extra one, per month {gstLabel()}.
+        {formatPrice(prices.first)} for the first property, then{" "}
+        {formatPrice(prices.additional)} for each extra one, per month {gstLabel()}.
       </p>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <PropertyStepper
@@ -285,10 +294,10 @@ function ChangePlan({ subscription, onUpdated }: { subscription: Subscription; o
         />
         <div className="text-right">
           <p className="font-display font-extrabold text-3xl text-gray-900 tabular-nums">
-            {formatPrice(monthlyTotal(count))}
+            {formatPrice(monthlyTotal(count, prices))}
             <span className="text-sm font-sans font-medium text-gray-500"> /month {gstLabel()}</span>
           </p>
-          <p className="text-xs text-gray-500 mt-0.5">{priceBreakdownWithGst(count)}</p>
+          <p className="text-xs text-gray-500 mt-0.5">{priceBreakdownWithGst(count, prices)}</p>
         </div>
       </div>
       <div className="mt-auto pt-5">
@@ -299,10 +308,10 @@ function ChangePlan({ subscription, onUpdated }: { subscription: Subscription; o
               ? "Your subscription is set to end, so the plan can't be changed. Keep it from the billing portal first."
               : adding
                 ? chargeNow > 0
-                  ? `Adding ${chargeUnits === 1 ? "a property" : `${chargeUnits} properties`} charges ${priceWithGst(chargeNow)} now. From ${nextBill} your plan will be ${priceBreakdownWithGst(count)} a month.`
-                  : `No charge now: you've already paid for ${pluralProperties(subscription.slots)} this period. From ${nextBill} your plan will be ${priceBreakdownWithGst(count)} a month.`
+                  ? `Adding ${chargeUnits === 1 ? "a property" : `${chargeUnits} properties`} charges ${priceWithGst(chargeNow)} now. From ${nextBill} your plan will be ${priceBreakdownWithGst(count, prices)} a month.`
+                  : `No charge now: you've already paid for ${pluralProperties(subscription.slots)} this period. From ${nextBill} your plan will be ${priceBreakdownWithGst(count, prices)} a month.`
                 : removing
-                  ? `Your plan drops to ${priceBreakdownWithGst(count)} a month from ${nextBill}. No refunds for the current period.`
+                  ? `Your plan drops to ${priceBreakdownWithGst(count, prices)} a month from ${nextBill}. No refunds for the current period.`
                   : "This is your current plan."}
           </span>
         </p>

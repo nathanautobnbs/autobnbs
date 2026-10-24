@@ -1,4 +1,5 @@
 import type { ISODate } from "@/lib/cleaning/types";
+import type { PlanPrices } from "./plans";
 
 // profiles.subscription_status. The server sets it from the Stripe
 // subscription; see lib/billing/stripeSync.ts for the mapping.
@@ -21,8 +22,15 @@ export type Subscription = {
   // How many properties the host can have now. Higher than `properties`
   // after a removal, until the next billing date.
   slots: number;
-  // What Stripe will charge each month at this quantity, in dollars, before GST.
+  // What Stripe will charge each month at this quantity, in dollars, before
+  // GST and after any discount.
   monthlyTotal: number;
+  // This subscription's own prices, from its Stripe price (which may be an
+  // older one than plans.ts) less any amount-off discount on the first
+  // property.
+  prices: PlanPrices;
+  // Subscribed with the founding member coupon (FOUNDING_OFFER).
+  foundingMember: boolean;
   // Null once the subscription has ended.
   nextBillingDate: ISODate | null;
   // Set after the host cancels: the last day of the subscription.

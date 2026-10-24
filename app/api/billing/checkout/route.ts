@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { HOST_TOOLS_PLAN } from "@/lib/billing/plans";
+import { FOUNDING_OFFER, HOST_TOOLS_PLAN, isFoundingOfferActive } from "@/lib/billing/plans";
 import { billingError, billingMissing, countProperties, pluralProperties } from "@/lib/billing/http";
 import { isEntitled } from "@/lib/billing/status";
 import { ensureGstNumberOnInvoices, getOrCreateCustomer, profileStatus, syncCustomer } from "@/lib/billing/stripeSync";
@@ -68,6 +68,10 @@ export async function POST(req: NextRequest) {
       // The tax rate carries over to the subscription item, so renewals
       // are charged GST too.
       line_items: [{ price: hostToolsPriceId(), quantity: properties, tax_rates: gstTaxRateIds() }],
+      // Founding member week: the coupon goes on the subscription, so the
+      // discount lasts for as long as it does. Checked here on the server,
+      // so it can't be had after the offer ends.
+      ...(isFoundingOfferActive() ? { discounts: [{ coupon: FOUNDING_OFFER.couponId }] } : {}),
       subscription_data: { metadata: { user_id: auth.user.id } },
       success_url: `${origin}/subscribe/complete?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/subscribe?properties=${properties}&checkout=cancelled`,

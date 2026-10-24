@@ -9,6 +9,9 @@
 //   - a 15% New Zealand GST tax rate (exclusive or inclusive to match
 //     pricesIncludeGst), added to the subscription and to the one-off
 //     "add properties" invoices.
+//   - the founding member coupon (FOUNDING_OFFER in plans.ts): a fixed
+//     amount off every month, forever, added at checkout while the offer
+//     runs.
 //   - a Customer Portal configuration for updating the card, seeing
 //     invoices and cancelling (plan changes happen on the Billing page).
 //
@@ -43,7 +46,11 @@ async function main() {
 
   // Node runs this file directly (type stripping), so plans.ts is loaded by
   // its real file name.
-  const { HOST_TOOLS_PLAN: plan } = (await import(new URL("../lib/billing/plans.ts", import.meta.url).href)) as Plans;
+  const {
+    HOST_TOOLS_PLAN: plan,
+    FOUNDING_OFFER: founding,
+    FOUNDING_DISCOUNT: foundingDiscount,
+  } = (await import(new URL("../lib/billing/plans.ts", import.meta.url).href)) as Plans;
   const stripe = new Stripe(key, { apiVersion: "2026-08-26.dahlia" });
   const currency = plan.currency.toLowerCase();
   const first = Math.round(plan.firstPropertyPrice * 100);
@@ -114,6 +121,36 @@ async function main() {
       metadata: { app: APP },
     });
     console.log(`GST tax rate: created ${gst.id} (${percentage}%)`);
+  }
+
+  // Founding member coupon. Coupons can't change amount once made, so if
+  // the first-property price changes, the old coupon has to be deleted in
+  // the Dashboard (subscriptions already using it keep their discount).
+  const couponAmount = Math.round(foundingDiscount * 100);
+  let coupon: Stripe.Coupon | null = null;
+  try {
+    coupon = await stripe.coupons.retrieve(founding.couponId);
+  } catch (err) {
+    if (!(err instanceof Stripe.errors.StripeInvalidRequestError) || err.code !== "resource_missing") throw err;
+  }
+  if (coupon) {
+    if (coupon.amount_off !== couponAmount || coupon.currency !== currency || coupon.duration !== "forever") {
+      fail(
+        `Coupon ${coupon.id} exists but isn't ${plan.currency} ${foundingDiscount} off forever. Delete it in the Stripe Dashboard (Product catalogue > Coupons) and run this again.`
+      );
+    }
+    console.log(`Coupon: found ${coupon.id} (${plan.currency} ${foundingDiscount} off forever)`);
+  } else {
+    coupon = await stripe.coupons.create({
+      id: founding.couponId,
+      name: `${founding.name}: ${founding.percentOffFirstProperty}% off for life`,
+      amount_off: couponAmount,
+      currency,
+      duration: "forever",
+      applies_to: { products: [product.id] },
+      metadata: { app: APP },
+    });
+    console.log(`Coupon: created ${coupon.id} (${plan.currency} ${foundingDiscount} off forever)`);
   }
 
   // Customer Portal

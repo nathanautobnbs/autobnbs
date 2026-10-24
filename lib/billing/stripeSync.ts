@@ -10,6 +10,7 @@ import type Stripe from "stripe";
 import { supabaseRest } from "@/lib/cleaning/supabase";
 import type { SignedInUser } from "@/lib/supabase/server";
 import { GST_NUMBER_FIELD, gstNumberField, stripe } from "@/lib/stripe/server";
+import { FOUNDING_OFFER } from "./plans";
 import type { Subscription, SubscriptionStatus } from "./status";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -237,17 +238,45 @@ export function priceAmount(price: Stripe.Price, quantity: number): number {
   return total;
 }
 
+// The coupons on a subscription (the founding member one, normally). The
+// subscription lists only discount ids unless they're expanded.
+async function subscriptionCoupons(sub: Stripe.Subscription): Promise<Stripe.Coupon[]> {
+  if (!sub.discounts?.length) return [];
+  const discounts = sub.discounts.every((d) => typeof d !== "string")
+    ? (sub.discounts as Stripe.Discount[])
+    : ((await stripe().subscriptions.retrieve(sub.id, { expand: ["discounts.source.coupon"] })).discounts as Stripe.Discount[]);
+  const coupons: Stripe.Coupon[] = [];
+  for (const d of discounts) {
+    const c = d.source?.coupon;
+    if (c) coupons.push(typeof c === "string" ? await stripe().coupons.retrieve(c) : c);
+  }
+  return coupons;
+}
+
 // The subscription as the Billing page shows it.
 export async function describeSubscription(sub: Stripe.Subscription): Promise<Subscription> {
   const item = sub.items.data[0];
   const quantity = item.quantity ?? 1;
   const price = await loadPrice(item.price.id);
   const ends = endsAt(sub, item);
+  const coupons = await subscriptionCoupons(sub);
+  const gross = priceAmount(price, quantity);
+  // Amount-off coupons in the price's currency (the founding member one).
+  const amountOff = coupons
+    .filter((c) => c.amount_off && c.currency === price.currency)
+    .reduce((sum, c) => sum + (c.amount_off ?? 0), 0);
+  const total = Math.max(0, gross - amountOff);
+  const first = priceAmount(price, 1);
   return {
     status: profileStatus(sub.status),
     properties: quantity,
     slots: propertySlots(sub),
-    monthlyTotal: priceAmount(price, quantity) / 100,
+    monthlyTotal: total / 100,
+    prices: {
+      first: Math.max(0, first - amountOff) / 100,
+      additional: (priceAmount(price, 2) - first) / 100,
+    },
+    foundingMember: coupons.some((c) => c.id === FOUNDING_OFFER.couponId),
     nextBillingDate: sub.status === "canceled" || ends ? null : toNzDate(item.current_period_end),
     cancelAt: ends ? toNzDate(ends) : null,
   };

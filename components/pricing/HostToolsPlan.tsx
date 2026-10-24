@@ -5,11 +5,23 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import PropertyStepper from "@/components/pricing/PropertyStepper";
-import { HOST_TOOLS_PLAN, INCLUDED_TOOLS, formatPrice, gstLabel, monthlyTotal, priceBreakdown } from "@/lib/billing/plans";
+import {
+  FOUNDING_OFFER,
+  HOST_TOOLS_PLAN,
+  INCLUDED_TOOLS,
+  formatPrice,
+  gstLabel,
+  monthlyTotal,
+  priceBreakdown,
+} from "@/lib/billing/plans";
+import { FoundingOfferBanner, StruckPrice, useFoundingOffer } from "./FoundingOffer";
 
 // The self-managed plan: hosts run their own listings with our tools.
 export default function HostToolsPlan() {
   const [properties, setProperties] = useState(1);
+  // During the founding member week: the discounted price, with the normal
+  // one struck through.
+  const { active: founding, prices } = useFoundingOffer();
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -27,6 +39,8 @@ export default function HostToolsPlan() {
         </div>
       </AnimatedSection>
 
+      <FoundingOfferBanner className="mb-6" />
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <AnimatedSection delay={80}>
           <div className="relative rounded-2xl p-8 h-full flex flex-col bg-white border-2 border-gray-900 shadow-lg shadow-gray-900/10">
@@ -36,17 +50,24 @@ export default function HostToolsPlan() {
             <PropertyStepper id="host-tools-properties" value={properties} onChange={setProperties} />
 
             <div className="mt-8 mb-2 flex items-baseline gap-1.5 flex-wrap" aria-live="polite">
+              {founding && <StruckPrice amount={monthlyTotal(properties)} className="text-2xl" />}
               <span className="font-display font-extrabold text-5xl text-gray-900 tabular-nums">
-                {formatPrice(monthlyTotal(properties))}
+                {formatPrice(monthlyTotal(properties, prices))}
               </span>
               <span className="text-gray-500 text-sm font-medium">
                 {HOST_TOOLS_PLAN.currency} /month {gstLabel()}
               </span>
             </div>
-            <p className="text-gray-500 text-sm mb-6">{priceBreakdown(properties)}</p>
+            <p className="text-gray-500 text-sm mb-6">{priceBreakdown(properties, prices)}</p>
 
             <div className="flex-1 rounded-xl bg-gold-600 border border-pink-200 px-5 py-4 text-sm text-gray-900 leading-relaxed mb-8">
-              {formatPrice(HOST_TOOLS_PLAN.firstPropertyPrice)} for your first property, then{" "}
+              {founding && (
+                <>
+                  <StruckPrice amount={HOST_TOOLS_PLAN.firstPropertyPrice} />{" "}
+                </>
+              )}
+              {formatPrice(prices.first)} for your first property
+              {founding && ` (${FOUNDING_OFFER.percentOffFirstProperty}% off for life)`}, then{" "}
               {formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} for each extra property. Prices are per month in{" "}
               {HOST_TOOLS_PLAN.currency} {gstLabel()}.
             </div>

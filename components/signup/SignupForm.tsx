@@ -6,6 +6,7 @@ import { ArrowRight, CheckCircle, MailCheck } from "lucide-react";
 import GoogleButton, { OrDivider } from "@/components/auth/GoogleButton";
 import PasswordInput from "@/components/auth/PasswordInput";
 import { inputClass, labelClass, spinner, submitClass } from "@/components/auth/styles";
+import { StruckPrice, useFoundingOffer } from "@/components/pricing/FoundingOffer";
 import { HOST_TOOLS_PLAN, INCLUDED_TOOLS, formatPrice, gstLabel, monthlyTotal, priceBreakdown } from "@/lib/billing/plans";
 import { TERMS_VERSION } from "@/lib/legal";
 import { MIN_PASSWORD_LENGTH, signupSource } from "@/lib/signup/source";
@@ -19,6 +20,7 @@ export default function SignupForm({ initialProperties: properties }: { initialP
   const [error, setError] = useState("");
   const [checkEmail, setCheckEmail] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const { active: founding, prices } = useFoundingOffer();
   const agreeRef = useRef<HTMLInputElement>(null);
 
   // The form's own submit is stopped by the checkbox's `required`; Google
@@ -215,14 +217,19 @@ export default function SignupForm({ initialProperties: properties }: { initialP
           </span>
           <div className="flex items-baseline gap-1.5 flex-wrap" aria-live="polite">
             <span className="font-display font-extrabold text-4xl text-gray-900 tabular-nums">
-              {formatPrice(monthlyTotal(properties))}
+              {founding && (
+                <>
+                  <StruckPrice amount={monthlyTotal(properties)} className="text-2xl" />{" "}
+                </>
+              )}
+              {formatPrice(monthlyTotal(properties, prices))}
             </span>
             <span className="text-gray-500 text-sm font-medium">
               {HOST_TOOLS_PLAN.currency} /month {gstLabel()}
             </span>
           </div>
           <p className="text-gray-500 text-sm mt-1 mb-6">
-            {properties} {properties === 1 ? "property" : "properties"} · {priceBreakdown(properties)}
+            {properties} {properties === 1 ? "property" : "properties"} · {priceBreakdown(properties, prices)}
           </p>
           <p className="text-gray-500 text-xs -mt-4 mb-6">You&apos;ll choose your number of properties before paying.</p>
           <ul className="space-y-3 pt-5 border-t border-gray-900/10">

@@ -6,7 +6,16 @@ import { ArrowRight, CheckCircle, Info, Lock } from "lucide-react";
 import AccountMenu from "@/components/dashboard/AccountMenu";
 import { labelClass, spinner, submitClass } from "@/components/auth/styles";
 import PropertyStepper from "@/components/pricing/PropertyStepper";
-import { HOST_TOOLS_PLAN, INCLUDED_TOOLS, formatPrice, gstLabel, monthlyTotal, priceBreakdownWithGst } from "@/lib/billing/plans";
+import { FoundingOfferBanner, StruckPrice, useFoundingOffer } from "@/components/pricing/FoundingOffer";
+import {
+  FOUNDING_OFFER,
+  HOST_TOOLS_PLAN,
+  INCLUDED_TOOLS,
+  formatPrice,
+  gstLabel,
+  monthlyTotal,
+  priceBreakdownWithGst,
+} from "@/lib/billing/plans";
 import { startCheckout } from "@/lib/billing/source";
 
 // While Stripe's webhook catches up after a payment, the page reloads a
@@ -31,6 +40,9 @@ export default function SubscribeForm({
   const [error, setError] = useState("");
   const [gaveUp, setGaveUp] = useState(false);
   const tooFew = properties < minProperties;
+  // During the founding member week checkout adds the coupon, so the price
+  // shown here is the discounted one.
+  const { active: founding, prices } = useFoundingOffer();
 
   useEffect(() => {
     if (checkout !== "pending") {
@@ -76,6 +88,7 @@ export default function SubscribeForm({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+      <FoundingOfferBanner className="lg:col-span-5" />
       <div className="glass-card rounded-2xl p-8 lg:p-10 lg:col-span-3">
         <div className="flex items-start justify-between gap-4 flex-wrap mb-6">
           <h2 className="font-display font-bold text-gray-900 text-2xl">How many properties?</h2>
@@ -109,7 +122,12 @@ export default function SubscribeForm({
             }}
           />
           <p className="font-display font-extrabold text-3xl text-gray-900 tabular-nums" aria-live="polite">
-            {formatPrice(monthlyTotal(properties))}
+            {founding && (
+              <>
+                <StruckPrice amount={monthlyTotal(properties)} className="text-xl" />{" "}
+              </>
+            )}
+            {formatPrice(monthlyTotal(properties, prices))}
             <span className="text-sm font-sans font-medium text-gray-500">
               {" "}
               {HOST_TOOLS_PLAN.currency} /month {gstLabel()}
@@ -119,7 +137,7 @@ export default function SubscribeForm({
         <p className={`text-xs mb-8 ${tooFew ? "text-red-600" : "text-gray-400"}`}>
           {tooFew
             ? `You already have ${minProperties} properties saved, so your plan needs to cover at least ${minProperties}.`
-            : `${priceBreakdownWithGst(properties)} a month. You can add or remove properties anytime.`}
+            : `${priceBreakdownWithGst(properties, prices)} a month${founding ? `, with ${FOUNDING_OFFER.percentOffFirstProperty}% off your first property for life` : ""}. You can add or remove properties anytime.`}
         </p>
 
         {error && (
@@ -166,7 +184,12 @@ export default function SubscribeForm({
             {HOST_TOOLS_PLAN.name} plan
           </span>
           <p className="text-gray-700 text-sm mb-6">
-            {formatPrice(HOST_TOOLS_PLAN.firstPropertyPrice)} a month for your first property, then{" "}
+            {founding && (
+              <>
+                <StruckPrice amount={HOST_TOOLS_PLAN.firstPropertyPrice} />{" "}
+              </>
+            )}
+            {formatPrice(prices.first)} a month for your first property, then{" "}
             {formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} for each extra one, {gstLabel()}. Billed monthly
             in {HOST_TOOLS_PLAN.currency}; cancel anytime.
           </p>
