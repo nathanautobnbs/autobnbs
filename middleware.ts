@@ -19,6 +19,7 @@ const PROTECTED_APIS = [
   "/api/events",
   "/api/guest-replies",
   "/api/billing",
+  "/api/account",
 ];
 // Logged-in hosts skip these and go straight to the dashboard.
 const AUTH_PAGES = ["/login", "/signup", "/forgot-password"];

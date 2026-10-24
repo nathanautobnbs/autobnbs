@@ -29,6 +29,13 @@ create table if not exists public.profiles (
   property_limit integer not null default 1 check (property_limit between 0 and 1000)
 );
 
+-- Proof of consent: when the user agreed to the Terms of Service and
+-- Privacy Policy, and which version (TERMS_VERSION in lib/legal.ts).
+-- Null until they've agreed. Users can't change these; see accept_terms.
+alter table public.profiles
+  add column if not exists terms_accepted_at timestamptz,
+  add column if not exists terms_version text check (char_length(terms_version) <= 40);
+
 alter table public.profiles enable row level security;
 
 revoke all on table public.profiles from anon, authenticated;
@@ -47,8 +54,10 @@ create policy "Users update their own profile" on public.profiles
   using (id = (select auth.uid()))
   with check (id = (select auth.uid()));
 
--- A profile row for every new user. Email sign-ups pass name and
--- properties in the sign-up metadata; Google sign-ins supply full_name.
+-- A profile row for every new user. Email sign-ups pass name, properties
+-- and terms_version (the terms they ticked to agree to) in the sign-up
+-- metadata; Google sign-ins supply full_name, and their agreement is saved
+-- by /auth/callback through accept_terms below.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -58,13 +67,17 @@ as $$
 declare
   meta jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
   wanted text := meta ->> 'properties';
+  terms text := meta ->> 'terms_version';
+  agreed boolean := terms ~ '^[\w.-]{1,40}$';
 begin
-  insert into public.profiles (id, name, email, property_limit)
+  insert into public.profiles (id, name, email, property_limit, terms_accepted_at, terms_version)
   values (
     new.id,
     left(coalesce(nullif(trim(meta ->> 'name'), ''), nullif(trim(meta ->> 'full_name'), ''), ''), 100),
     left(coalesce(new.email, ''), 254),
-    case when wanted ~ '^\d{1,3}$' then least(50, greatest(1, wanted::integer)) else 1 end
+    case when wanted ~ '^\d{1,3}$' then least(50, greatest(1, wanted::integer)) else 1 end,
+    case when agreed then now() end,
+    case when agreed then terms end
   )
   on conflict (id) do nothing;
   return new;
@@ -97,6 +110,24 @@ create trigger on_auth_user_email_changed
 -- Trigger functions aren't meant to be called through the API.
 revoke execute on function public.handle_new_user() from public, anon, authenticated;
 revoke execute on function public.handle_user_email_change() from public, anon, authenticated;
+
+-- Records that a user agreed to a version of the terms, timed by the
+-- database. Only the server calls it (after Google sign-up, and when the
+-- dashboard asks a host to agree to changed terms), with the version it
+-- has checked against lib/legal.ts.
+create or replace function public.accept_terms(p_user_id uuid, p_version text)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.profiles
+  set terms_accepted_at = now(), terms_version = p_version
+  where id = p_user_id;
+$$;
+
+revoke execute on function public.accept_terms(uuid, text) from public, anon, authenticated;
+grant execute on function public.accept_terms(uuid, text) to service_role;
 
 -- Users who signed up before this file was run.
 insert into public.profiles (id, name, email)

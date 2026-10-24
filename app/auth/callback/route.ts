@@ -1,5 +1,7 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
+import { recordTermsAcceptance } from "@/lib/accounts/terms";
+import { TERMS_VERSION } from "@/lib/legal";
 import { safeNext } from "@/lib/supabase/redirects";
 import { serverSupabase } from "@/lib/supabase/server";
 
@@ -30,11 +32,11 @@ export async function GET(req: NextRequest) {
     const supabase = serverSupabase();
     // PKCE code: Google sign-in, and email links opened in the same browser.
     // token_hash: email templates that link here directly.
-    const { error } = code
+    const { data, error } = code
       ? await supabase.auth.exchangeCodeForSession(code)
       : tokenHash && type && OTP_TYPES.includes(type)
         ? await supabase.auth.verifyOtp({ type, token_hash: tokenHash })
-        : { error: new Error("missing code") };
+        : { data: null, error: new Error("missing code") };
     if (error) {
       console.error("Auth callback failed:", error.message);
       return fail(
@@ -42,6 +44,13 @@ export async function GET(req: NextRequest) {
           ? "That link didn't work. If you opened it in a different browser, open it where you signed up, or log in below."
           : "That link is invalid or has expired."
       );
+    }
+
+    // Google sign-up from the sign-up form, where the host ticked to agree
+    // to the terms. If saving it fails, the dashboard asks them again.
+    const userId = data?.user?.id;
+    if (userId && params.get("terms") === TERMS_VERSION) {
+      await recordTermsAcceptance(userId).catch((err) => console.error("Couldn't record terms acceptance:", err));
     }
   } catch (err) {
     console.error("Auth callback failed:", err);

@@ -1,4 +1,5 @@
 import { clampProperties } from "@/lib/billing/plans";
+import { TERMS_VERSION } from "@/lib/legal";
 import { browserSupabase } from "@/lib/supabase/browser";
 import { authCallbackUrl } from "@/lib/supabase/redirects";
 
@@ -34,14 +35,15 @@ export const supabaseSignupSource: SignupSource = {
       throw new Error(`Your password needs at least ${MIN_PASSWORD_LENGTH} characters.`);
     }
 
-    // name and properties go into the user's metadata; the database's
-    // handle_new_user trigger copies them into their profile row, where
-    // /subscribe picks up the number of properties.
+    // name, properties and the terms they agreed to go into the user's
+    // metadata; the database's handle_new_user trigger copies them into
+    // their profile row (with the time they agreed), where /subscribe picks
+    // up the number of properties.
     const { data, error } = await browserSupabase().auth.signUp({
       email,
       password: details.password,
       options: {
-        data: { name, properties: clampProperties(details.properties) },
+        data: { name, properties: clampProperties(details.properties), terms_version: TERMS_VERSION },
         emailRedirectTo: authCallbackUrl("/subscribe"),
       },
     });

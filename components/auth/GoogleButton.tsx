@@ -7,17 +7,20 @@ import { spinner } from "./styles";
 
 // Sends the host to Google, then back through /auth/callback to `next`.
 // canStart, if given, runs first; returning false stops here (the signup
-// form uses it to require agreeing to the terms).
+// form uses it to require agreeing to the terms). termsVersion: the terms
+// the host has agreed to, saved on their profile by /auth/callback.
 export default function GoogleButton({
   next = "/dashboard",
   label = "Continue with Google",
   onError,
   canStart,
+  termsVersion,
 }: {
   next?: string;
   label?: string;
   onError: (message: string) => void;
   canStart?: () => boolean;
+  termsVersion?: string;
 }) {
   const [loading, setLoading] = useState(false);
 
@@ -28,7 +31,7 @@ export default function GoogleButton({
     try {
       const { error } = await browserSupabase().auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: authCallbackUrl(next) },
+        options: { redirectTo: authCallbackUrl(next, termsVersion) },
       });
       if (error) throw error;
       // The browser is now on its way to Google.
