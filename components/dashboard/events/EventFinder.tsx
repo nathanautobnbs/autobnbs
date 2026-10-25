@@ -191,7 +191,7 @@ export default function EventFinder() {
         </div>
         {properties !== null && !hasProperties && (
           <p className="text-xs text-gray-500 mt-3">
-            Add a property in the Cleaning Scheduler to search around it in one click.
+            Add a property under Properties to search around it in one click.
           </p>
         )}
       </div>

@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
     if (properties < saved) {
       return NextResponse.json(
         {
-          error: `You have ${pluralProperties(saved)} saved. Delete ${saved - properties === 1 ? "one" : saved - properties} in the Cleaning Scheduler first, or keep a plan for ${saved}.`,
+          error: `You have ${pluralProperties(saved)} saved. Delete ${saved - properties === 1 ? "one" : saved - properties} under Properties first, or keep a plan for ${saved}.`,
         },
         { status: 409 }
       );

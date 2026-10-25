@@ -22,13 +22,13 @@ import { formatDate } from "@/lib/cleaning/dates";
 import {
   FOUNDING_OFFER,
   HOST_TOOLS_PLAN,
-  INCLUDED_TOOLS,
   formatPrice,
   gstLabel,
   monthlyTotal,
   priceBreakdownWithGst,
   priceWithGst,
 } from "@/lib/billing/plans";
+import { INCLUDED_TOOLS } from "@/lib/billing/includedTools";
 import { billingSource, type Subscription, type SubscriptionStatus } from "@/lib/billing/source";
 import { usageRepository, type AllUsage } from "@/lib/billing/usage";
 import { USAGE_METRICS, USAGE_METRIC_IDS, formatCount, type UsageMetric } from "@/lib/billing/usageLimits";

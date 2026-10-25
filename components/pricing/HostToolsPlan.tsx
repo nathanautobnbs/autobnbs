@@ -8,12 +8,12 @@ import PropertyStepper from "@/components/pricing/PropertyStepper";
 import {
   FOUNDING_OFFER_TAGLINE,
   HOST_TOOLS_PLAN,
-  INCLUDED_TOOLS,
   formatPrice,
   gstLabel,
   monthlyTotal,
   priceBreakdown,
 } from "@/lib/billing/plans";
+import { INCLUDED_TOOLS } from "@/lib/billing/includedTools";
 import { FoundingOfferBanner, FoundingPriceNote, SaleBadge, StandardPrice, useFoundingOffer } from "./FoundingOffer";
 
 // The self-managed plan: hosts run their own listings with our tools.

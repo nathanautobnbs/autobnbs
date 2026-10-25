@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, HelpCircle, Loader2, MessageCircle } from "lucide-react";
 import { cleaningRepository as repo } from "@/lib/cleaning/repository";
 import { buildJobs, buildStays, manualJobId } from "@/lib/cleaning/jobs";
-import type { Booking, Cleaner, CleaningData, CleaningJob, ManualJob, SchedulerProperty } from "@/lib/cleaning/types";
+import { saveProperty as savePropertyRow, syncPropertyCalendar } from "@/lib/cleaning/properties";
+import type { Cleaner, CleaningData, CleaningJob, ManualJob, SchedulerProperty } from "@/lib/cleaning/types";
 import JobsPanel, { type SendState } from "./JobsPanel";
 import PropertySettings, { type SyncState } from "./PropertySettings";
 import CleanersManager from "./CleanersManager";
@@ -59,15 +60,7 @@ export default function CleaningScheduler() {
       if (!property.icalUrl) return;
       setSync((s) => ({ ...s, [property.id]: { status: "syncing" } }));
       try {
-        const res = await fetch("/api/cleaning/ical", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: property.icalUrl }),
-        });
-        const json = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(json?.error || `Sync failed (${res.status}).`);
-        await repo.replaceBookings(property.id, json.bookings as Booking[]);
-        await repo.markPropertySynced(property.id, new Date().toISOString());
+        await syncPropertyCalendar(property);
         setSync((s) => ({ ...s, [property.id]: { status: "idle" } }));
       } catch (err) {
         setSync((s) => ({
@@ -93,12 +86,7 @@ export default function CleaningScheduler() {
   }, [data, syncProperty]);
 
   const saveProperty = (property: SchedulerProperty) =>
-    mutate(async () => {
-      const previous = data?.properties.find((p) => p.id === property.id);
-      // Cached bookings belong to the old calendar once the link changes.
-      if (previous && previous.icalUrl !== property.icalUrl) await repo.replaceBookings(property.id, []);
-      await repo.saveProperty(property);
-    });
+    mutate(() => savePropertyRow(property, data?.properties.find((p) => p.id === property.id)));
 
   const toggleDone = (job: CleaningJob) => {
     const current = data?.statuses[job.id];
@@ -303,6 +291,7 @@ export default function CleaningScheduler() {
         <PropertySettings
           properties={data.properties}
           cleaners={data.cleaners}
+          bookings={data.bookings}
           sync={sync}
           onSave={saveProperty}
           onDelete={(id) => mutate(() => repo.deleteProperty(id))}
@@ -348,7 +337,7 @@ export default function CleaningScheduler() {
   );
 }
 
-function ICalHelp() {
+export function ICalHelp() {
   return (
     <details className="group rounded-2xl bg-gold-600 border border-pink-200 px-6 py-4">
       <summary className="flex items-center gap-3 cursor-pointer list-none text-sm font-semibold text-gray-900">

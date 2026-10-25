@@ -16,12 +16,12 @@ import {
 import {
   FOUNDING_OFFER_TAGLINE,
   HOST_TOOLS_PLAN,
-  INCLUDED_TOOLS,
   formatPrice,
   gstLabel,
   monthlyTotal,
   priceBreakdownWithGst,
 } from "@/lib/billing/plans";
+import { INCLUDED_TOOLS } from "@/lib/billing/includedTools";
 import { startCheckout } from "@/lib/billing/source";
 
 // While Stripe's webhook catches up after a payment, the page reloads a

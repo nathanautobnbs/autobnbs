@@ -7,7 +7,8 @@ import GoogleButton, { OrDivider } from "@/components/auth/GoogleButton";
 import PasswordInput from "@/components/auth/PasswordInput";
 import { inputClass, labelClass, spinner, submitClass } from "@/components/auth/styles";
 import { FoundingPriceNote, SaleBadge, StandardPrice, useFoundingOffer } from "@/components/pricing/FoundingOffer";
-import { HOST_TOOLS_PLAN, INCLUDED_TOOLS, formatPrice, gstLabel, monthlyTotal, priceBreakdown } from "@/lib/billing/plans";
+import { HOST_TOOLS_PLAN, formatPrice, gstLabel, monthlyTotal, priceBreakdown } from "@/lib/billing/plans";
+import { INCLUDED_TOOLS } from "@/lib/billing/includedTools";
 import { TERMS_VERSION } from "@/lib/legal";
 import { MIN_PASSWORD_LENGTH, signupSource } from "@/lib/signup/source";
 

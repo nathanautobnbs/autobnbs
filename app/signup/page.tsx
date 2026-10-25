@@ -6,7 +6,7 @@ import { HOST_TOOLS_PLAN, clampProperties } from "@/lib/billing/plans";
 export const metadata: Metadata = {
   title: "Sign Up for Host Tools",
   description:
-    "Create your AutoBNBs Host Tools account and manage your Airbnb listings yourself with our cleaning, listing, photo, event and guest messaging tools.",
+    "Create your AutoBNBs Host Tools account and manage your Airbnb listings yourself with our cleaning, listing, photo, video and guest messaging tools.",
   robots: {
     index: false,
     follow: false,

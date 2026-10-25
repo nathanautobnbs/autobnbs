@@ -43,7 +43,7 @@ export default function ConnectionsPanel() {
         </ul>
         {GUEST_REPLIES_DEMO && !usingOwnProperties && (
           <p className="text-xs text-gray-500 mt-3">
-            These are sample properties. Add your own in the Cleaning Scheduler and they&apos;ll show here.
+            These are sample properties. Add your own under Properties and they&apos;ll show here.
           </p>
         )}
       </div>

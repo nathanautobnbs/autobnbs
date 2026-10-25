@@ -5,7 +5,8 @@ import type { EventQuery, LocalEvent, Place } from "./types";
 // Eventfinda for real, add an implementation that calls a server route
 // (the API key must stay server-side) which queries Eventfinda's events
 // endpoint by point + radius and date range, maps the results to
-// LocalEvent, and swap it in below — no component changes needed.
+// LocalEvent, and swap it in below — no component changes needed. Then
+// set EVENTS_LIVE in ./config.ts to true to show it.
 export interface EventSource {
   // Shown under the results, as Eventfinda's terms require.
   attribution: { name: string; url: string };

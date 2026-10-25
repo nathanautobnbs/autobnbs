@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   House,
   CalendarCheck,
@@ -10,11 +11,7 @@ import {
   PartyPopper,
   MessageSquareText,
   CreditCard,
-  Plus,
-  MapPin,
-  BedDouble,
-  Star,
-  Clock,
+  LifeBuoy,
   X,
   Loader2,
   Info,
@@ -36,7 +33,8 @@ import {
   useUnreadMessages,
   useUnreadTitle,
 } from "@/components/dashboard/cleaning/UnreadMessages";
-import { formatDate } from "@/lib/cleaning/dates";
+import PropertiesPanel from "@/components/dashboard/properties/PropertiesPanel";
+import { EVENTS_LIVE } from "@/lib/events/config";
 
 type SectionId =
   | "properties"
@@ -49,7 +47,7 @@ type SectionId =
   | "billing";
 
 const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string }[] = [
-  { id: "properties", label: "Properties", icon: House, blurb: "Your connected listings at a glance." },
+  { id: "properties", label: "Properties", icon: House, blurb: "Your properties, shared by every tool. Add, edit or remove them here." },
   { id: "cleaning", label: "Cleaning Scheduler", icon: CalendarCheck, blurb: "Auto-schedule cleaners around every check-out." },
   { id: "listing", label: "Listing Optimiser", icon: Sparkles, blurb: "Sharpen titles, descriptions and amenities to rank higher." },
   { id: "images", label: "Image Refinery", icon: ImageIcon, blurb: "Enhance and reorder listing photos for more clicks." },
@@ -57,46 +55,6 @@ const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string 
   { id: "events", label: "Event Finder", icon: PartyPopper, blurb: "Spot local events that drive demand near your properties." },
   { id: "guests", label: "AI Guest Replies", icon: MessageSquareText, blurb: "Let AI answer guest questions from your house info, and flag what needs you." },
   { id: "billing", label: "Billing", icon: CreditCard, blurb: "Your Host Tools plan, usage and payment details." },
-];
-
-type Property = {
-  id: number;
-  name: string;
-  location: string;
-  bedrooms: number;
-  rating: number;
-  nextCheckIn: string | null; // YYYY-MM-DD
-  status: "Active" | "Paused";
-};
-
-const initialProperties: Property[] = [
-  {
-    id: 1,
-    name: "Harbour View Loft",
-    location: "Lyttelton, Canterbury",
-    bedrooms: 2,
-    rating: 4.92,
-    nextCheckIn: "2024-09-27",
-    status: "Active",
-  },
-  {
-    id: 2,
-    name: "Riverside Garden Cottage",
-    location: "Riccarton, Christchurch",
-    bedrooms: 3,
-    rating: 4.85,
-    nextCheckIn: "2024-09-30",
-    status: "Active",
-  },
-  {
-    id: 3,
-    name: "Alpine Retreat",
-    location: "Queenstown, Otago",
-    bedrooms: 4,
-    rating: 4.97,
-    nextCheckIn: null,
-    status: "Paused",
-  },
 ];
 
 export default function Dashboard({
@@ -125,7 +83,7 @@ export default function Dashboard({
         if (result.status === "imported") {
           setNotice(
             result.skippedProperties > 0
-              ? `We've moved the properties, cleaners and settings saved in this browser into your account. ${result.skippedProperties} ${result.skippedProperties === 1 ? "property was" : "properties were"} left out because your plan covers ${propertyLimit}. To add ${result.skippedProperties === 1 ? "it" : "them"}, raise your plan in Billing, then add ${result.skippedProperties === 1 ? "it" : "them"} in the Cleaning Scheduler.`
+              ? `We've moved the properties, cleaners and settings saved in this browser into your account. ${result.skippedProperties} ${result.skippedProperties === 1 ? "property was" : "properties were"} left out because your plan covers ${propertyLimit}. To add ${result.skippedProperties === 1 ? "it" : "them"}, raise your plan in Billing, then add ${result.skippedProperties === 1 ? "it" : "them"} under Properties.`
               : "We've moved the properties, cleaners and settings saved in this browser into your account."
           );
         }
@@ -230,6 +188,15 @@ function DashboardContent({
                 >
                   <Icon size={18} className="shrink-0" />
                   {label}
+                  {id === "events" && !EVENTS_LIVE && (
+                    <span
+                      className={`ml-auto text-[10px] font-display font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full ${
+                        active === id ? "bg-white/20 text-white" : "bg-gray-900/8 text-gray-500"
+                      }`}
+                    >
+                      Soon
+                    </span>
+                  )}
                   {(badges[id]?.count ?? 0) > 0 && (
                     <span className="ml-auto flex items-center">
                       <span className="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white" aria-hidden />
@@ -241,6 +208,13 @@ function DashboardContent({
                   )}
                 </button>
               ))}
+              <Link
+                href="/help"
+                className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-200 text-gray-700 hover:bg-gold-600 hover:text-gray-900 lg:mt-2 lg:border-t lg:border-gray-900/10 lg:rounded-t-none"
+              >
+                <LifeBuoy size={18} className="shrink-0" />
+                Help
+              </Link>
             </nav>
           </aside>
 
@@ -263,7 +237,15 @@ function DashboardContent({
               ) : active === "walkthrough" ? (
                 <WalkthroughBuilder />
               ) : active === "events" ? (
-                <EventFinder />
+                EVENTS_LIVE ? (
+                  <EventFinder />
+                ) : (
+                  <ComingSoon
+                    icon={PartyPopper}
+                    label="Live events from Eventfinda"
+                    blurb="Soon you'll see concerts, sports, festivals and conferences near your properties, with the busiest dates highlighted so you can plan your pricing and availability. It'll be part of your plan at no extra cost."
+                  />
+                )
               ) : active === "guests" ? (
                 <GuestReplies />
               ) : active === "billing" ? (
@@ -276,129 +258,6 @@ function DashboardContent({
         </div>
       </div>
     </section>
-  );
-}
-
-function PropertiesPanel() {
-  const [properties, setProperties] = useState(initialProperties);
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [location, setLocation] = useState("");
-
-  const addProperty = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setProperties((prev) => [
-      ...prev,
-      {
-        id: Date.now(),
-        name: name.trim(),
-        location: location.trim() || "Location not set",
-        bedrooms: 1,
-        rating: 0,
-        nextCheckIn: null,
-        status: "Paused",
-      },
-    ]);
-    setName("");
-    setLocation("");
-    setAdding(false);
-  };
-
-  return (
-    <>
-      <div className="flex items-center justify-between mb-5">
-        <p className="text-gray-600 text-sm">
-          {properties.length} {properties.length === 1 ? "property" : "properties"}
-        </p>
-        {!adding && (
-          <button
-            onClick={() => setAdding(true)}
-            className="inline-flex items-center gap-2 bg-gray-900 text-white font-display font-semibold text-sm px-5 py-2.5 rounded-full shadow-md hover:bg-gray-800 hover:scale-105 transition-all duration-200"
-          >
-            <Plus size={16} />
-            Add property
-          </button>
-        )}
-      </div>
-
-      {adding && (
-        <form
-          onSubmit={addProperty}
-          className="glass-card rounded-2xl p-6 mb-5 flex flex-col sm:flex-row gap-3 sm:items-end"
-        >
-          <label className="flex-1 text-sm">
-            <span className="block text-gray-600 font-medium mb-1.5">Property name</span>
-            <input
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Beachside Bach"
-              className="w-full rounded-xl border border-pink-200 px-4 py-2.5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900/20"
-            />
-          </label>
-          <label className="flex-1 text-sm">
-            <span className="block text-gray-600 font-medium mb-1.5">Location</span>
-            <input
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              placeholder="e.g. Kaikōura, Canterbury"
-              className="w-full rounded-xl border border-pink-200 px-4 py-2.5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900/20"
-            />
-          </label>
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              className="bg-gray-900 text-white font-display font-semibold text-sm px-5 py-2.5 rounded-full hover:bg-gray-800 transition-colors"
-            >
-              Save
-            </button>
-            <button
-              type="button"
-              onClick={() => setAdding(false)}
-              className="p-2.5 rounded-full text-gray-500 hover:bg-gold-600 hover:text-gray-900 transition-colors"
-              aria-label="Cancel"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </form>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-        {properties.map((p) => (
-          <div key={p.id} className="glass-card rounded-2xl p-6 flex flex-col">
-            <div className="h-28 rounded-xl bg-gold-gradient mb-5 flex items-center justify-center">
-              <House size={32} className="text-gray-900/40" />
-            </div>
-            <div className="flex items-start justify-between gap-3 mb-1">
-              <h3 className="font-display font-bold text-lg text-gray-900 leading-snug">{p.name}</h3>
-              <span
-                className={`shrink-0 text-xs font-display font-semibold px-2.5 py-1 rounded-full ${
-                  p.status === "Active" ? "bg-gray-900 text-white" : "bg-gray-900/8 text-gray-600"
-                }`}
-              >
-                {p.status}
-              </span>
-            </div>
-            <p className="flex items-center gap-1.5 text-gray-500 text-sm mb-4">
-              <MapPin size={14} /> {p.location}
-            </p>
-            <div className="mt-auto pt-4 section-divider grid grid-cols-3 gap-2 text-xs text-gray-600">
-              <span className="flex items-center gap-1.5">
-                <BedDouble size={14} /> {p.bedrooms} bd
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Star size={14} /> {p.rating ? p.rating.toFixed(2) : "New"}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Clock size={14} /> {p.nextCheckIn ? formatDate(p.nextCheckIn) : "—"}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
-    </>
   );
 }
 

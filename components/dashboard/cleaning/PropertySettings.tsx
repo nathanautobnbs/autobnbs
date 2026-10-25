@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   AlertCircle,
   ArrowUpCircle,
+  CalendarDays,
   CheckCircle2,
   House,
   Link2,
@@ -16,10 +17,11 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { Cleaner, SchedulerProperty } from "@/lib/cleaning/types";
+import type { Booking, Cleaner, SchedulerProperty } from "@/lib/cleaning/types";
 import { validateICalUrl } from "@/lib/cleaning/icalUrl";
+import { nextCheckIn } from "@/lib/cleaning/properties";
 import { HOST_TOOLS_PLAN, formatPrice, gstLabel } from "@/lib/billing/plans";
-import { formatDateTime } from "@/lib/cleaning/dates";
+import { formatDate, formatDateTime, todayISO } from "@/lib/cleaning/dates";
 import { iconButton, inputClass, labelClass, primaryButton, secondaryButton, sectionHeading, smallButton } from "./ui";
 
 export type SyncState = { status: "idle" | "syncing" | "error"; error?: string };
@@ -38,6 +40,7 @@ function syncedAgo(iso: string): string {
 export default function PropertySettings({
   properties,
   cleaners,
+  bookings,
   sync,
   onSave,
   onDelete,
@@ -47,6 +50,8 @@ export default function PropertySettings({
 }: {
   properties: SchedulerProperty[];
   cleaners: Cleaner[];
+  // Synced bookings by property id, for each property's next check-in.
+  bookings: Record<string, Booking[]>;
   sync: Record<string, SyncState>;
   onSave: (property: SchedulerProperty) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
@@ -59,6 +64,7 @@ export default function PropertySettings({
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const atLimit = properties.length >= propertyLimit;
+  const today = todayISO();
 
   const startEdit = (p: SchedulerProperty | null) => {
     setDraft(
@@ -103,7 +109,12 @@ export default function PropertySettings({
   return (
     <div className="glass-card rounded-2xl p-6">
       <div className="flex items-center justify-between gap-3 mb-4">
-        <h3 className={sectionHeading}>Properties</h3>
+        <h3 className={sectionHeading}>
+          Properties{" "}
+          <span className="font-sans font-normal text-sm text-gray-500">
+            {properties.length} of {propertyLimit} on your plan
+          </span>
+        </h3>
         {!draft && !atLimit && (
           <button onClick={() => startEdit(null)} className={secondaryButton}>
             <Plus size={15} /> Add property
@@ -210,6 +221,15 @@ export default function PropertySettings({
                       <Link2 size={12} className="shrink-0" />
                       {p.icalUrl ? <span className="truncate">{p.icalUrl}</span> : "No iCal link yet"}
                     </p>
+                    {p.icalUrl && (
+                      <p className="flex items-center gap-1.5 text-xs text-gray-500 mt-0.5">
+                        <CalendarDays size={12} className="shrink-0" />
+                        {(() => {
+                          const next = nextCheckIn(bookings[p.id], today);
+                          return next ? `Next check-in ${formatDate(next)}` : "No upcoming check-ins";
+                        })()}
+                      </p>
+                    )}
                   </div>
                   {confirmDelete === p.id ? (
                     <div className="flex items-center gap-1.5 shrink-0">
