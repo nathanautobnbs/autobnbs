@@ -15,6 +15,8 @@ export type GuestMessage = {
   sender: MessageSender;
   text: string;
   sentAt: string; // ISO timestamp
+  // Recorded while sending to Hospitable was off: the guest never got it.
+  testMode?: boolean;
 };
 
 // A reply the AI wrote in "Approve first" mode, waiting for the host.
@@ -83,6 +85,25 @@ export type GuestRepliesSnapshot = {
   conversations: Conversation[]; // most recent activity first
   unanswered: UnansweredQuestion[];
   stats: ReplyStats;
+};
+
+// What /api/guest-replies returns: the host's Hospitable-linked
+// properties and their conversations. The Hospitable source turns it into
+// a snapshot over the host's scheduler properties.
+export type GuestRepliesInbox = {
+  linkedPropertyIds: string[];
+  conversations: Conversation[];
+  unanswered: UnansweredQuestion[];
+  stats: ReplyStats;
+};
+
+// The admin page's data (/api/admin/hospitable).
+export type AdminHospitableData = {
+  // Whether replies really reach guests (HOSPITABLE_SEND_MESSAGES).
+  sendingEnabled: boolean;
+  hospitableProperties: { id: string; name: string; address: string }[];
+  hosts: { id: string; name: string; email: string; properties: { id: string; name: string }[] }[];
+  links: { hospitable_property_id: string; hospitable_name: string; user_id: string; property_id: string; linked_at: string }[];
 };
 
 // The guide the AI answers guests from. One per property; every field is

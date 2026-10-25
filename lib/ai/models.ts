@@ -21,6 +21,9 @@ export const AI_MODELS = {
   // Walkthrough Builder: checks each photo for people and labels the room.
   // Free tier. (Was anthropic/claude-sonnet-5.)
   walkthroughPhotoCheck: "openai/gpt-5.2",
+  // AI Guest Replies: answers guests from the house info, or flags them.
+  // Free tier.
+  guestReplies: "openai/gpt-5.2",
 
   // Walkthrough Builder video: Dreamina Seedance 2.5 (BytePlus).
   walkthroughVideo: "dreamina-seedance-2-5-260628",

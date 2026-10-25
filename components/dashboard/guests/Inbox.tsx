@@ -298,6 +298,7 @@ function Bubble({ message: m, guestName }: { message: GuestMessage; guestName: s
       <p className="mt-1 px-1 text-[11px] text-gray-500 inline-flex items-center gap-1.5">
         {m.sender === "ai" && <AITag />}
         {m.sender === "guest" ? guestName : m.sender === "ai" ? "Sent by AI" : "You"} · {formatDateTime(m.sentAt)}
+        {m.testMode && <span className="text-amber-700 font-medium">· Test mode, not sent to the guest</span>}
       </p>
     </div>
   );

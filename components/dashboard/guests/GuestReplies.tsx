@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertCircle, BookOpen, Clock, Hourglass, Inbox as InboxIcon, Loader2, MessageSquareText, PlugZap, Settings2, type LucideIcon } from "lucide-react";
+import { GUEST_REPLIES_DEMO } from "@/lib/guest-replies/source";
 import { inputClass } from "../cleaning/ui";
 import { useGuestReplies } from "./GuestRepliesContext";
 import Inbox from "./Inbox";
@@ -116,9 +117,11 @@ export default function GuestReplies() {
         <ConnectionsPanel />
       )}
 
-      <p className="text-xs text-gray-400 text-center">
-        Guest messages are sample data for now. Replies you send here aren&apos;t sent to guests yet.
-      </p>
+      {GUEST_REPLIES_DEMO && (
+        <p className="text-xs text-gray-400 text-center">
+          Guest messages are sample data for now. Replies you send here aren&apos;t sent to guests yet.
+        </p>
+      )}
     </div>
   );
 }

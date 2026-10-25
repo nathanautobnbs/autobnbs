@@ -9,7 +9,7 @@ import type {
   UnansweredQuestion,
 } from "./types";
 
-// Stand-in data until Hospitable is connected. The guests and messages are
+// Demo data (NEXT_PUBLIC_GUEST_REPLIES_DEMO=true). The guests and messages are
 // made up, spread over the host's own Cleaning Scheduler properties: every
 // property but the last shows as connected (so the setup guide has
 // something to show), and conversations are shared across the connected

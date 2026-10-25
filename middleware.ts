@@ -7,7 +7,8 @@ import { publicSupabaseConfig } from "@/lib/supabase/config";
 // /cleaning/chat and the APIs those call) stay public: their signed email
 // links are what authorise them.
 // /subscribe: choosing a plan and paying, once logged in.
-const PROTECTED_PAGES = ["/dashboard", "/subscribe"];
+// /admin: signed in here; the pages also check the account is an admin.
+const PROTECTED_PAGES = ["/dashboard", "/subscribe", "/admin"];
 const PROTECTED_APIS = [
   "/api/cleaning/ical",
   "/api/cleaning/send",
@@ -20,7 +21,10 @@ const PROTECTED_APIS = [
   "/api/guest-replies",
   "/api/billing",
   "/api/account",
+  "/api/admin",
 ];
+// Not listed, so public: /api/hospitable/webhook (Hospitable calls it,
+// with the secret in its URL).
 // Logged-in hosts skip these and go straight to the dashboard.
 const AUTH_PAGES = ["/login", "/signup", "/forgot-password"];
 

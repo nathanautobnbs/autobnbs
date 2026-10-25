@@ -1,12 +1,10 @@
 import { dummyGuestRepliesSource } from "./dummy";
+import { hospitableGuestRepliesSource } from "./hospitableSource";
 import type { GuestRepliesSnapshot, PropertyRef } from "./types";
 
 // Everything the guest inbox reads or sends goes through this interface.
-// To use Hospitable (which relays to Airbnb), add an implementation that
-// calls server routes holding the Hospitable token: properties for the
-// connection states, reservations + messages for the conversations, and
-// its send-message endpoint for replies. Then swap it in below; no
-// component changes needed.
+// The live one is Hospitable (./hospitableSource), which relays Airbnb
+// messages; the made-up one (./dummy) is for demos.
 //
 // House info and AI settings aren't here: they're the host's own data, kept
 // in ./repository.
@@ -29,4 +27,10 @@ export interface GuestRepliesSource {
   subscribe(listener: () => void): () => void;
 }
 
-export const guestRepliesSource: GuestRepliesSource = dummyGuestRepliesSource;
+// NEXT_PUBLIC_GUEST_REPLIES_DEMO=true shows the made-up guests instead of
+// Hospitable (set at build time).
+export const GUEST_REPLIES_DEMO = process.env.NEXT_PUBLIC_GUEST_REPLIES_DEMO === "true";
+
+export const guestRepliesSource: GuestRepliesSource = GUEST_REPLIES_DEMO
+  ? dummyGuestRepliesSource
+  : hospitableGuestRepliesSource;

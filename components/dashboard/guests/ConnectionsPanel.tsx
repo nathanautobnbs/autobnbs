@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, CheckCircle2, Copy, House, PlugZap } from "lucide-react";
 import { sectionHeading, smallButton } from "../cleaning/ui";
+import { GUEST_REPLIES_DEMO } from "@/lib/guest-replies/source";
 import { CO_HOST_EMAIL } from "@/lib/legal";
 import { useGuestReplies } from "./GuestRepliesContext";
 
@@ -40,7 +41,7 @@ export default function ConnectionsPanel() {
             );
           })}
         </ul>
-        {!usingOwnProperties && (
+        {GUEST_REPLIES_DEMO && !usingOwnProperties && (
           <p className="text-xs text-gray-500 mt-3">
             These are sample properties. Add your own in the Cleaning Scheduler and they&apos;ll show here.
           </p>
