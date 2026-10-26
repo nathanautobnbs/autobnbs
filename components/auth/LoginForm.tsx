@@ -6,6 +6,7 @@ import { ArrowRight } from "lucide-react";
 import { browserSupabase } from "@/lib/supabase/browser";
 import { authCallbackUrl } from "@/lib/supabase/redirects";
 import GoogleButton, { OrDivider } from "./GoogleButton";
+import { GOOGLE_AUTH_ENABLED } from "@/lib/supabase/config";
 import PasswordInput from "./PasswordInput";
 import { inputClass, labelClass, spinner, submitClass } from "./styles";
 
@@ -54,8 +55,12 @@ export default function LoginForm({ next, initialError }: { next: string; initia
 
   return (
     <div className="glass-card rounded-2xl p-8">
-      <GoogleButton next={next} onError={setError} />
-      <OrDivider />
+      {GOOGLE_AUTH_ENABLED && (
+        <>
+          <GoogleButton next={next} onError={setError} />
+          <OrDivider />
+        </>
+      )}
 
       <form onSubmit={handleSubmit}>
         <div className="mb-5">

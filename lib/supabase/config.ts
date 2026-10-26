@@ -20,3 +20,9 @@ export function requirePublicSupabaseConfig(): { url: string; key: string } {
   if (!config) throw new AuthNotConfiguredError();
   return config;
 }
+
+// false: launch with email and password only; the "Continue with Google" /
+// "Sign up with Google" buttons are hidden. Set to true once the Google
+// provider is enabled in Supabase and the Google OAuth app is published.
+// /auth/callback handles Google sign-ins either way.
+export const GOOGLE_AUTH_ENABLED = false;

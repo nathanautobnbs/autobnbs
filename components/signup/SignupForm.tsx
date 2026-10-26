@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle, MailCheck } from "lucide-react";
 import GoogleButton, { OrDivider } from "@/components/auth/GoogleButton";
+import { GOOGLE_AUTH_ENABLED } from "@/lib/supabase/config";
 import PasswordInput from "@/components/auth/PasswordInput";
 import { inputClass, labelClass, spinner, submitClass } from "@/components/auth/styles";
 import { FoundingPriceNote, SaleBadge, StandardPrice, useFoundingOffer } from "@/components/pricing/FoundingOffer";
@@ -84,14 +85,18 @@ export default function SignupForm({ initialProperties: properties }: { initialP
       <form onSubmit={handleSubmit} className="glass-card rounded-2xl p-8 lg:p-10 lg:col-span-3">
         <h2 className="font-display font-bold text-gray-900 text-2xl mb-6">Create your account</h2>
 
-        <GoogleButton
-          label="Sign up with Google"
-          next={`/subscribe?properties=${properties}`}
-          onError={setError}
-          canStart={confirmAgreed}
-          termsVersion={TERMS_VERSION}
-        />
-        <OrDivider />
+        {GOOGLE_AUTH_ENABLED && (
+          <>
+            <GoogleButton
+              label="Sign up with Google"
+              next={`/subscribe?properties=${properties}`}
+              onError={setError}
+              canStart={confirmAgreed}
+              termsVersion={TERMS_VERSION}
+            />
+            <OrDivider />
+          </>
+        )}
 
         <div className="mb-5">
           <label htmlFor="name" className={labelClass}>
