@@ -79,13 +79,15 @@ export default function Hero() {
             </p>
           </div>
 
-          {/* The two paths */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6 max-w-5xl mx-auto text-left">
+          {/* The two paths. From md up each card spans the same seven rows
+              (subgrid), so titles, paragraphs, checklists and buttons line up. */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6 md:gap-y-0 lg:gap-y-0 max-w-5xl mx-auto text-left">
             <PathCard
               path="management"
               icon={KeyRound}
               title="We'll manage it for you"
               body="Just got a property, or never listed before? We set it up and run it end to end, on commission."
+              howItWorks="Book a free property audit and we'll show you what your place could earn. If it's a fit, we set up your listing, pricing and photos, then handle every guest message, booking and clean. You get paid, we take a commission only when you earn."
               points={["Listing, pricing, guests and cleaning handled", "No upfront fees, no lock-in", "Paid only when you earn"]}
               cta={{ href: "/contact?interest=management", label: "See What Your Property Can Earn" }}
               secondary={{ href: "/services", label: "How management works" }}
@@ -95,6 +97,7 @@ export default function Hero() {
               icon={SlidersHorizontal}
               title="Automate it, stay in control"
               body="Your listing works. Keep running it your way, and hand the repetitive jobs to Host Tools."
+              howItWorks="Sign up, add your property and link your Airbnb calendar. Our tools book your cleaners around every check-out, draft replies to everyday guest questions, and upgrade your listing, photos and video. You approve what matters and stay in full control."
               points={["Cleaners booked around every check-out", "AI replies to everyday guest questions", "A sharper listing, photos and video tour"]}
               cta={{ href: "/host-tools", label: "Explore Host Tools" }}
               secondary={{ href: "/pricing#host-tools", label: <>Pricing from <FromPrice /></> }}
@@ -114,6 +117,7 @@ function PathCard({
   icon: Icon,
   title,
   body,
+  howItWorks,
   points,
   cta,
   secondary,
@@ -122,6 +126,8 @@ function PathCard({
   icon: LucideIcon;
   title: string;
   body: string;
+  // A short "How it works:" paragraph, under the description.
+  howItWorks: string;
   points: string[];
   cta: { href: string; label: string };
   secondary: { href: string; label: React.ReactNode };
@@ -131,7 +137,7 @@ function PathCard({
   const host = path === "host-tools";
   return (
     <div
-      className={`group relative rounded-3xl p-7 sm:p-8 flex flex-col shadow-2xl transition-transform duration-300 hover:-translate-y-1 ${
+      className={`group relative rounded-3xl p-7 sm:p-8 flex flex-col md:grid md:grid-cols-[minmax(0,1fr)] md:grid-rows-subgrid md:row-span-7 shadow-2xl transition-transform duration-300 hover:-translate-y-1 ${
         host ? "bg-host text-gray-900 shadow-gray-900/20" : "bg-gold-600 text-gray-900 shadow-gray-900/15"
       }`}
     >
@@ -144,7 +150,10 @@ function PathCard({
         </span>
       </div>
       <h2 className="font-display font-extrabold text-2xl sm:text-3xl tracking-tight leading-tight mb-3">{title}</h2>
-      <p className="text-sm sm:text-base leading-relaxed mb-6 text-gray-700">{body}</p>
+      <p className="text-sm sm:text-base leading-relaxed mb-4 text-gray-700">{body}</p>
+      <p className="text-xs sm:text-sm leading-relaxed mb-6 text-gray-700">
+        <strong className="font-semibold text-gray-900">How it works:</strong> {howItWorks}
+      </p>
       <ul className="space-y-2.5 mb-8 flex-1">
         {points.map((p) => (
           <li key={p} className="flex items-start gap-2.5 text-sm">
@@ -155,7 +164,7 @@ function PathCard({
       </ul>
       <Link
         href={cta.href}
-        className="inline-flex items-center justify-center gap-2 font-display font-bold text-[13px] sm:text-base px-4 sm:px-6 py-3.5 rounded-full whitespace-nowrap transition-all duration-200 hover:scale-[1.02] bg-gray-900 text-white hover:bg-gray-800"
+        className="inline-flex items-center justify-center gap-2 text-center font-display font-bold text-[13px] sm:text-base px-4 sm:px-6 py-3.5 rounded-full whitespace-nowrap md:whitespace-normal lg:whitespace-nowrap transition-all duration-200 hover:scale-[1.02] bg-gray-900 text-white hover:bg-gray-800"
       >
         {cta.label}
         <ArrowRight size={17} className="group-hover:translate-x-0.5 transition-transform" />
