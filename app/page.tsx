@@ -6,18 +6,19 @@ import Testimonials from "@/components/home/Testimonials";
 import HomePricing from "@/components/home/HomePricing";
 import HomeFAQ from "@/components/home/HomeFAQ";
 import HomeCTA from "@/components/home/HomeCTA";
+import HomeHostTools from "@/components/home/HomeHostTools";
 
 export const metadata: Metadata = {
-  title: { absolute: "AutoBNBs — Airbnb Property Management Service" },
+  title: { absolute: "AutoBNBs: Airbnb Management & Host Tools" },
   description:
-    "AutoBNBs manages your Airbnb property end-to-end — listing, pricing, guests & cleaning. No upfront fees. Get a free property audit today.",
+    "New to Airbnb? AutoBNBs sets up and manages your property for you, with no upfront fees. Already hosting? Host Tools automates cleaning, guest replies and listing upgrades while you stay in control.",
   alternates: {
     canonical: 'https://autobnbs.com',
   },
   openGraph: {
-    title: "AutoBNBs — Airbnb Property Management Service",
+    title: "AutoBNBs: Airbnb Management & Host Tools",
     description:
-      "AutoBNBs manages your Airbnb property end-to-end — listing, pricing, guests & cleaning. No upfront fees. Get a free property audit today.",
+      "New to Airbnb? AutoBNBs sets up and manages your property for you, with no upfront fees. Already hosting? Host Tools automates cleaning, guest replies and listing upgrades while you stay in control.",
     url: 'https://autobnbs.com',
     images: [{ url: '/logoman.png' }],
   },
@@ -31,6 +32,7 @@ export default function Home() {
       <HowItWorksHome />
       <Testimonials />
       <HomePricing />
+      <HomeHostTools />
       <HomeFAQ />
       <HomeCTA />
     </>

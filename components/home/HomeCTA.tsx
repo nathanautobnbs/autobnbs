@@ -52,9 +52,16 @@ export default function HomeCTA() {
               href="/services"
               className="inline-flex items-center justify-center gap-2 bg-gray-900/10 border border-gray-900/20 text-gray-900 font-display font-semibold text-base px-8 py-4 rounded-full hover:bg-gray-900/15 transition-all duration-200"
             >
-              Explore Our Services
+              How Management Works
             </Link>
           </div>
+
+          <p className="mt-10 text-gray-700 text-sm">
+            Already hosting and happy running it yourself?{" "}
+            <Link href="/host-tools" className="font-display font-semibold text-gray-900 underline underline-offset-4">
+              Explore Host Tools
+            </Link>
+          </p>
         </AnimatedSection>
       </div>
     </section>

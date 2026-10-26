@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
+import { HOST_TOOLS_PLAN, priceWithGst } from "@/lib/billing/plans";
 
 const faqs = [
   {
@@ -9,7 +10,11 @@ const faqs = [
   },
   {
     q: "How much does AutoBNBs charge?",
-    a: "We charge a simple percentage of your booking revenue — 15% for the Basic plan and 20% for Pro. No upfront costs, no retainers, no surprises.",
+    a: `Management is a simple percentage of your booking revenue: 15% for the Basic plan and 20% for Pro, with no upfront costs or retainers. Host Tools, for hosts who run their own listing, is a flat ${priceWithGst(HOST_TOOLS_PLAN.firstPropertyPrice)} a month for your first property and ${priceWithGst(HOST_TOOLS_PLAN.additionalPropertyPrice)} for each extra one.`,
+  },
+  {
+    q: "I already host on Airbnb. Do I have to hand my listing over?",
+    a: "No. That's what Host Tools is for. You keep your Airbnb account and run your listing your way, and our tools book your cleaners, answer everyday guest questions and sharpen your listing and photos. Cancel anytime.",
   },
   {
     q: "Do I pay anything upfront?",
