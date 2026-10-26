@@ -12,7 +12,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
       url: 'https://autobnbs.com/services',
       lastModified: new Date(),
       changeFrequency: 'monthly',
-      priority: 0.8,
+      priority: 0.9,
+    },
+    {
+      url: 'https://autobnbs.com/host-tools',
+      lastModified: new Date(),
+      changeFrequency: 'weekly',
+      priority: 0.9,
     },
     {
       url: 'https://autobnbs.com/how-it-works',

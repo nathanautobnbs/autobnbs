@@ -20,11 +20,11 @@ const plusJakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   metadataBase: new URL('https://autobnbs.com'),
   title: {
-    default: "AutoBNBs — Airbnb Property Management",
+    default: "AutoBNBs: Airbnb Management & Host Tools",
     template: "%s | AutoBNBs",
   },
   description:
-    "AutoBNBs manages your short-term rental property end-to-end. Listing, dynamic pricing, guest communication & cleaning — all handled. Earn passive income from your Airbnb.",
+    "AutoBNBs helps every Airbnb host. We manage properties end to end for new hosts, and Host Tools automates cleaning, guest replies and listing upgrades for hosts who'd rather stay in control.",
   keywords: [
     "Airbnb management service",
     "short-term rental management",
@@ -33,28 +33,31 @@ export const metadata: Metadata = {
     "Airbnb automation",
     "passive income Airbnb",
     "property management for Airbnb hosts",
+    "Airbnb host tools",
+    "Airbnb cleaning scheduler",
+    "AI guest replies Airbnb",
   ],
   openGraph: {
     type: "website",
     locale: "en",
     siteName: "AutoBNBs",
-    title: "AutoBNBs — Airbnb Property Management",
+    title: "AutoBNBs: Airbnb Management & Host Tools",
     description:
-      "AutoBNBs manages your short-term rental property end-to-end. Listing, dynamic pricing, guest communication & cleaning — all handled. Earn passive income from your Airbnb.",
+      "AutoBNBs helps every Airbnb host. We manage properties end to end for new hosts, and Host Tools automates cleaning, guest replies and listing upgrades for hosts who'd rather stay in control.",
     images: [
       {
         url: '/logoman.png',
         width: 800,
         height: 400,
-        alt: 'AutoBNBs — Airbnb Property Management',
+        alt: 'AutoBNBs: Airbnb Management & Host Tools',
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "AutoBNBs — Airbnb Property Management",
+    title: "AutoBNBs: Airbnb Management & Host Tools",
     description:
-      "AutoBNBs manages your short-term rental property end-to-end. Listing, dynamic pricing, guest communication & cleaning — all handled. Earn passive income from your Airbnb.",
+      "AutoBNBs helps every Airbnb host. We manage properties end to end for new hosts, and Host Tools automates cleaning, guest replies and listing upgrades for hosts who'd rather stay in control.",
     images: ['/logoman.png'],
   },
   robots: {
@@ -81,7 +84,7 @@ export default function RootLayout({
               "@context": "https://schema.org",
               "@type": "LocalBusiness",
               "name": "AutoBNBs",
-              "description": "Professional Airbnb and short-term rental property management service",
+              "description": "Airbnb property management for new hosts, and Host Tools software for hosts who run their own listings",
               "url": "https://autobnbs.com",
               "email": "contact@autobnbs.com",
               "telephone": "+64223682143",

@@ -5,7 +5,9 @@ import { LEGAL_LINKS } from "@/lib/legal";
 const footerLinks = {
   Company: [
     { label: "Home", href: "/" },
-    { label: "Services", href: "/services" },
+    { label: "Management", href: "/services" },
+    { label: "Host Tools", href: "/host-tools" },
+    { label: "Pricing", href: "/pricing" },
     { label: "How It Works", href: "/how-it-works" },
     { label: "About", href: "/about" },
   ],
@@ -33,9 +35,8 @@ export default function Footer() {
               </span>
             </Link>
             <p className="text-stone-300 text-sm leading-relaxed max-w-sm mb-6">
-              Your dedicated short-term rental management service. We handle
-              everything — listing, pricing, guests, and cleaning — so you earn passive income
-              without the stress.
+              New to Airbnb? We&apos;ll set up and manage your property for you. Already hosting?
+              Host Tools takes the busywork while you stay in control.
             </p>
             <div className="flex flex-col gap-3">
               <a

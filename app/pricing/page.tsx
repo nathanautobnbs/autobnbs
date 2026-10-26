@@ -1,15 +1,22 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import PricingCards from "@/components/pricing/PricingCards";
 import HostToolsPlan from "@/components/pricing/HostToolsPlan";
+import { HOST_TOOLS_PLAN, priceWithGst } from "@/lib/billing/plans";
 
 export const metadata: Metadata = {
-  title: "Airbnb Management Pricing & Plans",
-  description:
-    "Simple Airbnb management pricing — Basic 15% or Pro 20% of earnings. No upfront fees, no contracts. You pay only when we earn you bookings.",
+  title: "Pricing: Airbnb Management & Host Tools",
+  description: `Two ways to work with AutoBNBs. Management: we run your Airbnb for 15% or 20% of earnings, no upfront fees. Host Tools: run it yourself with our tools from ${priceWithGst(HOST_TOOLS_PLAN.firstPropertyPrice)} a month.`,
   alternates: {
     canonical: 'https://autobnbs.com/pricing',
   },
 };
+
+const paths = [
+  { href: "#management", tag: "New to Airbnb", name: "Management plans", price: "15% or 20% of earnings" },
+  { href: "#host-tools", tag: "Already hosting", name: "Host Tools", price: `From ${priceWithGst(HOST_TOOLS_PLAN.firstPropertyPrice)}/month` },
+];
 
 export default function PricingPage() {
   return (
@@ -20,22 +27,65 @@ export default function PricingPage() {
           Pricing
         </span>
         <h1 className="font-display font-extrabold text-5xl sm:text-6xl text-gray-900 mb-5 tracking-tight">
-          Simple, Transparent Pricing
+          Two Ways to Work With Us
         </h1>
-        <p className="text-gray-600 text-lg max-w-2xl mx-auto leading-relaxed">
-          Choose the plan that matches how hands-off you want to be. No hidden fees, no contracts.
+        <p className="text-gray-600 text-lg max-w-2xl mx-auto leading-relaxed mb-10">
+          Hand your property over to us, or keep running it yourself with our tools. No hidden fees, no contracts.
         </p>
+        <nav aria-label="Pricing sections" className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl mx-auto text-left">
+          {paths.map((p) => (
+            <Link
+              key={p.href}
+              href={p.href}
+              className="group rounded-2xl bg-white px-6 py-5 shadow-sm hover:shadow-lg transition-shadow flex items-center justify-between gap-4"
+            >
+              <span>
+                <span className="block text-xs font-display font-bold uppercase tracking-wider text-gray-500">{p.tag}</span>
+                <span className="block font-display font-bold text-lg text-gray-900">{p.name}</span>
+                <span className="block text-sm text-gray-600">{p.price}</span>
+              </span>
+              <ArrowRight size={18} className="text-gray-900 shrink-0 group-hover:translate-x-1 transition-transform" />
+            </Link>
+          ))}
+        </nav>
       </section>
 
-      {/* Cards */}
-      <section className="py-20 bg-navy-900">
+      {/* Management */}
+      <section id="management" className="py-20 bg-navy-900 scroll-mt-24">
+        <SectionHeading
+          eyebrow="New to Airbnb"
+          title="Management plans"
+          who="For new hosts, or anyone who wants it done for them: we set up and run your Airbnb end to end, on commission."
+        />
         <PricingCards />
       </section>
 
-      {/* Self-managed Host Tools plan */}
-      <section id="host-tools" className="py-20 bg-navy-800 scroll-mt-24">
-        <HostToolsPlan />
+      {/* Host Tools */}
+      <section id="host-tools" className="py-20 bg-navy-800 scroll-mt-24 border-t border-pink-100">
+        <HostToolsPlan
+          eyebrow="Already hosting"
+          title="Host Tools"
+          intro="For hosts already doing well who want to keep control: our tools take the busywork, for a flat monthly fee."
+        />
+        <p className="text-center text-sm text-gray-600 mt-10 px-4">
+          Not sure which suits you?{" "}
+          <Link href="/host-tools#compare" className="font-display font-semibold text-gray-900 underline underline-offset-4">
+            Compare Management and Host Tools
+          </Link>
+        </p>
       </section>
     </>
+  );
+}
+
+function SectionHeading({ eyebrow, title, who }: { eyebrow: string; title: string; who: string }) {
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center mb-12">
+      <span className="inline-block text-gray-500 font-display font-semibold text-sm uppercase tracking-widest mb-4">
+        {eyebrow}
+      </span>
+      <h2 className="font-display font-extrabold text-4xl sm:text-5xl text-gray-900 mb-4 tracking-tight">{title}</h2>
+      <p className="text-gray-600 text-lg max-w-2xl mx-auto leading-relaxed">{who}</p>
+    </div>
   );
 }

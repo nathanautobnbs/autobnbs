@@ -9,7 +9,8 @@ import { useSignedIn } from "@/lib/supabase/useSignedIn";
 
 const navLinks = [
   { href: "/", label: "Home" },
-  { href: "/services", label: "Services" },
+  { href: "/services", label: "Management" },
+  { href: "/host-tools", label: "Host Tools" },
   { href: "/how-it-works", label: "How It Works" },
   { href: "/pricing", label: "Pricing" },
   { href: "/faq", label: "FAQ" },
@@ -55,7 +56,7 @@ export default function Navbar() {
           </Link>
 
           {/* Desktop nav */}
-          <nav className="hidden lg:flex items-center gap-8">
+          <nav className="hidden xl:flex items-center gap-7">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
@@ -77,7 +78,7 @@ export default function Navbar() {
           </nav>
 
           {/* Desktop CTA */}
-          <div className="hidden lg:flex items-center gap-5">
+          <div className="hidden lg:flex items-center gap-5 ml-auto mr-2 xl:ml-0 xl:mr-0">
             <Link
               href={account.href}
               className={`text-sm font-medium transition-colors duration-200 ${
@@ -97,7 +98,7 @@ export default function Navbar() {
           {/* Mobile menu button */}
           <button
             onClick={() => setMobileOpen(!mobileOpen)}
-            className="lg:hidden p-2 text-gray-700 hover:text-gray-900 transition-colors"
+            className="xl:hidden p-2 text-gray-700 hover:text-gray-900 transition-colors"
             aria-label="Toggle menu"
           >
             {mobileOpen ? <X size={22} /> : <Menu size={22} />}
@@ -107,8 +108,8 @@ export default function Navbar() {
 
       {/* Mobile menu */}
       <div
-        className={`lg:hidden transition-all duration-300 overflow-hidden ${
-          mobileOpen ? "max-h-[32rem] opacity-100" : "max-h-0 opacity-0"
+        className={`xl:hidden transition-all duration-300 overflow-hidden ${
+          mobileOpen ? "max-h-[36rem] opacity-100" : "max-h-0 opacity-0"
         }`}
       >
         <div className="bg-gold-700 border-t border-gray-900/10 px-4 py-4 flex flex-col gap-1">

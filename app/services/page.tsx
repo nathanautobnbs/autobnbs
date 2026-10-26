@@ -13,9 +13,9 @@ import {
 import AnimatedSection from "@/components/ui/AnimatedSection";
 
 export const metadata: Metadata = {
-  title: "Airbnb Management Services",
+  title: "Airbnb Management for New Hosts",
   description:
-    "Explore AutoBNBs' full short-term rental management services — listing optimisation, dynamic pricing, guest communication, and housekeeping. All done for you.",
+    "New to Airbnb, or want it done for you? AutoBNBs sets up and runs your property end to end: listing, dynamic pricing, guest communication and housekeeping. No upfront fees.",
   alternates: {
     canonical: 'https://autobnbs.com/services',
   },
@@ -135,7 +135,7 @@ export default function ServicesPage() {
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <AnimatedSection>
             <span className="inline-block text-gray-700 font-display font-semibold text-sm uppercase tracking-widest mb-4">
-              Our Services
+              Management · For new hosts
             </span>
             <h1 className="font-display font-extrabold text-5xl sm:text-6xl lg:text-7xl text-gray-900 mb-6 tracking-tight">
               Everything Your Property
@@ -143,8 +143,8 @@ export default function ServicesPage() {
               <span className="text-gray-700">Needs to Perform.</span>
             </h1>
             <p className="text-gray-600 text-lg sm:text-xl max-w-2xl mx-auto leading-relaxed">
-              From first listing to monthly payout, AutoBNBs covers every aspect of
-              short-term rental management so you never have to.
+              New to Airbnb, or simply want it done for you? From first listing to monthly payout,
+              we set it up and run it end to end, so you never have to.
             </p>
           </AnimatedSection>
         </div>
@@ -236,6 +236,25 @@ export default function ServicesPage() {
             >
               See What Your Property Can Earn
               <ArrowRight size={18} />
+            </Link>
+          </div>
+        </AnimatedSection>
+
+        {/* The other path */}
+        <AnimatedSection className="mt-6">
+          <div className="rounded-2xl bg-gray-900 text-white px-8 py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div>
+              <p className="font-display font-bold text-lg">Already hosting and happy running it yourself?</p>
+              <p className="text-white/70 text-sm mt-1">
+                Keep full control and let Host Tools take the busywork: cleaners, guest questions and listing upgrades.
+              </p>
+            </div>
+            <Link
+              href="/host-tools"
+              className="shrink-0 inline-flex items-center justify-center gap-2 bg-gold-600 text-gray-900 font-display font-semibold text-sm px-6 py-3 rounded-full hover:bg-white transition-colors"
+            >
+              Explore Host Tools
+              <ArrowRight size={16} />
             </Link>
           </div>
         </AnimatedSection>
