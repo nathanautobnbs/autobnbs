@@ -4,6 +4,7 @@ import { formatDate, formatTime, isISODate, isTime } from "@/lib/cleaning/dates"
 import { buildJobEmail, buildJobEmailText, clean, cleanMultiline } from "@/lib/cleaning/jobEmail";
 import { LinkSecretMissingError, responseExpiry, signResponseToken } from "@/lib/cleaning/responseToken";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+import { siteUrl } from "@/lib/cleaning/http";
 import { ownsJob } from "@/lib/cleaning/messagesStore";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { requireSubscriber } from "@/lib/billing/entitlement";
@@ -13,15 +14,6 @@ export const runtime = "nodejs";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const JOB_ID_RE = /^[\w:-]{1,120}$/;
-
-// Base URL for links in the email. SITE_URL wins; in development the
-// request's own origin is fine, but in production the Host header isn't
-// trusted for this, so it falls back to the real domain.
-function siteUrl(req: NextRequest): string {
-  if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/+$/, "");
-  if (process.env.NODE_ENV !== "production") return req.nextUrl.origin;
-  return "https://www.autobnbs.com";
-}
 
 export async function POST(req: NextRequest) {
   const auth = await requireSubscriber();

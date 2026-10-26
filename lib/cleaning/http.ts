@@ -1,5 +1,6 @@
 // Server-only helpers shared by the cleaning API routes.
 import { NextResponse, type NextRequest } from "next/server";
+import { SITE_ORIGIN } from "@/lib/site";
 import { isSupabaseConfigured } from "./supabase";
 import { LinkSecretMissingError, verifyResponseToken, type ResponsePayload } from "./responseToken";
 
@@ -15,7 +16,7 @@ export function clientKey(req: NextRequest): string {
 export function siteUrl(req: NextRequest): string {
   if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/+$/, "");
   if (process.env.NODE_ENV !== "production") return req.nextUrl.origin;
-  return "https://www.autobnbs.com";
+  return SITE_ORIGIN;
 }
 
 // "Name <email>" for a Reply-To header, with characters that would break it removed.

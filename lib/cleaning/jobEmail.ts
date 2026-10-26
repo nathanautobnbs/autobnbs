@@ -1,3 +1,4 @@
+import { SITE_ORIGIN } from "@/lib/site";
 import { formatDate, formatTime } from "./dates";
 import { describeTurnover } from "./jobs";
 
@@ -25,7 +26,7 @@ const telUrl = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 
 const multiline = (s: string) => escapeHtml(s).replace(/\n/g, "<br />");
 
-const LOGO_URL = "https://www.autobnbs.com/logoman.png";
+const LOGO_URL = `${SITE_ORIGIN}/logoman.png`;
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const INK = "#111827";
 const MUTED = "#6b7280";
