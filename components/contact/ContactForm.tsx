@@ -1,9 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Script from "next/script";
 import { Send, CheckCircle, Video } from "lucide-react";
 
-export default function ContactForm() {
+type TurnstileApi = {
+  render: (el: HTMLElement, options: Record<string, unknown>) => string;
+  reset: (widgetId: string) => void;
+  remove: (widgetId: string) => void;
+};
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi;
+  }
+}
+
+// turnstileSiteKey: TURNSTILE_SITE_KEY, passed down by the page. Without it
+// (development) there's no widget and the server skips the check.
+export default function ContactForm({ turnstileSiteKey }: { turnstileSiteKey: string | null }) {
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [plan, setPlan] = useState<"basic" | "pro" | "unsure" | "">("");
@@ -17,6 +31,32 @@ export default function ContactForm() {
   });
 
   const [error, setError] = useState("");
+  // Hidden honeypot: people never see it, bots fill it in.
+  const [website, setWebsite] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReady, setTurnstileReady] = useState(false);
+  const widgetEl = useRef<HTMLDivElement>(null);
+  const widgetId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!turnstileSiteKey || !turnstileReady || !widgetEl.current || !window.turnstile || widgetId.current) return;
+    widgetId.current = window.turnstile.render(widgetEl.current, {
+      sitekey: turnstileSiteKey,
+      callback: (token: string) => setTurnstileToken(token),
+      "expired-callback": () => setTurnstileToken(""),
+      "error-callback": () => setTurnstileToken(""),
+    });
+    return () => {
+      if (widgetId.current) window.turnstile?.remove(widgetId.current);
+      widgetId.current = null;
+    };
+  }, [turnstileSiteKey, turnstileReady]);
+
+  // Tokens work once, so a failed submit needs a fresh one.
+  const resetTurnstile = () => {
+    setTurnstileToken("");
+    if (widgetId.current) window.turnstile?.reset(widgetId.current);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,16 +75,20 @@ export default function ContactForm() {
           propertyType: form.propertyType,
           message: form.message,
           plan,
+          website,
+          turnstileToken,
         }),
       });
-      const data = await res.json();
-      if (data.success) {
+      const data = await res.json().catch(() => null);
+      if (data?.success) {
         setSubmitted(true);
       } else {
-        setError("Something went wrong. Please try again or email us directly.");
+        setError(data?.error || "Something went wrong. Please try again or email us directly.");
+        resetTurnstile();
       }
     } catch {
       setError("Something went wrong. Please try again or email us directly.");
+      resetTurnstile();
     } finally {
       setLoading(false);
     }
@@ -87,7 +131,7 @@ export default function ContactForm() {
   const labelClass = "block text-gray-600 text-sm font-medium mb-2";
 
   return (
-    <form onSubmit={handleSubmit} className="glass-card rounded-2xl p-8 lg:p-10">
+    <form onSubmit={handleSubmit} className="relative glass-card rounded-2xl p-8 lg:p-10">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-5">
         <div>
           <label htmlFor="name" className={labelClass}>
@@ -254,13 +298,38 @@ export default function ContactForm() {
         )}
       </div>
 
+      {/* Honeypot: off-screen, skipped by keyboard and screen readers. */}
+      <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">
+        <label htmlFor="website">Website</label>
+        <input
+          id="website"
+          name="website"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          value={website}
+          onChange={(e) => setWebsite(e.target.value)}
+        />
+      </div>
+
+      {turnstileSiteKey && (
+        <>
+          <Script
+            src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+            strategy="afterInteractive"
+            onReady={() => setTurnstileReady(true)}
+          />
+          <div ref={widgetEl} className="mb-5 flex justify-center min-h-[65px]" />
+        </>
+      )}
+
       {error && (
         <p className="mb-4 text-sm text-red-500 text-center">{error}</p>
       )}
 
       <button
         type="submit"
-        disabled={loading}
+        disabled={loading || (!!turnstileSiteKey && !turnstileToken)}
         className="w-full inline-flex items-center justify-center gap-2.5 bg-gold-gradient text-gray-900 font-display font-bold text-base px-8 py-4 rounded-full shadow-xl shadow-gold-500/25 hover:shadow-gold-500/40 hover:scale-[1.01] transition-all duration-200 disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:scale-100"
       >
         {loading ? (

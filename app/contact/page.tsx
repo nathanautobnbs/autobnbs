@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Mail, Phone, MapPin, Clock } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import ContactForm from "@/components/contact/ContactForm";
+import { turnstileSiteKey } from "@/lib/turnstile";
 
 export const metadata: Metadata = {
   title: "Get a Free Property Audit",
@@ -126,7 +127,7 @@ export default function ContactPage() {
           {/* Form */}
           <div className="lg:col-span-2">
             <AnimatedSection delay={100}>
-              <ContactForm />
+              <ContactForm turnstileSiteKey={turnstileSiteKey()} />
             </AnimatedSection>
           </div>
         </div>

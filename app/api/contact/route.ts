@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
+import { escapeHtml } from "@/lib/cleaning/jobEmail";
+import { SITE_ORIGIN } from "@/lib/site";
+import { verifyTurnstile } from "@/lib/turnstile";
+import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
 function buildConfirmationEmail(firstName: string): string {
   return `<!DOCTYPE html>
@@ -21,7 +25,7 @@ function buildConfirmationEmail(firstName: string): string {
           <tr>
             <td style="background-color:#FFDEF0;border-radius:16px 16px 0 0;padding:32px 40px;text-align:center;">
               <img
-                src="https://www.autobnbs.com/logoman.png"
+                src="${SITE_ORIGIN}/logoman.png"
                 alt="AutoBNBs"
                 width="160"
                 style="height:auto;display:block;margin:0 auto;"
@@ -34,7 +38,7 @@ function buildConfirmationEmail(firstName: string): string {
             <td style="background-color:#ffffff;padding:40px 40px 32px;border-left:1px solid #f0e6ed;border-right:1px solid #f0e6ed;">
 
               <h1 style="margin:0 0 8px;font-family:Georgia,serif;font-size:26px;font-weight:700;color:#111827;line-height:1.3;">
-                Hi ${firstName},
+                Hi ${escapeHtml(firstName)},
               </h1>
               <p style="margin:0 0 24px;font-size:16px;color:#6b7280;line-height:1.7;">
                 Thanks so much for getting in touch with us.
@@ -174,22 +178,63 @@ function buildConfirmationEmail(firstName: string): string {
 </html>`;
 }
 
+// The public enquiry form (/contact). Abuse checks run first, in this
+// order: a per-IP rate limit, a hidden honeypot field, field validation and
+// Cloudflare Turnstile (lib/turnstile.ts). Only once all pass does anything
+// get sent: the Web3Forms notification to us, then the confirmation email
+// to the address they gave.
+const RATE_LIMIT = { windowMs: 60 * 60 * 1000, max: 5 };
+const LIMITS = { name: 100, email: 254, phone: 40, address: 300, propertyType: 60, message: 5000 };
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type Fields = Record<keyof typeof LIMITS, string>;
+
+// Vercel sets x-forwarded-for itself, so its first entry is the client.
+function clientIp(req: NextRequest): string | null {
+  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || null;
+}
+
+const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+
+const fail = (error: string, status: number) => NextResponse.json({ success: false, error }, { status });
+
 export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json();
-    const { name, email, phone, address, propertyType, message, plan } = body;
+  const ip = clientIp(req);
+  if (isRateLimited(`contact:${ip ?? "unknown"}`, RATE_LIMIT)) {
+    return fail("Too many enquiries from your connection. Please try again later or email us directly.", 429);
+  }
 
-    if (!name || !email || !address) {
-      return NextResponse.json({ success: false, error: "Missing required fields" }, { status: 400 });
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body) return fail("Invalid request.", 400);
+
+  // Hidden from people; bots fill it in. They get a normal-looking success
+  // and nothing is sent.
+  if (text(body.website, 500)) return NextResponse.json({ success: true });
+
+  const fields = Object.fromEntries(
+    (Object.keys(LIMITS) as (keyof typeof LIMITS)[]).map((k) => [k, text(body[k], LIMITS[k])])
+  ) as Fields;
+  if (!fields.name || !fields.email || !fields.address) return fail("Please fill in your name, email and property address.", 400);
+  if (!EMAIL_RE.test(fields.email)) return fail("Please enter a valid email address.", 400);
+
+  const captcha = await verifyTurnstile(body.turnstileToken, ip);
+  if (!captcha.ok) {
+    if (captcha.reason === "not_configured") {
+      console.error("Contact form: TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY missing in production.");
+      return fail("The form isn't available right now. Please email us directly.", 503);
     }
+    return fail("Please complete the security check and try again.", 400);
+  }
 
-    const planLabel =
-      plan === "basic" ? "Basic Plan (15%)"
-      : plan === "pro" ? "Pro Plan (20%)"
-      : plan === "unsure" ? "Not Sure Yet"
-      : "Not selected";
+  const plan = body.plan;
+  const planLabel =
+    plan === "basic" ? "Basic Plan (15%)"
+    : plan === "pro" ? "Pro Plan (20%)"
+    : plan === "unsure" ? "Not Sure Yet"
+    : "Not selected";
 
-    // 1. Admin notification via Web3Forms
+  try {
+    // 1. Admin notification via Web3Forms (JSON, not HTML)
     try {
       await fetch("https://api.web3forms.com/submit", {
         method: "POST",
@@ -197,14 +242,14 @@ export async function POST(req: NextRequest) {
         body: JSON.stringify({
           access_key: "7b4360e5-cf5c-4c48-9611-9eb251e1a7ac",
           subject: "New AutoBNBs Property Enquiry",
-          from_name: name,
-          name,
-          email,
-          phone: phone || "Not provided",
-          property_address: address,
-          property_type: propertyType || "Not specified",
+          from_name: fields.name,
+          name: fields.name,
+          email: fields.email,
+          phone: fields.phone || "Not provided",
+          property_address: fields.address,
+          property_type: fields.propertyType || "Not specified",
           plan: planLabel,
-          message: message || "No message provided",
+          message: fields.message || "No message provided",
         }),
       });
     } catch {
@@ -215,10 +260,11 @@ export async function POST(req: NextRequest) {
     if (process.env.RESEND_API_KEY) {
       try {
         const resend = new Resend(process.env.RESEND_API_KEY);
-        const firstName = name.trim().split(" ")[0];
+        // No line breaks in the subject.
+        const firstName = fields.name.split(/\s+/)[0].replace(/[\r\n]/g, "").slice(0, 50);
         await resend.emails.send({
           from: "AutoBNBs <contact@autobnbs.com>",
-          to: [email],
+          to: [fields.email],
           subject: `We've received your enquiry — let's talk, ${firstName}`,
           html: buildConfirmationEmail(firstName),
         });
@@ -229,6 +275,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch {
-    return NextResponse.json({ success: false, error: "Server error" }, { status: 500 });
+    return fail("Server error", 500);
   }
 }
