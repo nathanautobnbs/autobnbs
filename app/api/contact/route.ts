@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
 import { escapeHtml } from "@/lib/cleaning/jobEmail";
+import { INTEREST_OPTIONS, parseInterest } from "@/lib/contact/interest";
 import { SITE_ORIGIN } from "@/lib/site";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
-function buildConfirmationEmail(firstName: string): string {
+function buildConfirmationEmail(firstName: string, interest: string): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -45,8 +46,12 @@ function buildConfirmationEmail(firstName: string): string {
               </p>
 
               <p style="margin:0 0 20px;font-size:15px;color:#374151;line-height:1.7;">
-                We've received your property enquiry and our team will review the details you've shared.
+                We've received your enquiry and our team will review the details you've shared.
                 You can expect to hear from us within <strong style="color:#111827;">one business day</strong>.
+              </p>
+
+              <p style="margin:0 0 20px;padding:14px 18px;background-color:#FFDEF0;border-radius:12px;font-size:15px;color:#111827;line-height:1.6;">
+                You're interested in: <strong>${escapeHtml(interest)}</strong>
               </p>
 
               <p style="margin:0 0 28px;font-size:15px;color:#374151;line-height:1.7;">
@@ -179,7 +184,8 @@ function buildConfirmationEmail(firstName: string): string {
 }
 
 // The public enquiry form (/contact). Abuse checks run first, in this
-// order: a per-IP rate limit, a hidden honeypot field, field validation and
+// order: a per-IP rate limit, a hidden honeypot field, field validation
+// (including "What are you interested in?", lib/contact/interest.ts) and
 // Cloudflare Turnstile (lib/turnstile.ts). Only once all pass does anything
 // get sent: the Web3Forms notification to us, then the confirmation email
 // to the address they gave.
@@ -214,7 +220,16 @@ export async function POST(req: NextRequest) {
   const fields = Object.fromEntries(
     (Object.keys(LIMITS) as (keyof typeof LIMITS)[]).map((k) => [k, text(body[k], LIMITS[k])])
   ) as Fields;
-  if (!fields.name || !fields.email || !fields.address) return fail("Please fill in your name, email and property address.", 400);
+  const interest = parseInterest(body.interest);
+  if (!interest) return fail("Please choose what you're interested in.", 400);
+  const option = INTEREST_OPTIONS[interest];
+  // The address only matters for management enquiries.
+  if (!fields.name || !fields.email || (option.addressRequired && !fields.address)) {
+    return fail(
+      option.addressRequired ? "Please fill in your name, email and property address." : "Please fill in your name and email.",
+      400
+    );
+  }
   if (!EMAIL_RE.test(fields.email)) return fail("Please enter a valid email address.", 400);
 
   const captcha = await verifyTurnstile(body.turnstileToken, ip);
@@ -226,7 +241,7 @@ export async function POST(req: NextRequest) {
     return fail("Please complete the security check and try again.", 400);
   }
 
-  const plan = body.plan;
+  const plan = interest === "management" ? body.plan : null;
   const planLabel =
     plan === "basic" ? "Basic Plan (15%)"
     : plan === "pro" ? "Pro Plan (20%)"
@@ -241,12 +256,13 @@ export async function POST(req: NextRequest) {
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
           access_key: "7b4360e5-cf5c-4c48-9611-9eb251e1a7ac",
-          subject: "New AutoBNBs Property Enquiry",
+          subject: `New AutoBNBs Enquiry: ${option.title}`,
           from_name: fields.name,
           name: fields.name,
           email: fields.email,
+          interested_in: option.summary,
           phone: fields.phone || "Not provided",
-          property_address: fields.address,
+          property_address: fields.address || "Not provided",
           property_type: fields.propertyType || "Not specified",
           plan: planLabel,
           message: fields.message || "No message provided",
@@ -266,7 +282,7 @@ export async function POST(req: NextRequest) {
           from: "AutoBNBs <contact@autobnbs.com>",
           to: [fields.email],
           subject: `We've received your enquiry — let's talk, ${firstName}`,
-          html: buildConfirmationEmail(firstName),
+          html: buildConfirmationEmail(firstName, option.summary),
         });
       } catch {
         // Non-fatal — form submission still succeeds without confirmation email

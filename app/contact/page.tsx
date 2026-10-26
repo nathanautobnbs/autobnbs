@@ -3,6 +3,7 @@ import { Mail, Phone, MapPin, Clock } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import ContactForm from "@/components/contact/ContactForm";
 import { turnstileSiteKey } from "@/lib/turnstile";
+import { parseInterest } from "@/lib/contact/interest";
 
 export const metadata: Metadata = {
   title: "Get a Free Property Audit",
@@ -40,7 +41,8 @@ const contactDetails = [
   },
 ];
 
-export default function ContactPage() {
+// ?interest=management, host-tools or unsure pre-selects the form.
+export default function ContactPage({ searchParams }: { searchParams: { interest?: string } }) {
   return (
     <div className="bg-white">
       {/* Page header */}
@@ -127,7 +129,7 @@ export default function ContactPage() {
           {/* Form */}
           <div className="lg:col-span-2">
             <AnimatedSection delay={100}>
-              <ContactForm turnstileSiteKey={turnstileSiteKey()} />
+              <ContactForm turnstileSiteKey={turnstileSiteKey()} initialInterest={parseInterest(searchParams.interest)} />
             </AnimatedSection>
           </div>
         </div>

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
-import { Send, CheckCircle, Video } from "lucide-react";
+import { Send, CheckCircle, Video, KeyRound, SlidersHorizontal, HelpCircle, type LucideIcon } from "lucide-react";
+import { INTERESTS, INTEREST_OPTIONS, type Interest } from "@/lib/contact/interest";
 
 type TurnstileApi = {
   render: (el: HTMLElement, options: Record<string, unknown>) => string;
@@ -15,9 +16,40 @@ declare global {
   }
 }
 
+const INTEREST_ICONS: Record<Interest, LucideIcon> = {
+  management: KeyRound,
+  "host-tools": SlidersHorizontal,
+  unsure: HelpCircle,
+};
+
+// Selected styles follow the path colours: light pink for Management, deep
+// pink for Host Tools, and a dark outline for "not sure".
+const INTEREST_SELECTED: Record<Interest, string> = {
+  management: "border-gray-900 bg-gold-600 text-gray-900",
+  "host-tools": "border-host bg-host text-white",
+  unsure: "border-gray-900 bg-white text-gray-900",
+};
+
+const SUBMIT_LABELS: Record<Interest, string> = {
+  management: "See What Your Property Can Earn",
+  "host-tools": "Send My Enquiry",
+  unsure: "Help Me Choose",
+};
+
 // turnstileSiteKey: TURNSTILE_SITE_KEY, passed down by the page. Without it
 // (development) there's no widget and the server skips the check.
-export default function ContactForm({ turnstileSiteKey }: { turnstileSiteKey: string | null }) {
+// initialInterest: from the link (/contact?interest=host-tools).
+export default function ContactForm({
+  turnstileSiteKey,
+  initialInterest,
+}: {
+  turnstileSiteKey: string | null;
+  initialInterest: Interest | null;
+}) {
+  const [interest, setInterest] = useState<Interest | null>(initialInterest);
+  const option = interest ? INTEREST_OPTIONS[interest] : null;
+  // Until they choose, the address is asked for (most enquiries are management).
+  const addressRequired = option ? option.addressRequired : true;
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [plan, setPlan] = useState<"basic" | "pro" | "unsure" | "">("");
@@ -60,6 +92,10 @@ export default function ContactForm({ turnstileSiteKey }: { turnstileSiteKey: st
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!interest) {
+      setError("Please choose what you're interested in.");
+      return;
+    }
     setLoading(true);
     setError("");
 
@@ -74,7 +110,8 @@ export default function ContactForm({ turnstileSiteKey }: { turnstileSiteKey: st
           address: form.address,
           propertyType: form.propertyType,
           message: form.message,
-          plan,
+          interest,
+          plan: interest === "management" ? plan : "",
           website,
           turnstileToken,
         }),
@@ -132,6 +169,45 @@ export default function ContactForm({ turnstileSiteKey }: { turnstileSiteKey: st
 
   return (
     <form onSubmit={handleSubmit} className="relative glass-card rounded-2xl p-8 lg:p-10">
+      <fieldset className="mb-7">
+        <legend className={labelClass}>
+          What are you interested in? <span className="text-gray-600">*</span>
+        </legend>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {INTERESTS.map((id) => {
+            const Icon = INTEREST_ICONS[id];
+            const selected = interest === id;
+            const o = INTEREST_OPTIONS[id];
+            return (
+              <label
+                key={id}
+                className={`relative cursor-pointer rounded-xl border-2 px-4 py-4 transition-all duration-200 focus-within:ring-2 focus-within:ring-host/40 ${
+                  selected ? INTEREST_SELECTED[id] : "border-gray-200 bg-white text-gray-900 hover:border-pink-300"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="interest"
+                  value={id}
+                  required
+                  checked={selected}
+                  onChange={() => {
+                    setInterest(id);
+                    setError("");
+                  }}
+                  className="sr-only"
+                />
+                <Icon size={16} className={`mb-2 ${selected && id === "host-tools" ? "text-white" : "text-gray-700"}`} />
+                <span className="block font-display font-bold text-sm">{o.title}</span>
+                <span className={`block text-xs mt-0.5 ${selected && id === "host-tools" ? "text-white/90" : "text-gray-600"}`}>
+                  {o.detail}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-5">
         <div>
           <label htmlFor="name" className={labelClass}>
@@ -206,13 +282,14 @@ export default function ContactForm({ turnstileSiteKey }: { turnstileSiteKey: st
 
       <div className="mb-5">
         <label htmlFor="address" className={labelClass}>
-          Property Address <span className="text-gray-600">*</span>
+          Property Address{" "}
+          {addressRequired ? <span className="text-gray-600">*</span> : <span className="text-gray-400 font-normal">(optional)</span>}
         </label>
         <input
           id="address"
           name="address"
           type="text"
-          required
+          required={addressRequired}
           value={form.address}
           onChange={handleChange}
           placeholder="123 Example St, Your City"
@@ -222,7 +299,7 @@ export default function ContactForm({ turnstileSiteKey }: { turnstileSiteKey: st
 
       <div className="mb-6">
         <label htmlFor="message" className={labelClass}>
-          Tell Us About Your Property
+          {interest && interest !== "management" ? "Tell Us a Bit More" : "Tell Us About Your Property"}
         </label>
         <textarea
           id="message"
@@ -230,12 +307,13 @@ export default function ContactForm({ turnstileSiteKey }: { turnstileSiteKey: st
           rows={4}
           value={form.message}
           onChange={handleChange}
-          placeholder="Share anything that would help us understand your property — number of bedrooms, current situation, goals, questions…"
+          placeholder={(option ?? INTEREST_OPTIONS.management).messagePlaceholder}
           className={`${inputClass} resize-none`}
         />
       </div>
 
-      {/* Plan selection */}
+      {/* Plan selection: management enquiries only */}
+      {interest === "management" && (
       <div className="mb-6">
         <p className={labelClass}>Which plan are you interested in?</p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -297,6 +375,7 @@ export default function ContactForm({ turnstileSiteKey }: { turnstileSiteKey: st
           </p>
         )}
       </div>
+      )}
 
       {/* Honeypot: off-screen, skipped by keyboard and screen readers. */}
       <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">
@@ -340,7 +419,7 @@ export default function ContactForm({ turnstileSiteKey }: { turnstileSiteKey: st
         ) : (
           <>
             <Send size={16} />
-            See What Your Property Can Earn
+            {interest ? SUBMIT_LABELS[interest] : SUBMIT_LABELS.management}
           </>
         )}
       </button>
