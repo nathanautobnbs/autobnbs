@@ -124,3 +124,14 @@ export function FoundingOfferBanner({ className = "" }: { className?: string }) 
     </div>
   );
 }
+
+// "$170/month + GST" for the first property: what a new sign-up pays now,
+// so the founding member price while that offer runs.
+export function FromPrice() {
+  const { prices } = useFoundingOffer();
+  return (
+    <>
+      {formatPrice(prices.first)}/month {gstLabel()}
+    </>
+  );
+}

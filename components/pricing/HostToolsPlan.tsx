@@ -17,7 +17,16 @@ import { INCLUDED_TOOLS } from "@/lib/billing/includedTools";
 import { FoundingOfferBanner, FoundingPriceNote, SaleBadge, StandardPrice, useFoundingOffer } from "./FoundingOffer";
 
 // The self-managed plan: hosts run their own listings with our tools.
-export default function HostToolsPlan() {
+// /pricing and /host-tools word the heading for their own page.
+export default function HostToolsPlan({
+  eyebrow = HOST_TOOLS_PLAN.name,
+  title = "Rather manage it yourself?",
+  intro = "Run your own listings with the AutoBNBs host tools, for a flat monthly fee.",
+}: {
+  eyebrow?: string;
+  title?: string;
+  intro?: string;
+}) {
   const [properties, setProperties] = useState(1);
   // During the founding member week: the founding member price.
   const { active: founding, prices } = useFoundingOffer();
@@ -27,13 +36,13 @@ export default function HostToolsPlan() {
       <AnimatedSection>
         <div className="text-center mb-12">
           <span className="inline-block text-gray-500 font-display font-semibold text-sm uppercase tracking-widest mb-4">
-            {HOST_TOOLS_PLAN.name}
+            {eyebrow}
           </span>
           <h2 className="font-display font-extrabold text-4xl sm:text-5xl text-gray-900 mb-4 tracking-tight">
-            Rather manage it yourself?
+            {title}
           </h2>
           <p className="text-gray-600 text-lg max-w-2xl mx-auto leading-relaxed">
-            Run your own listings with the AutoBNBs host tools, for a flat monthly fee.
+            {intro}
           </p>
         </div>
       </AnimatedSection>
