@@ -120,7 +120,7 @@ function PathCard({ path }: { path: Path }) {
       <dl className={`divide-y divide-pink-100 ${host ? "bg-host/40" : "bg-white"}`}>
         {rows.map((row) => (
           <div key={row.label} className="px-5 py-3">
-            <dt className="text-xs font-display font-semibold uppercase tracking-wider text-gray-500">{row.label}</dt>
+            <dt className="text-xs font-display font-semibold uppercase tracking-wider text-gray-600">{row.label}</dt>
             <dd className="text-sm text-gray-900 mt-0.5">{host ? row.hostTools : row.management}</dd>
           </div>
         ))}

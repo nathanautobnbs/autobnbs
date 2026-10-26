@@ -27,11 +27,12 @@ const config: Config = {
         // The two paths, used the same way everywhere (components/paths):
         // Management is the light brand pink (gold-600, #FFDEF0); Host Tools
         // is the same hue a step deeper. Both take dark text and dark
-        // buttons: gray-900 on DEFAULT is 11.1:1, on deep 9.1:1. `deep` is
-        // for hovers, outlines and the Host Tools column of the comparison.
+        // buttons: gray-900 on DEFAULT is 8.9:1, on deep 7.8:1 (gray-700 body
+        // text 5.1:1 and 4.5:1). `deep` is for hovers, outlines and the
+        // Host Tools column of the comparison.
         host: {
-          DEFAULT: "#F7BCD9",
-          deep: "#EFA3C9",
+          DEFAULT: "#EEA0C6",
+          deep: "#E891BB",
         },
       },
       fontFamily: {
