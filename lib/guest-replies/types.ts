@@ -104,6 +104,17 @@ export type AdminHospitableData = {
   hospitableProperties: { id: string; name: string; address: string }[];
   hosts: { id: string; name: string; email: string; properties: { id: string; name: string }[] }[];
   links: { hospitable_property_id: string; hospitable_name: string; user_id: string; property_id: string; linked_at: string }[];
+  // Linked properties whose owner's subscription has ended: remove us as
+  // co-host on Airbnb, then unlink. Oldest first.
+  toUnlink: {
+    hospitablePropertyId: string;
+    hospitableName: string;
+    hostEmail: string;
+    hostName: string;
+    propertyName: string;
+    status: string;
+    since: string | null; // when the webhook marked it
+  }[];
 };
 
 // The guide the AI answers guests from. One per property; every field is

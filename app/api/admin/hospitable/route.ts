@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin";
+import { isEntitled } from "@/lib/billing/status";
 import { isSupabaseConfigured, supabaseRest } from "@/lib/cleaning/supabase";
 import { isHospitableConfigured, isSendingEnabled, listProperties } from "@/lib/guest-replies/hospitable/api";
 import * as store from "@/lib/guest-replies/hospitable/store";
@@ -20,11 +21,29 @@ export async function GET() {
   try {
     const [hospitable, profiles, properties, links] = await Promise.all([
       listProperties(),
-      rows<{ id: string; name: string; email: string }[]>("profiles?select=id,name,email&order=email.asc"),
+      rows<{ id: string; name: string; email: string; subscription_status: string }[]>(
+        "profiles?select=id,name,email,subscription_status&order=email.asc"
+      ),
       rows<{ id: string; user_id: string; name: string }[]>("properties?select=id,user_id,name&order=name.asc"),
       store.listLinks(),
     ]);
+    // Marked by the Stripe webhook, or (if that failed) any owner who isn't
+    // subscribed.
+    const toUnlink = links
+      .map((l) => ({ link: l, host: profiles.find((h) => h.id === l.user_id) }))
+      .filter(({ link, host }) => link.needs_unlink_at || !isEntitled(host?.subscription_status))
+      .map(({ link, host }) => ({
+        hospitablePropertyId: link.hospitable_property_id,
+        hospitableName: link.hospitable_name || link.hospitable_property_id,
+        hostEmail: host?.email ?? "",
+        hostName: host?.name ?? "",
+        propertyName: properties.find((p) => p.id === link.property_id)?.name ?? "",
+        status: host?.subscription_status ?? "none",
+        since: link.needs_unlink_at,
+      }))
+      .sort((a, b) => (a.since ?? "").localeCompare(b.since ?? ""));
     const data: AdminHospitableData = {
+      toUnlink,
       sendingEnabled: isSendingEnabled(),
       hospitableProperties: hospitable.map((p) => ({
         id: p.id,
@@ -32,7 +51,9 @@ export async function GET() {
         address: p.address?.display ?? "",
       })),
       hosts: profiles.map((h) => ({
-        ...h,
+        id: h.id,
+        name: h.name,
+        email: h.email,
         properties: properties.filter((p) => p.user_id === h.id).map((p) => ({ id: p.id, name: p.name })),
       })),
       links,

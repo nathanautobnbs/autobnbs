@@ -31,13 +31,18 @@ function guestFirstName(r: HospitableReservation, fallback: string): string {
   return (r.guest?.first_name ?? "").trim().split(/\s+/)[0] || fallback;
 }
 
-export type SyncResult = { skipped?: "not_linked"; messages: number; action?: string };
+export type SyncResult = { skipped?: "not_linked" | "not_subscribed"; messages: number; action?: string };
 
 export async function syncReservation(reservationId: string, known?: HospitableReservation): Promise<SyncResult> {
   const reservation = known ?? (await getReservation(reservationId));
   const hospitablePropertyId = reservationPropertyId(reservation);
   const link = hospitablePropertyId ? await store.linkFor(hospitablePropertyId) : null;
   if (!link) return { skipped: "not_linked", messages: 0 };
+  // Once the owner stops paying, nothing is stored, drafted or sent for the
+  // property; it waits in /admin/hospitable's "To unlink" list.
+  if (link.needs_unlink_at || !(await store.ownerIsSubscribed(link.user_id))) {
+    return { skipped: "not_subscribed", messages: 0 };
+  }
 
   const messages = await getMessages(reservation.id);
   const guestSender = messages.find(isGuestMessage)?.sender?.first_name ?? "";

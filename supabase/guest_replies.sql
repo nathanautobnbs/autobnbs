@@ -24,6 +24,13 @@ create table if not exists public.hospitable_links (
   foreign key (user_id, property_id) references public.properties (user_id, id) on delete cascade
 );
 
+-- Set by the Stripe webhook when the owner's subscription ends: the AI
+-- stops answering for the property, and /admin/hospitable lists it under
+-- "To unlink" until we've left the co-host role on Airbnb and unlinked it.
+-- Cleared again if they resubscribe first.
+alter table public.hospitable_links
+  add column if not exists needs_unlink_at timestamptz;
+
 -- ---------------------------------------------------------------------------
 -- Conversations: one per Hospitable reservation
 -- ---------------------------------------------------------------------------

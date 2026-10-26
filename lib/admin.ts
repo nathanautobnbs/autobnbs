@@ -2,12 +2,15 @@
 // comma-separated list; the email comes from the verified session.
 import type { SignedInUser } from "@/lib/supabase/server";
 
-export function isAdmin(user: SignedInUser | null): boolean {
-  const email = user?.email?.trim().toLowerCase();
-  if (!email) return false;
+export function adminEmails(): string[] {
   return (process.env.ADMIN_EMAILS ?? "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
-    .filter(Boolean)
-    .includes(email);
+    .filter(Boolean);
+}
+
+export function isAdmin(user: SignedInUser | null): boolean {
+  const email = user?.email?.trim().toLowerCase();
+  if (!email) return false;
+  return adminEmails().includes(email);
 }

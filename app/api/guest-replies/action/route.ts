@@ -3,7 +3,7 @@ import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { HospitableRateLimitError, isHospitableConfigured } from "@/lib/guest-replies/hospitable/api";
 import * as store from "@/lib/guest-replies/hospitable/store";
 import { sendAndRecord } from "@/lib/guest-replies/hospitable/sync";
-import { requireUser } from "@/lib/supabase/server";
+import { requireSubscriber } from "@/lib/billing/entitlement";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
 export const runtime = "nodejs";
@@ -26,7 +26,8 @@ export async function POST(req: NextRequest) {
       { status: 503 }
     );
   }
-  const auth = await requireUser();
+  // Paying hosts only: this sends messages to guests as our co-host account.
+  const auth = await requireSubscriber();
   if ("error" in auth) return auth.error;
   const userId = auth.user.id;
   if (isRateLimited(`guest-replies:${userId}`, { windowMs: 60_000, max: 60 })) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Link2, Loader2, RefreshCw, Unlink } from "lucide-react";
+import { AlertCircle, AlertTriangle, Link2, Loader2, RefreshCw, Unlink } from "lucide-react";
 import type { AdminHospitableData } from "@/lib/guest-replies/types";
 
 const button =
@@ -108,6 +108,53 @@ export default function HospitableAdmin() {
         <p className="text-sm text-red-700 flex items-center gap-1.5">
           <AlertCircle size={14} /> {error}
         </p>
+      )}
+
+      {data.toUnlink.length > 0 && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5">
+          <h2 className="font-display font-bold text-gray-900 flex items-center gap-2">
+            <AlertTriangle size={16} /> To unlink ({data.toUnlink.length})
+          </h2>
+          <p className="text-sm text-gray-700 mt-1 mb-4">
+            These hosts&apos; subscriptions have ended, so the AI has stopped answering their guests. Remove us as
+            co-host on each listing in Airbnb, then unlink it here.
+          </p>
+          <ul className="divide-y divide-amber-200">
+            {data.toUnlink.map((u) => (
+              <li key={u.hospitablePropertyId} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-sm min-w-0">
+                  <p className="font-semibold text-gray-900">
+                    {u.hospitableName}
+                    {u.propertyName && <span className="font-normal text-gray-600"> · {u.propertyName}</span>}
+                  </p>
+                  <p className="text-xs text-gray-600">
+                    {u.hostEmail || "Unknown host"}
+                    {u.hostName ? ` (${u.hostName})` : ""} · {u.status}
+                    {u.since ? ` since ${new Date(u.since).toLocaleDateString("en-NZ")}` : ""}
+                  </p>
+                </div>
+                <button
+                  onClick={() =>
+                    run(
+                      `unlink:${u.hospitablePropertyId}`,
+                      { action: "unlink", hospitablePropertyId: u.hospitablePropertyId },
+                      () => `Unlinked ${u.hospitableName}.`
+                    )
+                  }
+                  disabled={!!busy}
+                  className={`${button} bg-gray-900 text-white hover:bg-gray-800`}
+                >
+                  {busy === `unlink:${u.hospitablePropertyId}` ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : (
+                    <Unlink size={15} />
+                  )}{" "}
+                  Co-host removed, unlink
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {data.hospitableProperties.length === 0 ? (

@@ -2,6 +2,7 @@
 // guest_replies.sql), written with the secret key. Every write that acts
 // for a host filters by their user id as well as the row id.
 
+import { isEntitled } from "@/lib/billing/status";
 import { supabaseRest } from "@/lib/cleaning/supabase";
 import { defaultSettings, emptyHouseInfo, type AISettings, type FlagReason, type HouseInfo } from "../types";
 
@@ -11,6 +12,8 @@ export type LinkRow = {
   user_id: string;
   property_id: string;
   linked_at: string;
+  // Set when the owner's subscription ended; see guest_replies.sql.
+  needs_unlink_at: string | null;
 };
 
 export type ConversationRow = {
@@ -59,7 +62,37 @@ export async function linkFor(hospitablePropertyId: string): Promise<LinkRow | n
   return rows[0] ?? null;
 }
 
-export async function saveLink(link: Omit<LinkRow, "linked_at">): Promise<void> {
+// Whether the property's owner is paying (active, trialing or past due
+// while Stripe retries), the same test as the dashboard. The AI doesn't
+// answer guests for anyone else.
+export async function ownerIsSubscribed(userId: string): Promise<boolean> {
+  const rows = await json<{ subscription_status: string }[]>(
+    await supabaseRest(`profiles?id=eq.${enc(userId)}&select=subscription_status`, { method: "GET" })
+  );
+  return isEntitled(rows[0]?.subscription_status);
+}
+
+// The host's links not yet marked for unlinking.
+export async function unmarkedLinksFor(userId: string): Promise<LinkRow[]> {
+  return json(
+    await supabaseRest(`hospitable_links?user_id=eq.${enc(userId)}&needs_unlink_at=is.null&select=*`, { method: "GET" })
+  );
+}
+
+// Marks (or, when they resubscribe, clears) every one of the host's links
+// as needing unlinking.
+export async function setNeedsUnlink(userId: string, needsUnlink: boolean): Promise<void> {
+  await supabaseRest(
+    `hospitable_links?user_id=eq.${enc(userId)}&needs_unlink_at=${needsUnlink ? "is.null" : "not.is.null"}`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ needs_unlink_at: needsUnlink ? new Date().toISOString() : null }),
+    }
+  );
+}
+
+export async function saveLink(link: Omit<LinkRow, "linked_at" | "needs_unlink_at">): Promise<void> {
   // A scheduler property links to one Hospitable property: clear any other.
   await supabaseRest(
     `hospitable_links?user_id=eq.${link.user_id}&property_id=eq.${link.property_id}&hospitable_property_id=neq.${enc(link.hospitable_property_id)}`,
@@ -68,7 +101,7 @@ export async function saveLink(link: Omit<LinkRow, "linked_at">): Promise<void> 
   await supabaseRest("hospitable_links?on_conflict=hospitable_property_id", {
     method: "POST",
     headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: JSON.stringify({ ...link, linked_at: new Date().toISOString() }),
+    body: JSON.stringify({ ...link, linked_at: new Date().toISOString(), needs_unlink_at: null }),
   });
 }
 

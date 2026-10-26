@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { ADD_PROPERTIES_ACTION, applyAddition } from "@/lib/billing/planChanges";
-import { syncCustomer } from "@/lib/billing/stripeSync";
+import { loadProfile, syncCustomer } from "@/lib/billing/stripeSync";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
+import { updateLinksForSubscription } from "@/lib/guest-replies/hospitable/unlink";
 import { stripe } from "@/lib/stripe/server";
 
 export const runtime = "nodejs";
@@ -91,7 +92,18 @@ export async function POST(req: NextRequest) {
 
   try {
     await finishAddedProperties(event);
-    await syncCustomer(target.customerId, target.userId);
+    const synced = await syncCustomer(target.customerId, target.userId);
+    // A subscription that's ended stops AI Guest Replies and asks the
+    // admins to leave the co-host role (lib/guest-replies/hospitable/unlink.ts).
+    // Failures are logged, not retried: billing must keep syncing even if
+    // guest replies aren't set up, and /admin/hospitable lists every
+    // property whose owner isn't subscribed regardless.
+    const profile = synced && (await loadProfile(synced.userId));
+    if (profile) {
+      await updateLinksForSubscription(profile, profile.subscription_status).catch((err) =>
+        console.error(`Stripe webhook: updating Hospitable links for ${profile.id} failed:`, err)
+      );
+    }
   } catch (err) {
     // 500 so Stripe retries the event.
     console.error(`Stripe webhook: syncing ${target.customerId} for ${event.type} (${event.id}) failed:`, err);
