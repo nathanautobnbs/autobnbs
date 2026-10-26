@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, MessageCircle } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import { HOST_TOOLS_PLAN, priceWithGst } from "@/lib/billing/plans";
-import PathBadge from "./PathBadge";
+import PathBadge, { type Path } from "./PathBadge";
 
 const plan = HOST_TOOLS_PLAN;
 
@@ -26,13 +26,14 @@ const rows: { label: string; management: string; hostTools: string }[] = [
 // /faq. `id` gives the section an anchor (e.g. /host-tools#compare).
 export default function PathComparison({
   id = "compare",
-  className = "",
+  background = "bg-white",
 }: {
   id?: string;
-  className?: string;
+  // Its own background, so the fixed page backdrop never shows through.
+  background?: string;
 }) {
   return (
-    <section id={id} className={`py-24 lg:py-32 scroll-mt-20 ${className}`}>
+    <section id={id} className={`py-24 lg:py-32 scroll-mt-20 ${background}`}>
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <AnimatedSection className="text-center max-w-2xl mx-auto mb-12">
           <span className="inline-block text-gray-500 font-display font-semibold text-sm uppercase tracking-widest mb-4">
@@ -44,7 +45,7 @@ export default function PathComparison({
         </AnimatedSection>
 
         <AnimatedSection>
-          <div className="rounded-2xl bg-white shadow-[0_2px_8px_rgba(255,222,240,0.4),0_8px_32px_rgba(0,0,0,0.05)] border border-pink-100 overflow-x-auto">
+          <div className="hidden md:block rounded-2xl bg-white shadow-[0_2px_8px_rgba(255,222,240,0.4),0_8px_32px_rgba(0,0,0,0.05)] border border-pink-100 overflow-x-auto">
             <table className="w-full min-w-[40rem] text-left text-sm">
               <caption className="sr-only">Management compared with Host Tools</caption>
               <thead>
@@ -54,7 +55,7 @@ export default function PathComparison({
                     <PathBadge path="management" on="management" className="mb-2" />
                     <span className="block font-display font-extrabold text-xl text-gray-900">Management</span>
                   </th>
-                  <th scope="col" className="w-[37.5%] p-5 align-bottom bg-host">
+                  <th scope="col" className="w-[37.5%] p-5 align-bottom bg-host border-x-2 border-host">
                     <PathBadge path="host-tools" on="host" className="mb-2" />
                     <span className="block font-display font-extrabold text-xl text-white">Host Tools</span>
                   </th>
@@ -67,7 +68,7 @@ export default function PathComparison({
                       {row.label}
                     </th>
                     <td className="p-5 text-gray-700 align-top bg-gold-600/35">{row.management}</td>
-                    <td className="p-5 text-gray-900 align-top bg-host-tint">{row.hostTools}</td>
+                    <td className="p-5 text-gray-900 align-top bg-host-tint border-x-2 border-host">{row.hostTools}</td>
                   </tr>
                 ))}
                 <tr className="border-t border-pink-100">
@@ -80,7 +81,7 @@ export default function PathComparison({
                       See what your property can earn <ArrowRight size={14} />
                     </Link>
                   </td>
-                  <td className="p-5 bg-host-tint">
+                  <td className="p-5 bg-host-tint border-x-2 border-b-2 border-host">
                     <Link
                       href="/host-tools"
                       className="inline-flex items-center gap-2 bg-host text-white font-display font-semibold text-sm px-5 py-2.5 rounded-full hover:bg-host-deep transition-colors"
@@ -92,11 +93,49 @@ export default function PathComparison({
               </tbody>
             </table>
           </div>
+
+          {/* Phones: one card per path, so neither column is hidden off-screen. */}
+          <div className="md:hidden space-y-4">
+            <PathCard path="management" />
+            <PathCard path="host-tools" />
+          </div>
         </AnimatedSection>
 
         <NotSureBox />
       </div>
     </section>
+  );
+}
+
+function PathCard({ path }: { path: Path }) {
+  const host = path === "host-tools";
+  return (
+    <div className={`rounded-2xl overflow-hidden border-2 ${host ? "border-host" : "border-gold-600"}`}>
+      <div className={`px-5 py-4 ${host ? "bg-host" : "bg-gold-600"}`}>
+        <PathBadge path={path} on={host ? "host" : "management"} className="mb-2" />
+        <p className={`font-display font-extrabold text-xl ${host ? "text-white" : "text-gray-900"}`}>
+          {host ? "Host Tools" : "Management"}
+        </p>
+      </div>
+      <dl className={`divide-y divide-pink-100 ${host ? "bg-host-tint" : "bg-white"}`}>
+        {rows.map((row) => (
+          <div key={row.label} className="px-5 py-3">
+            <dt className="text-xs font-display font-semibold uppercase tracking-wider text-gray-500">{row.label}</dt>
+            <dd className="text-sm text-gray-900 mt-0.5">{host ? row.hostTools : row.management}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className={`px-5 py-4 ${host ? "bg-host-tint" : "bg-white"}`}>
+        <Link
+          href={host ? "/host-tools" : "/contact?interest=management"}
+          className={`flex items-center justify-center gap-2 font-display font-semibold text-sm px-5 py-3 rounded-full transition-colors ${
+            host ? "bg-host text-white hover:bg-host-deep" : "bg-gray-900 text-white hover:bg-gray-800"
+          }`}
+        >
+          {host ? "Explore Host Tools" : "See what your property can earn"} <ArrowRight size={14} />
+        </Link>
+      </div>
+    </div>
   );
 }
 

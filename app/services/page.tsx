@@ -235,7 +235,7 @@ export default function ServicesPage() {
             </p>
             <Link
               href="/contact?interest=management"
-              className="inline-flex items-center gap-2 bg-gold-gradient text-gray-900 font-display font-bold text-base px-10 py-4 rounded-full shadow-xl shadow-gold-500/25 hover:shadow-gold-500/40 hover:scale-105 transition-all duration-200"
+              className="inline-flex items-center gap-2 bg-gray-900 text-white font-display font-bold text-base px-10 py-4 rounded-full shadow-xl shadow-gray-900/20 hover:bg-gray-800 hover:scale-105 transition-all duration-200"
             >
               See What Your Property Can Earn
               <ArrowRight size={18} />
@@ -264,7 +264,7 @@ export default function ServicesPage() {
         </AnimatedSection>
       </div>
 
-      <PathComparison className="bg-navy-800" />
+      <PathComparison background="bg-navy-800" />
     </div>
   );
 }

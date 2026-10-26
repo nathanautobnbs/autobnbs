@@ -66,7 +66,7 @@ export default function Hero() {
                style={{ textShadow: "0 1px 4px rgba(0,0,0,0.3)" }}>
               For every Airbnb host
             </p>
-            <h1 className="font-display font-extrabold text-5xl sm:text-6xl xl:text-7xl text-white leading-[1.04] tracking-tight mb-6"
+            <h1 className="font-display font-extrabold text-4xl sm:text-6xl xl:text-7xl text-white leading-[1.06] tracking-tight mb-6"
                 style={{ textShadow: "0 2px 8px rgba(0,0,0,0.25)" }}>
               Hosting, made easy.
               <br />
@@ -155,7 +155,7 @@ function PathCard({
       </ul>
       <Link
         href={cta.href}
-        className={`inline-flex items-center justify-center gap-2 font-display font-bold text-sm sm:text-base px-6 py-3.5 rounded-full transition-all duration-200 hover:scale-[1.02] ${
+        className={`inline-flex items-center justify-center gap-2 font-display font-bold text-[13px] sm:text-base px-4 sm:px-6 py-3.5 rounded-full whitespace-nowrap transition-all duration-200 hover:scale-[1.02] ${
           dark ? "bg-white text-host-deep hover:bg-gold-600" : "bg-gray-900 text-white hover:bg-gray-800"
         }`}
       >

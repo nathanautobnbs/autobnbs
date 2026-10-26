@@ -116,7 +116,7 @@ export default function FAQPage() {
         </AnimatedSection>
       </div>
 
-      <PathComparison className="bg-navy-800" />
+      <PathComparison background="bg-navy-800" />
 
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
         {/* Bottom CTA */}
