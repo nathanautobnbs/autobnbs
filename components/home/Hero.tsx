@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, KeyRound, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { FromPrice } from "@/components/pricing/FoundingOffer";
-import PathBadge, { type Path } from "@/components/paths/PathBadge";
+import PathBadge, { PATH_LABELS, type Path } from "@/components/paths/PathBadge";
 
 export default function Hero() {
   const [imageOpacity, setImageOpacity] = useState(1);
@@ -79,7 +79,7 @@ export default function Hero() {
             </p>
           </div>
 
-          {/* The two paths. From md up each card spans the same seven rows
+          {/* The two paths. From md up each card spans the same eight rows
               (subgrid), so titles, paragraphs, checklists and buttons line up. */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6 md:gap-y-0 lg:gap-y-0 max-w-5xl mx-auto text-left">
             <PathCard
@@ -87,7 +87,7 @@ export default function Hero() {
               icon={KeyRound}
               title="We'll manage it for you"
               body="Just got a property, or never listed before? We set it up and run it end to end, on commission."
-              howItWorks="Book a free property audit and we'll show you what your place could earn. If it's a fit, we set up your listing, pricing and photos, then handle every guest message, booking and clean. You get paid, we take a commission only when you earn."
+              howItWorks="Book a free property audit and we'll show you what your place could earn. If it's a fit, we set up and optimise your Airbnb listing, set your pricing, and take care of every guest message, booking, check-in and clean. You sit back and get paid. We only take a commission when you earn."
               points={["Listing, pricing, guests and cleaning handled", "No upfront fees, no lock-in", "Paid only when you earn"]}
               cta={{ href: "/contact?interest=management", label: "See What Your Property Can Earn" }}
               secondary={{ href: "/services", label: "How management works" }}
@@ -97,7 +97,7 @@ export default function Hero() {
               icon={SlidersHorizontal}
               title="Automate it, stay in control"
               body="Your listing works. Keep running it your way, and hand the repetitive jobs to Host Tools."
-              howItWorks="Sign up, add your property and link your Airbnb calendar. Our tools book your cleaners around every check-out, draft replies to everyday guest questions, and upgrade your listing, photos and video. You approve what matters and stay in full control."
+              howItWorks="Sign up, add your property and link your Airbnb calendar. Our AI answers your guests' everyday questions inside Airbnb, around the clock, using your house info, and flags anything that needs you, like complaints or early check-in requests. Cleaners are booked around every check-out automatically, and AI upgrades your listing copy, photos and walkthrough video. You stay in full control of your listing, prices and calendar."
               points={["Cleaners booked around every check-out", "AI replies to everyday guest questions", "A sharper listing, photos and video tour"]}
               cta={{ href: "/host-tools", label: "Explore Host Tools" }}
               secondary={{ href: "/pricing#host-tools", label: <>Pricing from <FromPrice /></> }}
@@ -137,11 +137,14 @@ function PathCard({
   const host = path === "host-tools";
   return (
     <div
-      className={`group relative rounded-3xl p-7 sm:p-8 flex flex-col md:grid md:grid-cols-[minmax(0,1fr)] md:grid-rows-subgrid md:row-span-7 shadow-2xl transition-transform duration-300 hover:-translate-y-1 ${
+      className={`group relative rounded-3xl p-7 sm:p-8 flex flex-col md:grid md:grid-cols-[minmax(0,1fr)] md:grid-rows-subgrid md:row-span-8 shadow-2xl transition-transform duration-300 hover:-translate-y-1 ${
         host ? "bg-host text-gray-900 shadow-gray-900/20" : "bg-gold-600 text-gray-900 shadow-gray-900/15"
       }`}
     >
-      <div className="flex items-center justify-between gap-3 mb-6">
+      <h2 className="font-display font-extrabold text-3xl sm:text-4xl tracking-tight leading-none mb-4">
+        {PATH_LABELS[path].name}
+      </h2>
+      <div className="flex items-center justify-between gap-3 mb-5">
         <PathBadge path={path} on={host ? "host" : "management"} />
         <span
           className="w-11 h-11 rounded-2xl flex items-center justify-center bg-white"
@@ -149,7 +152,7 @@ function PathCard({
           <Icon size={20} className="text-gray-900" />
         </span>
       </div>
-      <h2 className="font-display font-extrabold text-2xl sm:text-3xl tracking-tight leading-tight mb-3">{title}</h2>
+      <h3 className="font-display font-bold text-xl sm:text-2xl tracking-tight leading-tight mb-3">{title}</h3>
       <p className="text-sm sm:text-base leading-relaxed mb-4 text-gray-700">{body}</p>
       <p className="text-xs sm:text-sm leading-relaxed mb-6 text-gray-700">
         <strong className="font-semibold text-gray-900">How it works:</strong> {howItWorks}
