@@ -19,11 +19,11 @@ const navLinks: { href: string; label: string; path?: Path }[] = [
 ];
 
 // The two paths keep their colours in the nav: a light pill for Management
-// (white, as the header itself is the light brand pink) and a deep pink one
-// for Host Tools, on hover and on their own pages.
+// (white, as the header itself is the light brand pink) and the deeper Host
+// Tools pink for Host Tools, on hover and on their own pages.
 const PATH_PILL: Record<Path, { on: string; hover: string }> = {
   management: { on: "bg-white text-gray-900 shadow-sm", hover: "text-gray-700 hover:bg-white hover:text-gray-900" },
-  "host-tools": { on: "bg-host text-white shadow-sm", hover: "text-gray-700 hover:bg-host hover:text-white" },
+  "host-tools": { on: "bg-host-deep text-gray-900 shadow-sm", hover: "text-gray-700 hover:bg-host-deep hover:text-gray-900" },
 };
 
 export default function Navbar() {

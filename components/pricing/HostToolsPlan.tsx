@@ -29,7 +29,7 @@ export default function HostToolsPlan({
   eyebrow?: string;
   title?: string;
   intro?: string;
-  // On the Host Tools colour (bg-host): white heading text.
+  // On the Host Tools colour (bg-host): the badge switches to suit it.
   onHost?: boolean;
   // The "Already hosting" path badge in place of the eyebrow.
   badge?: boolean;
@@ -45,14 +45,14 @@ export default function HostToolsPlan({
           {badge ? (
             <PathBadge path="host-tools" on={onHost ? "host" : "white"} className="mb-4" />
           ) : (
-            <span className={`inline-block font-display font-semibold text-sm uppercase tracking-widest mb-4 ${onHost ? "text-white/85" : "text-gray-500"}`}>
+            <span className={`inline-block font-display font-semibold text-sm uppercase tracking-widest mb-4 ${onHost ? "text-gray-700" : "text-gray-500"}`}>
               {eyebrow}
             </span>
           )}
-          <h2 className={`font-display font-extrabold text-4xl sm:text-5xl mb-4 tracking-tight ${onHost ? "text-white" : "text-gray-900"}`}>
+          <h2 className="font-display font-extrabold text-4xl sm:text-5xl mb-4 tracking-tight text-gray-900">
             {title}
           </h2>
-          <p className={`text-lg max-w-2xl mx-auto leading-relaxed ${onHost ? "text-white/90" : "text-gray-600"}`}>
+          <p className={`text-lg max-w-2xl mx-auto leading-relaxed ${onHost ? "text-gray-700" : "text-gray-600"}`}>
             {intro}
           </p>
         </div>
@@ -62,7 +62,7 @@ export default function HostToolsPlan({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <AnimatedSection delay={80}>
-          <div className="relative rounded-2xl p-8 h-full flex flex-col bg-white border-2 border-host shadow-lg shadow-host-deep/20">
+          <div className="relative rounded-2xl p-8 h-full flex flex-col bg-white border-2 border-host-deep shadow-lg shadow-gray-900/10">
             <label htmlFor="host-tools-properties" className="text-gray-500 font-display font-semibold text-xs uppercase tracking-widest mb-3">
               How many properties?
             </label>
@@ -83,7 +83,7 @@ export default function HostToolsPlan({
             <FoundingPriceNote className="mb-2" />
             <p className="text-gray-500 text-sm mb-6">{priceBreakdown(properties, prices)}</p>
 
-            <div className="flex-1 rounded-xl bg-host-tint border border-pink-200 px-5 py-4 text-sm text-gray-900 leading-relaxed mb-8">
+            <div className="flex-1 rounded-xl bg-host/40 border border-host-deep px-5 py-4 text-sm text-gray-900 leading-relaxed mb-8">
               {formatPrice(prices.first)} for your first property
               {founding && ` (${FOUNDING_OFFER_TAGLINE})`}, then{" "}
               {formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} for each extra property. Prices are per month in{" "}
@@ -93,7 +93,7 @@ export default function HostToolsPlan({
             <div>
               <Link
                 href={`/signup?properties=${properties}`}
-                className="flex items-center justify-center gap-2 bg-host text-white font-display font-semibold text-sm px-6 py-3 rounded-full shadow-md hover:bg-host-deep hover:scale-105 transition-all duration-200 mb-3"
+                className="flex items-center justify-center gap-2 bg-gray-900 text-white font-display font-semibold text-sm px-6 py-3 rounded-full shadow-md hover:bg-gray-800 hover:scale-105 transition-all duration-200 mb-3"
               >
                 Get started <ArrowRight size={16} />
               </Link>
@@ -110,7 +110,7 @@ export default function HostToolsPlan({
             <ul className="flex-1 space-y-4">
               {INCLUDED_TOOLS.map((t) => (
                 <li key={t.name} className="flex items-start gap-3 text-sm">
-                  <CheckCircle size={16} className="text-host shrink-0 mt-0.5" />
+                  <CheckCircle size={16} className="text-gray-900 shrink-0 mt-0.5" />
                   <span>
                     <span className="block font-display font-semibold text-gray-900">{t.name}</span>
                     <span className="text-gray-600">{t.detail}</span>

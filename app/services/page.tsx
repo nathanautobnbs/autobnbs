@@ -245,17 +245,17 @@ export default function ServicesPage() {
 
         {/* The other path */}
         <AnimatedSection className="mt-6">
-          <div className="rounded-2xl bg-host text-white px-8 py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="rounded-2xl bg-host text-gray-900 px-8 py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
             <div>
               <PathBadge path="host-tools" on="host" className="mb-3" />
               <p className="font-display font-bold text-lg">Already hosting and happy running it yourself?</p>
-              <p className="text-white/90 text-sm mt-1">
+              <p className="text-gray-700 text-sm mt-1">
                 Keep full control and let Host Tools take the busywork: cleaners, guest questions and listing upgrades.
               </p>
             </div>
             <Link
               href="/host-tools"
-              className="shrink-0 inline-flex items-center justify-center gap-2 bg-white text-host-deep font-display font-semibold text-sm px-6 py-3 rounded-full hover:bg-gold-600 transition-colors"
+              className="shrink-0 inline-flex items-center justify-center gap-2 bg-gray-900 text-white font-display font-semibold text-sm px-6 py-3 rounded-full hover:bg-gray-800 transition-colors"
             >
               Explore Host Tools
               <ArrowRight size={16} />

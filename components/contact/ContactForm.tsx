@@ -22,11 +22,11 @@ const INTEREST_ICONS: Record<Interest, LucideIcon> = {
   unsure: HelpCircle,
 };
 
-// Selected styles follow the path colours: light pink for Management, deep
-// pink for Host Tools, and a dark outline for "not sure".
+// Selected styles follow the path colours: light pink for Management, the
+// deeper Host Tools pink for Host Tools, and a dark outline for "not sure".
 const INTEREST_SELECTED: Record<Interest, string> = {
   management: "border-gray-900 bg-gold-600 text-gray-900",
-  "host-tools": "border-host bg-host text-white",
+  "host-tools": "border-gray-900 bg-host text-gray-900",
   unsure: "border-gray-900 bg-white text-gray-900",
 };
 
@@ -181,7 +181,7 @@ export default function ContactForm({
             return (
               <label
                 key={id}
-                className={`relative cursor-pointer rounded-xl border-2 px-4 py-3 sm:py-4 flex items-center gap-3 sm:block transition-all duration-200 focus-within:ring-2 focus-within:ring-host/40 ${
+                className={`relative cursor-pointer rounded-xl border-2 px-4 py-3 sm:py-4 flex items-center gap-3 sm:block transition-all duration-200 focus-within:ring-2 focus-within:ring-host-deep ${
                   selected ? INTEREST_SELECTED[id] : "border-gray-200 bg-white text-gray-900 hover:border-pink-300"
                 }`}
               >
@@ -197,10 +197,10 @@ export default function ContactForm({
                   }}
                   className="sr-only"
                 />
-                <Icon size={16} className={`shrink-0 sm:mb-2 ${selected && id === "host-tools" ? "text-white" : "text-gray-700"}`} />
+                <Icon size={16} className="shrink-0 sm:mb-2 text-gray-700" />
                 <span className="block">
                   <span className="block font-display font-bold text-sm">{o.title}</span>
-                  <span className={`block text-xs mt-0.5 ${selected && id === "host-tools" ? "text-white/90" : "text-gray-600"}`}>
+                  <span className="block text-xs mt-0.5 text-gray-600">
                     {o.detail}
                   </span>
                 </span>
@@ -411,11 +411,7 @@ export default function ContactForm({
       <button
         type="submit"
         disabled={loading || (!!turnstileSiteKey && !turnstileToken)}
-        className={`w-full inline-flex items-center justify-center gap-2.5 font-display font-bold text-base px-8 py-4 rounded-full shadow-xl hover:scale-[1.01] transition-all duration-200 disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:scale-100 ${
-          interest === "host-tools"
-            ? "bg-host text-white shadow-host/25 hover:bg-host-deep"
-            : "bg-gray-900 text-white shadow-gray-900/20 hover:bg-gray-800"
-        }`}
+        className="w-full inline-flex items-center justify-center gap-2.5 bg-gray-900 text-white font-display font-bold text-base px-8 py-4 rounded-full shadow-xl shadow-gray-900/20 hover:bg-gray-800 hover:scale-[1.01] transition-all duration-200 disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:scale-100"
       >
         {loading ? (
           <>

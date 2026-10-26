@@ -53,7 +53,6 @@ const COPY: Record<
     expectIntro: string;
     expect: string[];
     header: string;
-    dark: boolean;
   }
 > = {
   management: {
@@ -70,7 +69,6 @@ const COPY: Record<
       "Answers to any questions you have",
     ],
     header: "bg-gold-600",
-    dark: false,
   },
   "host-tools": {
     eyebrow: "Host Tools",
@@ -86,7 +84,6 @@ const COPY: Record<
       "Answers to any questions you have",
     ],
     header: "bg-host",
-    dark: true,
   },
   unsure: {
     eyebrow: "Not Sure Yet?",
@@ -100,8 +97,7 @@ const COPY: Record<
       "What each would cost for your property",
       "Answers to any questions you have",
     ],
-    header: "bg-gradient-to-br from-gold-600 to-host-tint",
-    dark: false,
+    header: "bg-gradient-to-br from-gold-600 to-host",
   },
 };
 
@@ -115,27 +111,15 @@ export default function ContactPage({ searchParams }: { searchParams: { interest
       <div className={`relative pt-32 pb-20 overflow-hidden ${copy.header}`}>
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <AnimatedSection>
-            <span
-              className={`inline-block font-display font-semibold text-sm uppercase tracking-widest mb-4 ${
-                copy.dark ? "text-white/90" : "text-gray-700"
-              }`}
-            >
+            <span className="inline-block font-display font-semibold text-sm uppercase tracking-widest mb-4 text-gray-700">
               {copy.eyebrow}
             </span>
-            <h1
-              className={`font-display font-extrabold text-5xl sm:text-6xl lg:text-7xl mb-6 tracking-tight ${
-                copy.dark ? "text-white" : "text-gray-900"
-              }`}
-            >
+            <h1 className="font-display font-extrabold text-5xl sm:text-6xl lg:text-7xl mb-6 tracking-tight text-gray-900">
               {copy.lines[0]}
               <br />
-              <span className={copy.dark ? "text-gold-600" : "text-gray-700"}>{copy.lines[1]}</span>
+              <span className="text-gray-700">{copy.lines[1]}</span>
             </h1>
-            <p
-              className={`text-lg sm:text-xl max-w-2xl mx-auto leading-relaxed ${
-                copy.dark ? "text-white/90" : "text-gray-600"
-              }`}
-            >
+            <p className="text-lg sm:text-xl max-w-2xl mx-auto leading-relaxed text-gray-700">
               {copy.intro}
             </p>
           </AnimatedSection>
@@ -156,7 +140,7 @@ export default function ContactPage({ searchParams }: { searchParams: { interest
                   {copy.expect.map((item) => (
                     <li key={item} className="flex items-start gap-3 text-sm text-gray-600">
                       <span
-                        className={`w-1.5 h-1.5 rounded-full mt-2 shrink-0 ${interest === "host-tools" ? "bg-host" : "bg-gray-900"}`}
+                        className={`w-1.5 h-1.5 rounded-full mt-2 shrink-0 bg-gray-900`}
                       />
                       <span>{item}</span>
                     </li>
@@ -165,7 +149,7 @@ export default function ContactPage({ searchParams }: { searchParams: { interest
                 {interest === "host-tools" && (
                   <p className="mt-5 text-sm text-gray-600">
                     Ready already?{" "}
-                    <Link href="/signup" className="font-display font-semibold text-host-deep underline underline-offset-4">
+                    <Link href="/signup" className="font-display font-semibold text-gray-900 underline decoration-host-deep decoration-2 underline-offset-4">
                       Sign up for Host Tools
                     </Link>
                   </p>

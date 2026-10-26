@@ -58,7 +58,7 @@ export default function HomeCTA() {
 
           <p className="mt-10 text-gray-700 text-sm">
             Already hosting and happy running it yourself?{" "}
-            <Link href="/host-tools" className="font-display font-semibold text-host-deep underline underline-offset-4">
+            <Link href="/host-tools" className="font-display font-semibold text-gray-900 underline decoration-host-deep decoration-2 underline-offset-4">
               Explore Host Tools
             </Link>
           </p>

@@ -126,45 +126,43 @@ function PathCard({
   cta: { href: string; label: string };
   secondary: { href: string; label: React.ReactNode };
 }) {
-  // Management: light pink, dark text and button. Host Tools: deep pink,
-  // white text, light button.
-  const dark = path === "host-tools";
+  // Management: the light brand pink. Host Tools: the same pink, deeper.
+  // Both take dark text and a dark button.
+  const host = path === "host-tools";
   return (
     <div
       className={`group relative rounded-3xl p-7 sm:p-8 flex flex-col shadow-2xl transition-transform duration-300 hover:-translate-y-1 ${
-        dark ? "bg-host text-white shadow-host-deep/40" : "bg-gold-600 text-gray-900 shadow-gray-900/15"
+        host ? "bg-host text-gray-900 shadow-gray-900/20" : "bg-gold-600 text-gray-900 shadow-gray-900/15"
       }`}
     >
       <div className="flex items-center justify-between gap-3 mb-6">
-        <PathBadge path={path} on={dark ? "host" : "management"} />
+        <PathBadge path={path} on={host ? "host" : "management"} />
         <span
-          className={`w-11 h-11 rounded-2xl flex items-center justify-center ${dark ? "bg-white/15" : "bg-white"}`}
+          className="w-11 h-11 rounded-2xl flex items-center justify-center bg-white"
         >
-          <Icon size={20} className={dark ? "text-white" : "text-gray-900"} />
+          <Icon size={20} className="text-gray-900" />
         </span>
       </div>
       <h2 className="font-display font-extrabold text-2xl sm:text-3xl tracking-tight leading-tight mb-3">{title}</h2>
-      <p className={`text-sm sm:text-base leading-relaxed mb-6 ${dark ? "text-white/90" : "text-gray-700"}`}>{body}</p>
+      <p className="text-sm sm:text-base leading-relaxed mb-6 text-gray-700">{body}</p>
       <ul className="space-y-2.5 mb-8 flex-1">
         {points.map((p) => (
           <li key={p} className="flex items-start gap-2.5 text-sm">
-            <Check size={16} className={`shrink-0 mt-0.5 ${dark ? "text-white" : "text-gray-900"}`} />
-            <span className={dark ? "text-white" : "text-gray-800"}>{p}</span>
+            <Check size={16} className="shrink-0 mt-0.5 text-gray-900" />
+            <span className="text-gray-800">{p}</span>
           </li>
         ))}
       </ul>
       <Link
         href={cta.href}
-        className={`inline-flex items-center justify-center gap-2 font-display font-bold text-[13px] sm:text-base px-4 sm:px-6 py-3.5 rounded-full whitespace-nowrap transition-all duration-200 hover:scale-[1.02] ${
-          dark ? "bg-white text-host-deep hover:bg-gold-600" : "bg-gray-900 text-white hover:bg-gray-800"
-        }`}
+        className="inline-flex items-center justify-center gap-2 font-display font-bold text-[13px] sm:text-base px-4 sm:px-6 py-3.5 rounded-full whitespace-nowrap transition-all duration-200 hover:scale-[1.02] bg-gray-900 text-white hover:bg-gray-800"
       >
         {cta.label}
         <ArrowRight size={17} className="group-hover:translate-x-0.5 transition-transform" />
       </Link>
       <Link
         href={secondary.href}
-        className={`mt-3 text-center text-sm font-medium underline-offset-4 hover:underline ${dark ? "text-white/85" : "text-gray-700"}`}
+        className="mt-3 text-center text-sm font-medium underline-offset-4 hover:underline text-gray-700"
       >
         {secondary.label}
       </Link>

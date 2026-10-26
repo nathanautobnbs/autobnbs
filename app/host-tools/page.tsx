@@ -125,8 +125,8 @@ export default function HostToolsPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {principles.map((p, i) => (
               <AnimatedSection key={p.title} delay={i * 90}>
-                <div className="h-full rounded-2xl bg-host-tint border border-pink-200 p-8">
-                  <span className="w-12 h-12 rounded-2xl bg-host flex items-center justify-center mb-6">
+                <div className="h-full rounded-2xl bg-host/50 border border-host-deep p-8">
+                  <span className="w-12 h-12 rounded-2xl bg-gray-900 flex items-center justify-center mb-6">
                     <p.icon size={22} className="text-white" />
                   </span>
                   <h3 className="font-display font-bold text-xl text-gray-900 mb-2">{p.title}</h3>
@@ -158,11 +158,11 @@ export default function HostToolsPage() {
                   className={`h-full glass-card rounded-2xl p-7 flex flex-col ${tool.comingSoon ? "opacity-90" : ""}`}
                 >
                   <div className="flex items-start justify-between gap-3 mb-5">
-                    <span className="w-12 h-12 rounded-2xl bg-host-tint flex items-center justify-center">
-                      <tool.icon size={22} className="text-host" />
+                    <span className="w-12 h-12 rounded-2xl bg-host flex items-center justify-center">
+                      <tool.icon size={22} className="text-gray-900" />
                     </span>
                     {tool.comingSoon && (
-                      <span className="rounded-full bg-host px-2.5 py-1 text-[10px] font-display font-bold uppercase tracking-wider text-white">
+                      <span className="rounded-full bg-gray-900 px-2.5 py-1 text-[10px] font-display font-bold uppercase tracking-wider text-white">
                         Coming soon
                       </span>
                     )}
@@ -172,7 +172,7 @@ export default function HostToolsPage() {
                   <ul className="mt-auto pt-5 section-divider space-y-2">
                     {tool.points.map((point) => (
                       <li key={point} className="flex items-start gap-2 text-sm text-gray-700">
-                        <Check size={15} className="shrink-0 mt-0.5 text-host" />
+                        <Check size={15} className="shrink-0 mt-0.5 text-gray-900" />
                         {point}
                       </li>
                     ))}
@@ -202,12 +202,12 @@ export default function HostToolsPage() {
                 <AnimatedSection delay={i * 100}>
                   <span
                     aria-hidden
-                    className="block font-display font-extrabold text-7xl text-host/25 leading-none mb-4 select-none"
+                    className="block font-display font-extrabold text-7xl text-host-deep leading-none mb-4 select-none"
                   >
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   <div className="flex items-center gap-3 mb-3">
-                    <step.icon size={20} className="text-host shrink-0" />
+                    <step.icon size={20} className="text-gray-900 shrink-0" />
                     <h3 className="font-display font-bold text-xl text-gray-900">{step.title}</h3>
                   </div>
                   <p className="text-gray-600 leading-relaxed">{step.body}</p>
@@ -268,19 +268,19 @@ export default function HostToolsPage() {
       </section>
 
       {/* Closing CTA */}
-      <section className="py-24 lg:py-28 bg-host-deep text-white">
+      <section className="py-24 lg:py-28 bg-host-deep text-gray-900">
         <AnimatedSection className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="font-display font-extrabold text-4xl sm:text-5xl tracking-tight leading-tight mb-5">
             Upgrade your Airbnb.
             <br />
-            <span className="text-gold-600">Keep the keys.</span>
+            <span className="text-gray-600">Keep the keys.</span>
           </h2>
-          <p className="text-white/85 text-lg leading-relaxed mb-10">
+          <p className="text-gray-700 text-lg leading-relaxed mb-10">
             Spend less time on admin and more on the moments that matter.
           </p>
           <Link
             href="/signup"
-            className="inline-flex items-center gap-2 bg-white text-host-deep font-display font-bold text-base px-9 py-4 rounded-full hover:bg-gold-600 hover:scale-105 transition-all duration-200"
+            className="inline-flex items-center gap-2 bg-gray-900 text-white font-display font-bold text-base px-9 py-4 rounded-full hover:bg-gray-800 hover:scale-105 transition-all duration-200"
           >
             Get started with Host Tools
             <ArrowRight size={18} />

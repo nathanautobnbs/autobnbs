@@ -55,9 +55,9 @@ export default function PathComparison({
                     <PathBadge path="management" on="management" className="mb-2" />
                     <span className="block font-display font-extrabold text-xl text-gray-900">Management</span>
                   </th>
-                  <th scope="col" className="w-[37.5%] p-5 align-bottom bg-host border-x-2 border-host">
+                  <th scope="col" className="w-[37.5%] p-5 align-bottom bg-host-deep border-x-2 border-host-deep">
                     <PathBadge path="host-tools" on="host" className="mb-2" />
-                    <span className="block font-display font-extrabold text-xl text-white">Host Tools</span>
+                    <span className="block font-display font-extrabold text-xl text-gray-900">Host Tools</span>
                   </th>
                 </tr>
               </thead>
@@ -68,7 +68,7 @@ export default function PathComparison({
                       {row.label}
                     </th>
                     <td className="p-5 text-gray-700 align-top bg-gold-600/35">{row.management}</td>
-                    <td className="p-5 text-gray-900 align-top bg-host-tint border-x-2 border-host">{row.hostTools}</td>
+                    <td className="p-5 text-gray-900 align-top bg-host/40 border-x-2 border-host-deep">{row.hostTools}</td>
                   </tr>
                 ))}
                 <tr className="border-t border-pink-100">
@@ -81,10 +81,10 @@ export default function PathComparison({
                       See what your property can earn <ArrowRight size={14} />
                     </Link>
                   </td>
-                  <td className="p-5 bg-host-tint border-x-2 border-b-2 border-host">
+                  <td className="p-5 bg-host/40 border-x-2 border-b-2 border-host-deep">
                     <Link
                       href="/host-tools"
-                      className="inline-flex items-center gap-2 bg-host text-white font-display font-semibold text-sm px-5 py-2.5 rounded-full hover:bg-host-deep transition-colors"
+                      className="inline-flex items-center gap-2 bg-gray-900 text-white font-display font-semibold text-sm px-5 py-2.5 rounded-full hover:bg-gray-800 transition-colors"
                     >
                       Explore Host Tools <ArrowRight size={14} />
                     </Link>
@@ -110,14 +110,14 @@ export default function PathComparison({
 function PathCard({ path }: { path: Path }) {
   const host = path === "host-tools";
   return (
-    <div className={`rounded-2xl overflow-hidden border-2 ${host ? "border-host" : "border-gold-600"}`}>
-      <div className={`px-5 py-4 ${host ? "bg-host" : "bg-gold-600"}`}>
+    <div className={`rounded-2xl overflow-hidden border-2 ${host ? "border-host-deep" : "border-gold-600"}`}>
+      <div className={`px-5 py-4 ${host ? "bg-host-deep" : "bg-gold-600"}`}>
         <PathBadge path={path} on={host ? "host" : "management"} className="mb-2" />
-        <p className={`font-display font-extrabold text-xl ${host ? "text-white" : "text-gray-900"}`}>
+        <p className="font-display font-extrabold text-xl text-gray-900">
           {host ? "Host Tools" : "Management"}
         </p>
       </div>
-      <dl className={`divide-y divide-pink-100 ${host ? "bg-host-tint" : "bg-white"}`}>
+      <dl className={`divide-y divide-pink-100 ${host ? "bg-host/40" : "bg-white"}`}>
         {rows.map((row) => (
           <div key={row.label} className="px-5 py-3">
             <dt className="text-xs font-display font-semibold uppercase tracking-wider text-gray-500">{row.label}</dt>
@@ -125,12 +125,10 @@ function PathCard({ path }: { path: Path }) {
           </div>
         ))}
       </dl>
-      <div className={`px-5 py-4 ${host ? "bg-host-tint" : "bg-white"}`}>
+      <div className={`px-5 py-4 ${host ? "bg-host/40" : "bg-white"}`}>
         <Link
           href={host ? "/host-tools" : "/contact?interest=management"}
-          className={`flex items-center justify-center gap-2 font-display font-semibold text-sm px-5 py-3 rounded-full transition-colors ${
-            host ? "bg-host text-white hover:bg-host-deep" : "bg-gray-900 text-white hover:bg-gray-800"
-          }`}
+          className="flex items-center justify-center gap-2 font-display font-semibold text-sm px-5 py-3 rounded-full transition-colors bg-gray-900 text-white hover:bg-gray-800"
         >
           {host ? "Explore Host Tools" : "See what your property can earn"} <ArrowRight size={14} />
         </Link>
@@ -143,9 +141,9 @@ function PathCard({ path }: { path: Path }) {
 export function NotSureBox() {
   return (
     <AnimatedSection className="mt-6">
-      <div className="rounded-2xl border border-pink-200 bg-gradient-to-r from-gold-600 to-host-tint px-6 py-6 sm:px-8 flex flex-col sm:flex-row sm:items-center gap-5">
+      <div className="rounded-2xl border border-pink-200 bg-gradient-to-r from-gold-600 to-host px-6 py-6 sm:px-8 flex flex-col sm:flex-row sm:items-center gap-5">
         <span className="w-12 h-12 rounded-2xl bg-white flex items-center justify-center shrink-0 shadow-sm">
-          <MessageCircle size={22} className="text-host" />
+          <MessageCircle size={22} className="text-gray-900" />
         </span>
         <div className="flex-1">
           <p className="font-display font-bold text-lg text-gray-900">Not sure which is right for you?</p>

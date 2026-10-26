@@ -40,13 +40,13 @@ export default function PricingPage() {
               key={p.href}
               href={p.href}
               className={`group rounded-2xl px-6 py-5 shadow-sm hover:shadow-lg transition-shadow flex items-center justify-between gap-4 ${
-                p.path === "host-tools" ? "bg-host text-white" : "bg-gold-600 text-gray-900"
+                p.path === "host-tools" ? "bg-host text-gray-900" : "bg-gold-600 text-gray-900"
               }`}
             >
               <span>
                 <PathBadge path={p.path} on={p.path === "host-tools" ? "host" : "management"} className="mb-2" />
                 <span className="block font-display font-bold text-lg">{p.name}</span>
-                <span className={`block text-sm ${p.path === "host-tools" ? "text-white/90" : "text-gray-700"}`}>{p.price}</span>
+                <span className="block text-sm text-gray-700">{p.price}</span>
               </span>
               <ArrowRight size={18} className="shrink-0 group-hover:translate-x-1 transition-transform" />
             </Link>

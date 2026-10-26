@@ -25,13 +25,13 @@ const config: Config = {
           700: "#F5D0E8",
         },
         // The two paths, used the same way everywhere (components/paths):
-        // Management is the light brand pink (gold-600) with dark text and
-        // dark buttons; Host Tools is this deeper pink with white text and
-        // light buttons. White on DEFAULT is 6.3:1, on deep 8.3:1 (WCAG AA).
+        // Management is the light brand pink (gold-600, #FFDEF0); Host Tools
+        // is the same hue a step deeper. Both take dark text and dark
+        // buttons: gray-900 on DEFAULT is 11.1:1, on deep 9.1:1. `deep` is
+        // for hovers, outlines and the Host Tools column of the comparison.
         host: {
-          DEFAULT: "#A8326C",
-          deep: "#8E2458",
-          tint: "#FBEAF2",
+          DEFAULT: "#F7BCD9",
+          deep: "#EFA3C9",
         },
       },
       fontFamily: {
