@@ -11,6 +11,8 @@ import {
   Shield,
 } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
+import PathBadge from "@/components/paths/PathBadge";
+import PathComparison from "@/components/paths/PathComparison";
 
 export const metadata: Metadata = {
   title: "Airbnb Management for New Hosts",
@@ -134,8 +136,9 @@ export default function ServicesPage() {
       <div className="relative pt-32 pb-20 overflow-hidden bg-gold-600">
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <AnimatedSection>
-            <span className="inline-block text-gray-700 font-display font-semibold text-sm uppercase tracking-widest mb-4">
-              Management · For new hosts
+            <PathBadge path="management" on="management" className="mb-4" />
+            <span className="block text-gray-700 font-display font-semibold text-sm uppercase tracking-widest mb-4">
+              Management
             </span>
             <h1 className="font-display font-extrabold text-5xl sm:text-6xl lg:text-7xl text-gray-900 mb-6 tracking-tight">
               Everything Your Property
@@ -180,7 +183,7 @@ export default function ServicesPage() {
                       {service.description}
                     </p>
                     <Link
-                      href="/contact"
+                      href="/contact?interest=management"
                       className="inline-flex items-center gap-2 text-gray-600 hover:text-gray-600 font-display font-semibold text-sm transition-colors group"
                     >
                       Get started with this service
@@ -231,7 +234,7 @@ export default function ServicesPage() {
               could earn under AutoBNBs management.
             </p>
             <Link
-              href="/contact"
+              href="/contact?interest=management"
               className="inline-flex items-center gap-2 bg-gold-gradient text-gray-900 font-display font-bold text-base px-10 py-4 rounded-full shadow-xl shadow-gold-500/25 hover:shadow-gold-500/40 hover:scale-105 transition-all duration-200"
             >
               See What Your Property Can Earn
@@ -242,16 +245,17 @@ export default function ServicesPage() {
 
         {/* The other path */}
         <AnimatedSection className="mt-6">
-          <div className="rounded-2xl bg-gray-900 text-white px-8 py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="rounded-2xl bg-host text-white px-8 py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
             <div>
+              <PathBadge path="host-tools" on="host" className="mb-3" />
               <p className="font-display font-bold text-lg">Already hosting and happy running it yourself?</p>
-              <p className="text-white/70 text-sm mt-1">
+              <p className="text-white/90 text-sm mt-1">
                 Keep full control and let Host Tools take the busywork: cleaners, guest questions and listing upgrades.
               </p>
             </div>
             <Link
               href="/host-tools"
-              className="shrink-0 inline-flex items-center justify-center gap-2 bg-gold-600 text-gray-900 font-display font-semibold text-sm px-6 py-3 rounded-full hover:bg-white transition-colors"
+              className="shrink-0 inline-flex items-center justify-center gap-2 bg-white text-host-deep font-display font-semibold text-sm px-6 py-3 rounded-full hover:bg-gold-600 transition-colors"
             >
               Explore Host Tools
               <ArrowRight size={16} />
@@ -259,6 +263,8 @@ export default function ServicesPage() {
           </div>
         </AnimatedSection>
       </div>
+
+      <PathComparison className="bg-navy-800" />
     </div>
   );
 }

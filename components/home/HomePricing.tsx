@@ -1,5 +1,6 @@
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import PricingCards from "@/components/pricing/PricingCards";
+import PathBadge from "@/components/paths/PathBadge";
 
 export default function HomePricing() {
   return (
@@ -7,7 +8,8 @@ export default function HomePricing() {
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <AnimatedSection className="text-center mb-14 px-4 sm:px-6 lg:px-8">
-          <span className="inline-block text-gray-600 font-display font-semibold text-sm uppercase tracking-widest mb-4">
+          <PathBadge path="management" className="mb-5" />
+          <span className="block text-gray-600 font-display font-semibold text-sm uppercase tracking-widest mb-4">
             Management pricing
           </span>
           <h2 className="font-display font-extrabold text-4xl sm:text-5xl text-gray-900 mb-5 tracking-tight">

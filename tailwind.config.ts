@@ -24,6 +24,15 @@ const config: Config = {
           600: "#FFDEF0",
           700: "#F5D0E8",
         },
+        // The two paths, used the same way everywhere (components/paths):
+        // Management is the light brand pink (gold-600) with dark text and
+        // dark buttons; Host Tools is this deeper pink with white text and
+        // light buttons. White on DEFAULT is 6.3:1, on deep 8.3:1 (WCAG AA).
+        host: {
+          DEFAULT: "#A8326C",
+          deep: "#8E2458",
+          tint: "#FBEAF2",
+        },
       },
       fontFamily: {
         sans: ["var(--font-inter)", "system-ui", "sans-serif"],

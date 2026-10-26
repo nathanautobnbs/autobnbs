@@ -3,6 +3,8 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import PricingCards from "@/components/pricing/PricingCards";
 import HostToolsPlan from "@/components/pricing/HostToolsPlan";
+import PathBadge, { type Path } from "@/components/paths/PathBadge";
+import PathComparison from "@/components/paths/PathComparison";
 import { HOST_TOOLS_PLAN, priceWithGst } from "@/lib/billing/plans";
 
 export const metadata: Metadata = {
@@ -13,16 +15,16 @@ export const metadata: Metadata = {
   },
 };
 
-const paths = [
-  { href: "#management", tag: "New to Airbnb", name: "Management plans", price: "15% or 20% of earnings" },
-  { href: "#host-tools", tag: "Already hosting", name: "Host Tools", price: `From ${priceWithGst(HOST_TOOLS_PLAN.firstPropertyPrice)}/month` },
+const paths: { href: string; path: Path; name: string; price: string }[] = [
+  { href: "#management", path: "management", name: "Management plans", price: "15% or 20% of earnings" },
+  { href: "#host-tools", path: "host-tools", name: "Host Tools", price: `From ${priceWithGst(HOST_TOOLS_PLAN.firstPropertyPrice)}/month` },
 ];
 
 export default function PricingPage() {
   return (
     <>
       {/* Page hero */}
-      <section className="pt-36 pb-16 bg-gold-600 text-center px-4 sm:px-6 lg:px-8">
+      <section className="pt-36 pb-16 bg-white text-center px-4 sm:px-6 lg:px-8">
         <span className="inline-block text-gray-600 font-display font-semibold text-sm uppercase tracking-widest mb-4">
           Pricing
         </span>
@@ -37,23 +39,25 @@ export default function PricingPage() {
             <Link
               key={p.href}
               href={p.href}
-              className="group rounded-2xl bg-white px-6 py-5 shadow-sm hover:shadow-lg transition-shadow flex items-center justify-between gap-4"
+              className={`group rounded-2xl px-6 py-5 shadow-sm hover:shadow-lg transition-shadow flex items-center justify-between gap-4 ${
+                p.path === "host-tools" ? "bg-host text-white" : "bg-gold-600 text-gray-900"
+              }`}
             >
               <span>
-                <span className="block text-xs font-display font-bold uppercase tracking-wider text-gray-500">{p.tag}</span>
-                <span className="block font-display font-bold text-lg text-gray-900">{p.name}</span>
-                <span className="block text-sm text-gray-600">{p.price}</span>
+                <PathBadge path={p.path} on={p.path === "host-tools" ? "host" : "management"} className="mb-2" />
+                <span className="block font-display font-bold text-lg">{p.name}</span>
+                <span className={`block text-sm ${p.path === "host-tools" ? "text-white/90" : "text-gray-700"}`}>{p.price}</span>
               </span>
-              <ArrowRight size={18} className="text-gray-900 shrink-0 group-hover:translate-x-1 transition-transform" />
+              <ArrowRight size={18} className="shrink-0 group-hover:translate-x-1 transition-transform" />
             </Link>
           ))}
         </nav>
       </section>
 
       {/* Management */}
-      <section id="management" className="py-20 bg-navy-900 scroll-mt-24">
+      <section id="management" className="py-20 bg-gold-600 scroll-mt-24">
         <SectionHeading
-          eyebrow="New to Airbnb"
+          path="management"
           title="Management plans"
           who="For new hosts, or anyone who wants it done for them: we set up and run your Airbnb end to end, on commission."
         />
@@ -61,31 +65,26 @@ export default function PricingPage() {
       </section>
 
       {/* Host Tools */}
-      <section id="host-tools" className="py-20 bg-navy-800 scroll-mt-24 border-t border-pink-100">
+      <section id="host-tools" className="py-20 bg-host scroll-mt-24">
         <HostToolsPlan
-          eyebrow="Already hosting"
+          onHost
+          badge
           title="Host Tools"
           intro="For hosts already doing well who want to keep control: our tools take the busywork, for a flat monthly fee."
         />
-        <p className="text-center text-sm text-gray-600 mt-10 px-4">
-          Not sure which suits you?{" "}
-          <Link href="/host-tools#compare" className="font-display font-semibold text-gray-900 underline underline-offset-4">
-            Compare Management and Host Tools
-          </Link>
-        </p>
       </section>
+
+      <PathComparison />
     </>
   );
 }
 
-function SectionHeading({ eyebrow, title, who }: { eyebrow: string; title: string; who: string }) {
+function SectionHeading({ path, title, who }: { path: Path; title: string; who: string }) {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center mb-12">
-      <span className="inline-block text-gray-500 font-display font-semibold text-sm uppercase tracking-widest mb-4">
-        {eyebrow}
-      </span>
+      <PathBadge path={path} on="management" className="mb-4" />
       <h2 className="font-display font-extrabold text-4xl sm:text-5xl text-gray-900 mb-4 tracking-tight">{title}</h2>
-      <p className="text-gray-600 text-lg max-w-2xl mx-auto leading-relaxed">{who}</p>
+      <p className="text-gray-700 text-lg max-w-2xl mx-auto leading-relaxed">{who}</p>
     </div>
   );
 }

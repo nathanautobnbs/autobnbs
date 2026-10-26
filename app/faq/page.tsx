@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import FAQAccordion from "@/components/faq/FAQAccordion";
+import PathComparison from "@/components/paths/PathComparison";
 
 export const metadata: Metadata = {
   title: "Frequently Asked Questions",
@@ -113,10 +114,14 @@ export default function FAQPage() {
         <AnimatedSection>
           <FAQAccordion groups={faqGroups} />
         </AnimatedSection>
+      </div>
 
+      <PathComparison className="bg-navy-800" />
+
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
         {/* Bottom CTA */}
         <AnimatedSection delay={100}>
-          <div className="mt-16 glass-card rounded-2xl p-10 text-center">
+          <div className="mt-20 glass-card rounded-2xl p-10 text-center">
             <h2 className="font-display font-bold text-gray-900 text-2xl mb-3">
               Still have questions?
             </h2>

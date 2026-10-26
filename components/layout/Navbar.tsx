@@ -6,16 +6,25 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { useSignedIn } from "@/lib/supabase/useSignedIn";
+import type { Path } from "@/components/paths/PathBadge";
 
-const navLinks = [
+const navLinks: { href: string; label: string; path?: Path }[] = [
   { href: "/", label: "Home" },
-  { href: "/services", label: "Management" },
-  { href: "/host-tools", label: "Host Tools" },
+  { href: "/services", label: "Management", path: "management" },
+  { href: "/host-tools", label: "Host Tools", path: "host-tools" },
   { href: "/how-it-works", label: "How It Works" },
   { href: "/pricing", label: "Pricing" },
   { href: "/faq", label: "FAQ" },
   { href: "/about", label: "About" },
 ];
+
+// The two paths keep their colours in the nav: a light pill for Management
+// (white, as the header itself is the light brand pink) and a deep pink one
+// for Host Tools, on hover and on their own pages.
+const PATH_PILL: Record<Path, { on: string; hover: string }> = {
+  management: { on: "bg-white text-gray-900 shadow-sm", hover: "text-gray-700 hover:bg-white hover:text-gray-900" },
+  "host-tools": { on: "bg-host text-white shadow-sm", hover: "text-gray-700 hover:bg-host hover:text-white" },
+};
 
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
@@ -57,7 +66,18 @@ export default function Navbar() {
 
           {/* Desktop nav */}
           <nav className="hidden xl:flex items-center gap-7">
-            {navLinks.map((link) => (
+            {navLinks.map((link) =>
+              link.path ? (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={`-mx-3 px-3 py-1.5 rounded-full text-sm font-medium transition-colors duration-200 ${
+                    pathname === link.href ? PATH_PILL[link.path].on : PATH_PILL[link.path].hover
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              ) : (
               <Link
                 key={link.href}
                 href={link.href}
@@ -74,7 +94,8 @@ export default function Navbar() {
                   }`}
                 />
               </Link>
-            ))}
+              )
+            )}
           </nav>
 
           {/* Desktop CTA */}
@@ -88,7 +109,7 @@ export default function Navbar() {
               {account.label}
             </Link>
             <Link
-              href="/contact"
+              href="/contact?interest=management"
               className="inline-flex items-center gap-2 bg-gray-900 text-white font-display font-semibold text-sm px-5 py-2.5 rounded-full shadow-md hover:bg-gray-800 hover:scale-105 transition-all duration-200"
             >
               See What Your Property Can Earn
@@ -118,9 +139,13 @@ export default function Navbar() {
               key={link.href}
               href={link.href}
               className={`px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
-                pathname === link.href
-                  ? "bg-gray-900/10 text-gray-900"
-                  : "text-gray-700 hover:bg-gray-900/10 hover:text-gray-900"
+                link.path
+                  ? pathname === link.href
+                    ? PATH_PILL[link.path].on
+                    : PATH_PILL[link.path].hover
+                  : pathname === link.href
+                    ? "bg-gray-900/10 text-gray-900"
+                    : "text-gray-700 hover:bg-gray-900/10 hover:text-gray-900"
               }`}
             >
               {link.label}
@@ -137,7 +162,7 @@ export default function Navbar() {
             {account.label}
           </Link>
           <Link
-            href="/contact"
+            href="/contact?interest=management"
             className="mt-3 flex items-center justify-center bg-gray-900 text-white font-display font-semibold text-sm px-5 py-3 rounded-full"
           >
             See What Your Property Can Earn

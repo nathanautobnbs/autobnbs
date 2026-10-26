@@ -247,7 +247,7 @@ export default function HowItWorksPage() {
               everything in a no-pressure 20-minute call.
             </p>
             <Link
-              href="/contact"
+              href="/contact?interest=management"
               className="inline-flex items-center gap-2 bg-gold-gradient text-gray-900 font-display font-bold text-base px-10 py-4 rounded-full shadow-xl shadow-gold-500/25 hover:shadow-gold-500/40 hover:scale-105 transition-all duration-200"
             >
               See What Your Property Can Earn

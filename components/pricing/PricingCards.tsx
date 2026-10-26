@@ -61,7 +61,7 @@ export default function PricingCards() {
 
             <div>
               <Link
-                href="/contact"
+                href="/contact?interest=management"
                 className="block text-center bg-gray-900/8 border border-gray-900/15 text-gray-900 font-display font-semibold text-sm px-6 py-3 rounded-full hover:bg-gray-900/15 transition-all duration-200 mb-3"
               >
                 Choose Basic
@@ -110,7 +110,7 @@ export default function PricingCards() {
 
             <div>
               <Link
-                href="/contact"
+                href="/contact?interest=management"
                 className="block text-center bg-gray-900 text-white font-display font-semibold text-sm px-6 py-3 rounded-full shadow-md hover:bg-gray-800 hover:scale-105 transition-all duration-200 mb-3"
               >
                 Choose Pro

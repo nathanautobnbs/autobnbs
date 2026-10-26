@@ -12,7 +12,7 @@ const footerLinks = {
     { label: "About", href: "/about" },
   ],
   "Get Started": [
-    { label: "See What Your Property Can Earn", href: "/contact" },
+    { label: "See What Your Property Can Earn", href: "/contact?interest=management" },
     { label: "Contact Us", href: "/contact" },
     { label: "Help", href: "/help" },
   ],
