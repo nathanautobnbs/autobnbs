@@ -142,11 +142,7 @@ function PathCard({
       }`}
     >
       {/* Same type as the "Owner Stories" section label, a step larger. */}
-      <h2
-        className={`self-center md:justify-self-center md:self-start rounded-xl border px-5 py-2 mb-5 bg-white/60 font-display font-semibold text-base sm:text-lg uppercase tracking-widest leading-none text-gray-900 ${
-          host ? "border-host-deep" : "border-navy-500"
-        }`}
-      >
+      <h2 className="text-center mb-3 font-display font-semibold text-base sm:text-lg uppercase tracking-widest leading-none text-gray-900">
         {PATH_LABELS[path].name}
       </h2>
       <div className="flex items-center justify-between gap-3 mb-5">
