@@ -8,6 +8,8 @@ import HomeFAQ from "@/components/home/HomeFAQ";
 import HomeCTA from "@/components/home/HomeCTA";
 import HomeHostTools from "@/components/home/HomeHostTools";
 import PathComparison from "@/components/paths/PathComparison";
+import HomeViews from "@/components/home/HomeViews";
+import HostToolsView from "@/components/home/host-view/HostToolsView";
 
 export const metadata: Metadata = {
   title: { absolute: "AutoBNBs: Airbnb Management & Host Tools" },
@@ -29,12 +31,20 @@ export default function Home() {
   return (
     <>
       <Hero />
-      <ServicesOverview />
-      <HowItWorksHome />
-      <Testimonials />
-      <HomePricing />
-      <HomeHostTools />
-      <PathComparison />
+      {/* Everything down to the FAQ switches between the two paths. */}
+      <HomeViews
+        management={
+          <>
+            <ServicesOverview />
+            <HowItWorksHome />
+            <Testimonials />
+            <HomePricing />
+            <HomeHostTools />
+            <PathComparison />
+          </>
+        }
+        hostTools={<HostToolsView />}
+      />
       <HomeFAQ />
       <HomeCTA />
     </>

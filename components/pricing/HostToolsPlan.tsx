@@ -25,6 +25,7 @@ export default function HostToolsPlan({
   intro = "Run your own listings with the AutoBNBs host tools, for a flat monthly fee.",
   onHost = false,
   badge = false,
+  showEyebrow = false,
 }: {
   eyebrow?: string;
   title?: string;
@@ -33,6 +34,8 @@ export default function HostToolsPlan({
   onHost?: boolean;
   // The "Already hosting" path badge in place of the eyebrow.
   badge?: boolean;
+  // With the badge: show the eyebrow under it as well.
+  showEyebrow?: boolean;
 }) {
   const [properties, setProperties] = useState(1);
   // During the founding member week: the founding member price.
@@ -42,10 +45,9 @@ export default function HostToolsPlan({
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <AnimatedSection>
         <div className="text-center mb-12">
-          {badge ? (
-            <PathBadge path="host-tools" on={onHost ? "host" : "white"} className="mb-4" />
-          ) : (
-            <span className={`inline-block font-display font-semibold text-sm uppercase tracking-widest mb-4 ${onHost ? "text-gray-700" : "text-gray-500"}`}>
+          {badge && <PathBadge path="host-tools" on={onHost ? "host" : "white"} className="mb-4" />}
+          {(!badge || showEyebrow) && (
+            <span className={`block font-display font-semibold text-sm uppercase tracking-widest mb-4 ${onHost ? "text-gray-700" : "text-gray-500"}`}>
               {eyebrow}
             </span>
           )}
