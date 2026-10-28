@@ -5,7 +5,6 @@ import Link from "next/link";
 import { ArrowRight, Check, KeyRound, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { FromPrice } from "@/components/pricing/FoundingOffer";
 import PathBadge, { PATH_LABELS, type Path } from "@/components/paths/PathBadge";
-import { showHomeView } from "@/components/home/HomeViews";
 
 export default function Hero() {
   const [imageOpacity, setImageOpacity] = useState(1);
@@ -100,7 +99,7 @@ export default function Hero() {
               body="Your listing works. Keep running it your way, and hand the repetitive jobs to Host Tools."
               howItWorks="Sign up, add your property and link your Airbnb calendar. Our AI answers everyday guest questions inside Airbnb and flags anything that needs you. Cleaners are booked around every check-out, and AI upgrades your listing, photos and video. You stay in full control."
               points={["Cleaners booked around every check-out", "AI replies to everyday guest questions", "A sharper listing, photos and video tour"]}
-              cta={{ href: "/?view=host-tools", label: "Explore Host Tools", view: "host-tools" }}
+              cta={{ href: "/host-tools", label: "Explore Host Tools" }}
               secondary={{ href: "/pricing#host-tools", label: <>Pricing from <FromPrice /></> }}
             />
           </div>
@@ -130,8 +129,7 @@ function PathCard({
   // A short "How it works:" paragraph, under the description.
   howItWorks: string;
   points: string[];
-  // `view`: switch the homepage to that view below, rather than leave.
-  cta: { href: string; label: string; view?: Path };
+  cta: { href: string; label: string };
   secondary: { href: string; label: React.ReactNode };
 }) {
   // Management: the light brand pink. Host Tools: the same pink, deeper.
@@ -171,11 +169,6 @@ function PathCard({
       <div className="mt-auto flex flex-col">
         <Link
           href={cta.href}
-          onClick={(e) => {
-            if (!cta.view) return;
-            e.preventDefault();
-            showHomeView(cta.view);
-          }}
           className="inline-flex items-center justify-center gap-2 text-center font-display font-bold text-[13px] sm:text-base px-4 sm:px-6 py-3.5 rounded-full whitespace-nowrap md:whitespace-normal lg:whitespace-nowrap transition-all duration-200 hover:scale-[1.02] bg-gray-900 text-white hover:bg-gray-800"
         >
           {cta.label}

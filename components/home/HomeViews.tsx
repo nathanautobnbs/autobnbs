@@ -6,17 +6,10 @@ import { PATH_LABELS, type Path } from "@/components/paths/PathBadge";
 // The homepage switch between the two paths. Everything between the hero
 // and the FAQ comes in two versions, Management and Host Tools; both are
 // in the page (so search engines see both) and the switch shows one.
-// /?view=host-tools opens on Host Tools, and the hero's "Explore Host
-// Tools" button switches over with showHomeView().
+// /?view=host-tools opens on Host Tools.
 
 const VIEWS: Path[] = ["management", "host-tools"];
-const VIEW_EVENT = "autobnbs:home-view";
 const FADE_MS = 220;
-
-// Switch the homepage to a view and scroll to the switch.
-export function showHomeView(view: Path) {
-  window.dispatchEvent(new CustomEvent<Path>(VIEW_EVENT, { detail: view }));
-}
 
 export default function HomeViews({
   management,
@@ -68,12 +61,7 @@ export default function HomeViews({
     if (new URLSearchParams(window.location.search).get("view") === "host-tools") {
       select("host-tools", { scroll: true, instant: true });
     }
-    const onView = (e: Event) => select((e as CustomEvent<Path>).detail, { scroll: true });
-    window.addEventListener(VIEW_EVENT, onView);
-    return () => {
-      window.removeEventListener(VIEW_EVENT, onView);
-      window.clearTimeout(fadeTimer.current);
-    };
+    return () => window.clearTimeout(fadeTimer.current);
   }, [select]);
 
   const host = view === "host-tools";
