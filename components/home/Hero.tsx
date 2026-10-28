@@ -79,9 +79,9 @@ export default function Hero() {
             </p>
           </div>
 
-          {/* The two paths. Each card is only as tall as its content, so
-              nothing is stretched to match the other. */}
-          <div className="grid grid-cols-1 md:grid-cols-2 md:items-start gap-5 lg:gap-6 max-w-5xl mx-auto text-left">
+          {/* The two paths. The cards stretch to the same height, with the
+              buttons pinned to the bottom so they line up. */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6 max-w-5xl mx-auto text-left">
             <PathCard
               path="management"
               icon={KeyRound}
@@ -97,7 +97,7 @@ export default function Hero() {
               icon={SlidersHorizontal}
               title="Automate it, stay in control"
               body="Your listing works. Keep running it your way, and hand the repetitive jobs to Host Tools."
-              howItWorks="Sign up, add your property and link your Airbnb calendar. Our AI answers your guests' everyday questions inside Airbnb, around the clock, using your house info, and flags anything that needs you, like complaints or early check-in requests. Cleaners are booked around every check-out automatically, and AI upgrades your listing copy, photos and walkthrough video. You stay in full control of your listing, prices and calendar."
+              howItWorks="Sign up, add your property and link your Airbnb calendar. Our AI answers everyday guest questions inside Airbnb and flags anything that needs you. Cleaners are booked around every check-out, and AI upgrades your listing, photos and video. You stay in full control."
               points={["Cleaners booked around every check-out", "AI replies to everyday guest questions", "A sharper listing, photos and video tour"]}
               cta={{ href: "/host-tools", label: "Explore Host Tools" }}
               secondary={{ href: "/pricing#host-tools", label: <>Pricing from <FromPrice /></> }}
@@ -166,7 +166,7 @@ function PathCard({
           </li>
         ))}
       </ul>
-      <div className="flex flex-col">
+      <div className="mt-auto flex flex-col">
         <Link
           href={cta.href}
           className="inline-flex items-center justify-center gap-2 text-center font-display font-bold text-[13px] sm:text-base px-4 sm:px-6 py-3.5 rounded-full whitespace-nowrap md:whitespace-normal lg:whitespace-nowrap transition-all duration-200 hover:scale-[1.02] bg-gray-900 text-white hover:bg-gray-800"
