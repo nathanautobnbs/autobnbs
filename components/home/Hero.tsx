@@ -79,9 +79,9 @@ export default function Hero() {
             </p>
           </div>
 
-          {/* The two paths. Content sits together naturally; the cards stretch
-              to the same height and the buttons sit at the bottom. */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6 max-w-4xl mx-auto text-left">
+          {/* The two paths. Each card is only as tall as its content, so
+              nothing is stretched to match the other. */}
+          <div className="grid grid-cols-1 md:grid-cols-2 md:items-start gap-5 lg:gap-6 max-w-5xl mx-auto text-left">
             <PathCard
               path="management"
               icon={KeyRound}
@@ -137,15 +137,15 @@ function PathCard({
   const host = path === "host-tools";
   return (
     <div
-      className={`group relative rounded-3xl p-6 sm:p-7 flex flex-col shadow-2xl transition-transform duration-300 hover:-translate-y-1 ${
+      className={`group relative rounded-3xl px-7 sm:px-8 py-5 sm:py-6 flex flex-col shadow-2xl transition-transform duration-300 hover:-translate-y-1 ${
         host ? "bg-host text-gray-900 shadow-gray-900/20" : "bg-gold-600 text-gray-900 shadow-gray-900/15"
       }`}
     >
       {/* Same type as the "Owner Stories" section label, a step larger. */}
-      <h2 className="text-center mb-3 font-display font-semibold text-base sm:text-lg uppercase tracking-widest leading-none text-gray-900">
+      <h2 className="text-center mb-2 font-display font-semibold text-base sm:text-lg uppercase tracking-widest leading-none text-gray-900">
         {PATH_LABELS[path].name}
       </h2>
-      <div className="flex items-center justify-between gap-3 mb-4">
+      <div className="flex items-center justify-between gap-3 mb-3">
         <PathBadge path={path} on={host ? "host" : "management"} />
         <span
           className="w-10 h-10 rounded-2xl flex items-center justify-center bg-white"
@@ -153,12 +153,12 @@ function PathCard({
           <Icon size={19} className="text-gray-900" />
         </span>
       </div>
-      <h3 className="font-display font-bold text-xl sm:text-2xl tracking-tight leading-tight mb-2">{title}</h3>
-      <p className="text-sm sm:text-base leading-relaxed mb-3 text-gray-700">{body}</p>
-      <p className="text-xs sm:text-sm leading-relaxed mb-4 text-gray-700">
+      <h3 className="font-display font-bold text-xl sm:text-2xl tracking-tight leading-tight mb-1.5">{title}</h3>
+      <p className="text-sm sm:text-base leading-relaxed mb-2 text-gray-700">{body}</p>
+      <p className="text-xs sm:text-sm leading-normal mb-3 text-gray-700">
         <strong className="font-semibold text-gray-900">How it works:</strong> {howItWorks}
       </p>
-      <ul className="space-y-2 mb-5">
+      <ul className="space-y-1.5 mb-4">
         {points.map((p) => (
           <li key={p} className="flex items-start gap-2.5 text-sm">
             <Check size={16} className="shrink-0 mt-0.5 text-gray-900" />
@@ -166,7 +166,7 @@ function PathCard({
           </li>
         ))}
       </ul>
-      <div className="mt-auto flex flex-col">
+      <div className="flex flex-col">
         <Link
           href={cta.href}
           className="inline-flex items-center justify-center gap-2 text-center font-display font-bold text-[13px] sm:text-base px-4 sm:px-6 py-3.5 rounded-full whitespace-nowrap md:whitespace-normal lg:whitespace-nowrap transition-all duration-200 hover:scale-[1.02] bg-gray-900 text-white hover:bg-gray-800"
@@ -176,7 +176,7 @@ function PathCard({
         </Link>
         <Link
           href={secondary.href}
-          className="mt-2.5 text-center text-sm font-medium underline-offset-4 hover:underline text-gray-700"
+          className="mt-2 text-center text-sm font-medium underline-offset-4 hover:underline text-gray-700"
         >
           {secondary.label}
         </Link>
