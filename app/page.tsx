@@ -6,7 +6,6 @@ import Testimonials from "@/components/home/Testimonials";
 import HomePricing from "@/components/home/HomePricing";
 import HomeFAQ from "@/components/home/HomeFAQ";
 import HomeCTA from "@/components/home/HomeCTA";
-import HomeHostTools from "@/components/home/HomeHostTools";
 import PathComparison from "@/components/paths/PathComparison";
 import HomeViews from "@/components/home/HomeViews";
 import HostToolsView from "@/components/home/host-view/HostToolsView";
@@ -39,7 +38,6 @@ export default function Home() {
             <HowItWorksHome />
             <Testimonials />
             <HomePricing />
-            <HomeHostTools />
             <PathComparison />
           </>
         }
