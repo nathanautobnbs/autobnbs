@@ -149,13 +149,13 @@ Other external setup:
 | What | Where | Status |
 | --- | --- | --- |
 | Sample properties on the dashboard Properties tab | `components/dashboard/Dashboard.tsx` | **Fixed**: real Supabase properties. |
-| Sample events | `lib/events/dummy.ts`, used by `lib/events/source.ts` | **Hidden**: `EVENTS_LIVE = false` (`lib/events/config.ts`) shows a "Coming soon" card. Build the Eventfinda source before turning it on; flipping the flag alone shows the sample events again. |
+| Sample events | was `lib/events/dummy.ts` | **Fixed**: the Event Finder reads real events from Eventfinda (`lib/events/eventfinda`, via `/api/events/search`) and is live (`EVENTS_LIVE = true`). Set `EVENTFINDA_USERNAME` and `EVENTFINDA_PASSWORD` in Vercel. Addresses are geocoded with OpenStreetMap's free Nominatim (about one lookup a second, cached a week); move to a paid geocoder if usage grows. |
 | Made-up guest conversations | `lib/guest-replies/dummy.ts` | Off unless `NEXT_PUBLIC_GUEST_REPLIES_DEMO=true`. |
 | Guest replies test mode | `HOSPITABLE_SEND_MESSAGES` | Must be `true` in production. |
 | Stripe test keys/IDs | env | Swap for live (section 4). |
 | Footer social links | `components/layout/Footer.tsx` | **Removed.** Add them back with real URLs when the accounts exist. |
 | Homepage testimonials | `components/home/Testimonials.tsx` | They're for the management service. Make sure they're from real clients (NZ Fair Trading Act). |
-| Terms list Event Finder as a feature | `app/terms/page.tsx` §1 | Fine to leave ("anything else we include"). Or remove it at the next Terms update. |
+| Terms list Event Finder as a feature | `app/terms/page.tsx` §1 | Fine now that it's live. |
 
 ---
 

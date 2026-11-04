@@ -1,6 +1,4 @@
-// false until the Event Finder reads real events from Eventfinda (see
-// ./source.ts). While false, the dashboard shows a "Coming soon" card
-// instead of the sample events in ./dummy.ts, and the plan's "What's
-// included" lists leave it out. Kept apart from ./source.ts so the pricing
-// pages can read it without bundling the sample data.
-export const EVENTS_LIVE = false;
+// The Event Finder reads real events from Eventfinda (see ./eventfinda).
+// Set to false to hide it again: the dashboard then shows a "Coming soon"
+// card, and the plan's "What's included" lists leave it out.
+export const EVENTS_LIVE = true;

@@ -15,18 +15,18 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cleaningRepository } from "@/lib/cleaning/repository";
-import { addDays, formatDate, todayISO } from "@/lib/cleaning/dates";
+import { daysBetween, formatDate } from "@/lib/cleaning/dates";
 import type { ISODate, SchedulerProperty } from "@/lib/cleaning/types";
-import { eventSource } from "@/lib/events/source";
+import { ATTRIBUTION, SUGGESTED_PLACES, searchEvents } from "@/lib/events/source";
 import { busiestDates, demandByDate, demandLevel } from "@/lib/events/demand";
 import { distanceKm } from "@/lib/events/geo";
 import {
   CATEGORY_LABELS,
   SIZE_LABELS,
   type EventCategory,
+  type EventSearchResult,
   type EventSize,
   type LocalEvent,
-  type Place,
 } from "@/lib/events/types";
 import { inputClass, labelClass, sectionHeading, smallButton } from "../cleaning/ui";
 import EventCalendar, { HighDemandTag, LEVEL_CLASSES } from "./EventCalendar";
@@ -42,12 +42,22 @@ type Results =
   | { status: "loading" }
   | { status: "unplaced"; text: string }
   | { status: "error"; error: string }
-  | { status: "done"; place: Place; events: LocalEvent[]; from: ISODate; to: ISODate };
+  | ({ status: "done" } & EventSearchResult);
 
 // "Sat 17 Oct" for the first day of a range, "Sat 17 Oct 2026" otherwise.
 const shortDate = (iso: ISODate) => formatDate(iso).replace(/ \d{4}$/, "");
 const dateRange = (start: ISODate, end: ISODate) =>
   start === end ? formatDate(start) : `${shortDate(start)} – ${formatDate(end)}`;
+
+// "Tue 10 Nov 2026", "Sat 14 – Sun 15 Nov 2026", "Tue 10 Nov 2026 + 3 more dates".
+function whenText(e: LocalEvent): string {
+  if (e.days.length === 0) return `Ongoing, ${dateRange(e.start, e.end)}`;
+  if (e.days.length === daysBetween(e.start, e.end) + 1) return dateRange(e.start, e.end);
+  const more = e.days.length - 1;
+  return `${formatDate(e.days[0])} + ${more} more ${more === 1 ? "date" : "dates"}`;
+}
+
+const venueLine = (e: LocalEvent) => [e.venue, e.town].filter(Boolean).join(", ");
 
 const formatDistance = (km: number) => (km < 1 ? "under 1 km" : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`);
 
@@ -90,23 +100,21 @@ export default function EventFinder() {
 
   useEffect(() => {
     if (properties === null || locationText === null) return;
+    if (!locationText.trim()) return setResults({ status: "unplaced", text: "" });
     const id = ++requestId.current;
-    const from = todayISO();
-    const to = addDays(from, range - 1);
+    const controller = new AbortController();
     setResults({ status: "loading" });
     (async () => {
       try {
-        const place = await eventSource.locate(locationText);
+        const result = await searchEvents({ location: locationText, radiusKm: radius, days: range, signal: controller.signal });
         if (id !== requestId.current) return;
-        if (!place) return setResults({ status: "unplaced", text: locationText });
-        const events = await eventSource.search({ centre: place, radiusKm: radius, from, to });
-        if (id !== requestId.current) return;
-        setResults({ status: "done", place, events, from, to });
+        setResults(result ? { status: "done", ...result } : { status: "unplaced", text: locationText });
       } catch (err) {
-        if (id !== requestId.current) return;
+        if (id !== requestId.current || controller.signal.aborted) return;
         setResults({ status: "error", error: err instanceof Error ? err.message : "Couldn't load events." });
       }
     })();
+    return () => controller.abort();
   }, [properties, locationText, radius, range]);
 
   const done = results.status === "done" ? results : null;
@@ -169,11 +177,11 @@ export default function EventFinder() {
                   value={typed}
                   onChange={(e) => setTyped(e.target.value)}
                   list="event-finder-places"
-                  placeholder="Suburb or town, e.g. Paraparaumu"
+                  placeholder="Address, suburb or town, e.g. Paraparaumu"
                   className={inputClass}
                 />
                 <datalist id="event-finder-places">
-                  {eventSource.suggestedPlaces.map((name) => (
+                  {SUGGESTED_PLACES.map((name) => (
                     <option key={name} value={name} />
                   ))}
                 </datalist>
@@ -198,15 +206,16 @@ export default function EventFinder() {
 
       {results.status === "loading" ? (
         <div className="glass-card rounded-2xl p-10 flex items-center justify-center gap-2 text-sm text-gray-500">
-          <Loader2 size={18} className="animate-spin" /> Finding events…
+          <Loader2 size={18} className="animate-spin shrink-0" />
+          <span>Finding events… The first search for an area can take up to 15 seconds.</span>
         </div>
       ) : results.status === "unplaced" ? (
         <div className="glass-card rounded-2xl p-6 flex items-start gap-3 text-sm text-gray-700">
           <AlertCircle size={18} className="shrink-0 mt-0.5 text-red-600" />
           <div>
             <p>
-              Couldn&apos;t find <strong>{results.text || "that location"}</strong>. Try a suburb or town in the
-              Wellington region, like Te Aro, Petone or Paraparaumu Beach.
+              Couldn&apos;t find <strong>{results.text || "that location"}</strong>. Try a street address, suburb or
+              town in New Zealand, like Te Aro, Petone or Paraparaumu Beach.
             </p>
             {mode === "property" && (
               <button onClick={() => setMode("typed")} className={`${smallButton} mt-3 bg-gray-900 text-white hover:bg-gray-800`}>
@@ -230,6 +239,12 @@ export default function EventFinder() {
                 <p className="text-gray-500 text-sm mt-0.5">
                   {filtered.length} of {results.events.length} within {radius} km of {results.place.name}
                 </p>
+                {results.capped && (
+                  <p className="text-gray-400 text-xs mt-0.5">
+                    A busy area: these are the most popular events on Eventfinda. Try a smaller radius or a shorter
+                    range to see more.
+                  </p>
+                )}
               </div>
               <Segmented
                 options={[
@@ -251,7 +266,7 @@ export default function EventFinder() {
                 onClear={() => setCategories(new Set())}
               />
               <FilterChips
-                label="Size"
+                label="Est. size"
                 values={SIZES}
                 labelFor={(s) => SIZE_LABELS[s].label}
                 selected={sizes}
@@ -281,11 +296,14 @@ export default function EventFinder() {
       )}
 
       <p className="text-xs text-gray-400 text-center">
-        Event data from{" "}
-        <a href={eventSource.attribution.url} target="_blank" rel="noopener noreferrer" className="underline hover:text-gray-600">
-          {eventSource.attribution.name}
+        <a href={ATTRIBUTION.eventfinda.url} target="_blank" rel="noopener" className="underline hover:text-gray-600">
+          {ATTRIBUTION.eventfinda.label}
         </a>
-        <span> (sample events for now)</span>
+        {" · "}
+        <a href={ATTRIBUTION.osm.url} target="_blank" rel="noopener" className="underline hover:text-gray-600">
+          {ATTRIBUTION.osm.label}
+        </a>
+        {" · "}Event sizes are estimates
       </p>
     </div>
   );
@@ -336,17 +354,20 @@ function EventRow({ event: e, km }: { event: LocalEvent; km: number }) {
     <li className="rounded-xl border border-pink-200 bg-white p-4 flex flex-col sm:flex-row sm:items-start gap-3">
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2 mb-1">
-          <h4 className="font-display font-bold text-gray-900">{e.name}</h4>
+          <h4 className="font-display font-bold text-gray-900">
+            {/* Eventfinda's terms: each listing links to its event page. */}
+            <a href={e.url} target="_blank" rel="noopener" className="hover:underline underline-offset-2">
+              {e.name}
+            </a>
+          </h4>
           {e.size === "large" && <HighDemandTag />}
         </div>
         <p className="flex items-center gap-1.5 text-sm text-gray-700">
-          <CalendarDays size={14} className="shrink-0 text-gray-400" /> {dateRange(e.start, e.end)}
+          <CalendarDays size={14} className="shrink-0 text-gray-400" /> {whenText(e)}
         </p>
         <p className="flex items-center gap-1.5 text-sm text-gray-500 mt-0.5">
           <MapPin size={14} className="shrink-0 text-gray-400" />
-          <span className="truncate">
-            {e.venue}, {e.town}
-          </span>
+          <span className="truncate">{venueLine(e)}</span>
         </p>
       </div>
       <div className="flex flex-wrap sm:flex-col sm:items-end gap-1.5 shrink-0 text-xs">
@@ -358,9 +379,9 @@ function EventRow({ event: e, km }: { event: LocalEvent; km: number }) {
         </span>
         <span
           className="inline-flex items-center gap-1 bg-gold-600 text-gray-900 font-display font-semibold px-2.5 py-1 rounded-full"
-          title={`Expected ${SIZE_LABELS[e.size].attendance}`}
+          title={`Estimated ${SIZE_LABELS[e.size].attendance}, from the venue and type of event`}
         >
-          <Users size={12} /> {SIZE_LABELS[e.size].label}
+          <Users size={12} /> Est. {SIZE_LABELS[e.size].label.toLowerCase()}
         </span>
       </div>
     </li>

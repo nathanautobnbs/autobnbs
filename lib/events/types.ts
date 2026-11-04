@@ -14,30 +14,35 @@ export const CATEGORY_LABELS: Record<EventCategory, string> = {
   concerts: "Concerts",
   sports: "Sports",
   festivals: "Festivals",
-  conferences: "Conferences",
+  conferences: "Conferences & expos",
   arts: "Arts & theatre",
   markets: "Markets",
   community: "Community",
 };
 
+// Eventfinda doesn't publish attendance, so sizes are estimates from the
+// venue and the type of event (see ./eventfinda/mapping.ts).
 export const SIZE_LABELS: Record<EventSize, { label: string; attendance: string }> = {
   small: { label: "Small", attendance: "under 1,000 people" },
   medium: { label: "Medium", attendance: "1,000–5,000 people" },
   large: { label: "Large", attendance: "5,000+ people" },
 };
 
-// Shaped after what Eventfinda returns for an event (name, sessions'
-// first/last dates, location with a point, category), flattened.
+// One Eventfinda event, flattened to the dates inside the search range.
 export type LocalEvent = GeoPoint & {
   id: string;
   name: string;
   category: EventCategory;
-  size: EventSize;
-  start: ISODate;
-  end: ISODate; // same as start for one-day events
+  size: EventSize; // an estimate
+  start: ISODate; // first day it runs within the range
+  end: ISODate; // last day it runs within the range
+  // The days it actually runs within the range: a weekly quiz is four
+  // Tuesdays, not every day of the month. Empty for long-running events
+  // (a months-long exhibition), which don't make any one date busier.
+  days: ISODate[];
   venue: string;
   town: string;
-  url: string | null;
+  url: string; // its Eventfinda page
 };
 
 export type EventQuery = {
@@ -45,4 +50,15 @@ export type EventQuery = {
   radiusKm: number;
   from: ISODate;
   to: ISODate; // inclusive
+};
+
+// What /api/events/search returns.
+export type EventSearchResult = {
+  place: Place;
+  from: ISODate;
+  to: ISODate;
+  events: LocalEvent[];
+  // True when the area has more events than we fetch (200), so `events`
+  // holds the most popular ones.
+  capped: boolean;
 };

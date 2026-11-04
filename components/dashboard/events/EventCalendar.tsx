@@ -131,10 +131,10 @@ export default function EventCalendar({
             <ul className="space-y-1.5 text-sm">
               {selectedDay.events.map((e) => (
                 <li key={e.id} className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-medium text-gray-900">{e.name}</span>
-                  <span className="text-gray-500 text-xs">
-                    {e.venue}, {e.town}
-                  </span>
+                  <a href={e.url} target="_blank" rel="noopener" className="font-medium text-gray-900 hover:underline underline-offset-2">
+                    {e.name}
+                  </a>
+                  <span className="text-gray-500 text-xs">{[e.venue, e.town].filter(Boolean).join(", ")}</span>
                   {e.size === "large" && <HighDemandTag />}
                 </li>
               ))}

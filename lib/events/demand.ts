@@ -1,4 +1,3 @@
-import { addDays, daysBetween } from "@/lib/cleaning/dates";
 import type { ISODate } from "@/lib/cleaning/types";
 import type { EventSize, LocalEvent } from "./types";
 
@@ -8,14 +7,13 @@ export const SIZE_WEIGHT: Record<EventSize, number> = { small: 1, medium: 2, lar
 
 export type DayDemand = { date: ISODate; score: number; events: LocalEvent[] };
 
-// Demand per day within [from, to], counting each day a multi-day event runs.
+// Demand per day within [from, to], counting each day an event runs (a
+// weekly quiz adds to its Tuesdays only; ongoing exhibitions add nothing).
 export function demandByDate(events: LocalEvent[], from: ISODate, to: ISODate): Record<ISODate, DayDemand> {
   const days: Record<ISODate, DayDemand> = {};
   for (const event of events) {
-    const first = event.start < from ? from : event.start;
-    const last = event.end > to ? to : event.end;
-    for (let i = 0; i <= daysBetween(first, last); i++) {
-      const date = addDays(first, i);
+    for (const date of event.days) {
+      if (date < from || date > to) continue;
       const day = (days[date] ??= { date, score: 0, events: [] });
       day.score += SIZE_WEIGHT[event.size];
       day.events.push(event);
