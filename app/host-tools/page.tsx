@@ -5,6 +5,7 @@ import AnimatedSection from "@/components/ui/AnimatedSection";
 import FAQAccordion from "@/components/faq/FAQAccordion";
 import HostToolsHero from "@/components/host-tools/HostToolsHero";
 import { MARKETING_TOOLS } from "@/components/host-tools/tools";
+import ToolScreenshot from "@/components/host-tools/ToolScreenshot";
 import HostToolsPlan from "@/components/pricing/HostToolsPlan";
 import PathComparison from "@/components/paths/PathComparison";
 import { HOST_TOOLS_PLAN, priceWithGst } from "@/lib/billing/plans";
@@ -151,33 +152,39 @@ export default function HostToolsPage() {
             <p className="text-gray-600 text-lg leading-relaxed">All of it included, for every property on your plan.</p>
           </AnimatedSection>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {/* Each tool next to a screenshot of it, alternating sides. */}
+          <div className="space-y-14 lg:space-y-24">
             {MARKETING_TOOLS.map((tool, i) => (
-              <AnimatedSection key={tool.name} delay={(i % 3) * 80}>
-                <article
-                  className={`h-full glass-card rounded-2xl p-7 flex flex-col ${tool.comingSoon ? "opacity-90" : ""}`}
+              <AnimatedSection key={tool.name}>
+                <div
+                  className={`flex flex-col gap-6 lg:gap-14 lg:items-center ${i % 2 === 1 ? "lg:flex-row-reverse" : "lg:flex-row"}`}
                 >
-                  <div className="flex items-start justify-between gap-3 mb-5">
-                    <span className="w-12 h-12 rounded-2xl bg-host flex items-center justify-center">
-                      <tool.icon size={22} className="text-gray-900" />
-                    </span>
-                    {tool.comingSoon && (
-                      <span className="rounded-full bg-gray-900 px-2.5 py-1 text-[10px] font-display font-bold uppercase tracking-wider text-white">
-                        Coming soon
+                  <article
+                    className={`lg:w-[40%] shrink-0 glass-card rounded-2xl p-7 flex flex-col ${tool.comingSoon ? "opacity-90" : ""}`}
+                  >
+                    <div className="flex items-start justify-between gap-3 mb-5">
+                      <span className="w-12 h-12 rounded-2xl bg-host flex items-center justify-center">
+                        <tool.icon size={22} className="text-gray-900" />
                       </span>
-                    )}
-                  </div>
-                  <h3 className="font-display font-bold text-xl text-gray-900 mb-2">{tool.name}</h3>
-                  <p className="text-gray-600 text-sm leading-relaxed mb-5">{tool.benefit}</p>
-                  <ul className="mt-auto pt-5 section-divider space-y-2">
-                    {tool.points.map((point) => (
-                      <li key={point} className="flex items-start gap-2 text-sm text-gray-700">
-                        <Check size={15} className="shrink-0 mt-0.5 text-gray-900" />
-                        {point}
-                      </li>
-                    ))}
-                  </ul>
-                </article>
+                      {tool.comingSoon && (
+                        <span className="rounded-full bg-gray-900 px-2.5 py-1 text-[10px] font-display font-bold uppercase tracking-wider text-white">
+                          Coming soon
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-display font-bold text-xl text-gray-900 mb-2">{tool.name}</h3>
+                    <p className="text-gray-600 text-sm leading-relaxed mb-5">{tool.benefit}</p>
+                    <ul className="mt-auto pt-5 section-divider space-y-2">
+                      {tool.points.map((point) => (
+                        <li key={point} className="flex items-start gap-2 text-sm text-gray-700">
+                          <Check size={15} className="shrink-0 mt-0.5 text-gray-900" />
+                          {point}
+                        </li>
+                      ))}
+                    </ul>
+                  </article>
+                  <ToolScreenshot shot={tool.screenshot} sizes="(min-width: 1280px) 700px, (min-width: 1024px) 56vw, 100vw" className="flex-1 min-w-0" />
+                </div>
               </AnimatedSection>
             ))}
           </div>

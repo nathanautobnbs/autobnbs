@@ -23,7 +23,19 @@ export type MarketingTool = {
   benefit: string;
   points: string[];
   comingSoon?: boolean;
+  // A screenshot of the tool with the made-up demo account (lib/demo),
+  // captured by scripts/screenshots/capture.mjs.
+  screenshot: Screenshot;
 };
+
+export type Screenshot = { src: string; width: number; height: number; alt: string };
+
+const shot = (file: string, width: number, height: number, alt: string): Screenshot => ({
+  src: `/host-tools/${file}.webp`,
+  width,
+  height,
+  alt,
+});
 
 const plan = HOST_TOOLS_PLAN;
 
@@ -39,6 +51,7 @@ export const MARKETING_TOOLS: MarketingTool[] = [
       "Flags same-day turnovers",
       "Cleaners confirm or chat with you, no app needed",
     ],
+    screenshot: shot("cleaning-scheduler", 1600, 1428, "Cleaning Scheduler calendar showing guest stays and cleaning jobs for three example properties"),
   },
   {
     icon: Sparkles,
@@ -51,6 +64,7 @@ export const MARKETING_TOOLS: MarketingTool[] = [
       "Never invents features or reviews",
       `${plan.listingOptimisationsPerMonth} optimisations a month`,
     ],
+    screenshot: shot("listing-optimiser", 1600, 1333, "Listing Optimiser results: a new title, alternatives and a rewritten description for an example beach bach"),
   },
   {
     icon: ImageIcon,
@@ -63,6 +77,7 @@ export const MARKETING_TOOLS: MarketingTool[] = [
       "AI declutter that keeps furniture and views untouched",
       `${plan.aiEnhancesPerMonth} AI enhances a month`,
     ],
+    screenshot: shot("image-refinery", 1600, 865, "Image Refinery before and after sliders on three example listing photos"),
   },
   {
     icon: Route,
@@ -71,6 +86,7 @@ export const MARKETING_TOOLS: MarketingTool[] = [
     benefit:
       "Turn your listing photos into a smooth, drone-style video walkthrough, ready for your own booking site, YouTube or social media. No camera crew, no editing.",
     points: ["Built from the photos you already have", "Widescreen video, no editing needed", `${plan.walkthroughVideosPerMonth} videos a month`],
+    screenshot: shot("walkthrough-builder", 1600, 655, "Walkthrough Builder ordering six example photos by room while it generates the video"),
   },
   {
     icon: MessageSquareText,
@@ -79,6 +95,7 @@ export const MARKETING_TOOLS: MarketingTool[] = [
     benefit:
       "Wifi password at 11pm? Check-in steps? The AI answers from the house info you write, in the tone you choose, and flags anything that needs you. Approve each reply first, or let it send.",
     points: ["Answers only from your house info", "Flags complaints and anything unusual for you", "Approve first, or let it send"],
+    screenshot: shot("ai-guest-replies", 1600, 897, "AI Guest Replies inbox with an AI-drafted reply waiting for the host's approval"),
   },
   {
     icon: PartyPopper,
@@ -87,6 +104,7 @@ export const MARKETING_TOOLS: MarketingTool[] = [
     benefit:
       "See the concerts, sports, festivals and conferences near your property, with the busiest dates highlighted so you can plan your pricing and availability.",
     points: ["Events near each of your properties", "Busy dates at a glance", "Included at no extra cost"],
+    screenshot: shot("event-finder", 1600, 1367, "Event Finder showing the busiest dates and nearby events for an example property"),
     comingSoon: !EVENTS_LIVE,
   },
 ];

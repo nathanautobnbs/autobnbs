@@ -1,8 +1,10 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import PathBadge from "@/components/paths/PathBadge";
 import { MARKETING_TOOLS } from "@/components/host-tools/tools";
+import { ExampleTag } from "@/components/host-tools/ToolScreenshot";
 import { HOST_TOOLS_PLAN } from "@/lib/billing/plans";
 
 // The Host Tools version of ServicesOverview: same layout, Host Tools pink.
@@ -59,19 +61,33 @@ export default function HostToolsOverview() {
             const Icon = tool.icon;
             return (
               <AnimatedSection key={tool.name} delay={i * 80}>
-                <div className="glass-card rounded-2xl p-7 h-full hover:border-gold-500/25 hover:bg-navy-700/40 transition-all duration-300 group">
-                  <div className="flex items-start justify-between gap-3 mb-5">
-                    <div className="w-12 h-12 rounded-xl bg-gold-500/10 border border-gold-500/20 flex items-center justify-center group-hover:bg-gold-500/15 transition-colors">
-                      <Icon size={22} className="text-gray-600" />
-                    </div>
-                    {tool.comingSoon && (
-                      <span className="text-[10px] font-display font-bold uppercase tracking-wider rounded-full bg-gray-900 px-2.5 py-1 text-white">
-                        Coming soon
-                      </span>
-                    )}
+                <div className="glass-card rounded-2xl overflow-hidden h-full flex flex-col hover:border-gold-500/25 hover:bg-navy-700/40 transition-all duration-300 group">
+                  {/* A peek at the tool itself; hovering zooms in on it. */}
+                  <div className="relative aspect-[16/10] overflow-hidden bg-white border-b border-gray-900/5">
+                    <Image
+                      src={tool.screenshot.src}
+                      width={tool.screenshot.width}
+                      height={tool.screenshot.height}
+                      alt={tool.screenshot.alt}
+                      sizes="(min-width: 1280px) 400px, (min-width: 1024px) 31vw, (min-width: 768px) 46vw, 100vw"
+                      className="absolute inset-0 w-full h-full object-cover object-left-top origin-top-left transition-transform duration-700 ease-out group-hover:scale-[1.08]"
+                    />
+                    <ExampleTag className="absolute bottom-3 right-3" />
                   </div>
-                  <h3 className="font-display font-bold text-gray-900 text-lg mb-3 leading-snug">{tool.name}</h3>
-                  <p className="text-gray-500 text-sm leading-relaxed">{tool.benefit}</p>
+                  <div className="p-7">
+                    <div className="flex items-start justify-between gap-3 mb-5">
+                      <div className="w-12 h-12 rounded-xl bg-gold-500/10 border border-gold-500/20 flex items-center justify-center group-hover:bg-gold-500/15 transition-colors">
+                        <Icon size={22} className="text-gray-600" />
+                      </div>
+                      {tool.comingSoon && (
+                        <span className="text-[10px] font-display font-bold uppercase tracking-wider rounded-full bg-gray-900 px-2.5 py-1 text-white">
+                          Coming soon
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-display font-bold text-gray-900 text-lg mb-3 leading-snug">{tool.name}</h3>
+                    <p className="text-gray-500 text-sm leading-relaxed">{tool.benefit}</p>
+                  </div>
                 </div>
               </AnimatedSection>
             );

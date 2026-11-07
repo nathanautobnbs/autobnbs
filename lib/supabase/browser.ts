@@ -4,10 +4,19 @@ import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requirePublicSupabaseConfig } from "./config";
 
+declare global {
+  interface Window {
+    __autobnbsDemoSupabase?: SupabaseClient;
+  }
+}
+
 // The signed-in host's Supabase client. createBrowserClient keeps one
 // instance per page and stores the session in cookies, so the middleware
 // and API routes see the same login.
 export function browserSupabase(): SupabaseClient {
+  // The made-up demo account (/demo/dashboard, dev only) swaps in an
+  // in-memory stand-in; see lib/demo.
+  if (typeof window !== "undefined" && window.__autobnbsDemoSupabase) return window.__autobnbsDemoSupabase;
   const { url, key } = requirePublicSupabaseConfig();
   return createBrowserClient(url, key);
 }

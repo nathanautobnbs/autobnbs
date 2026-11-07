@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, CalendarCheck, Check, MessageSquareText, Sparkles } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import { FromPrice } from "@/components/pricing/FoundingOffer";
 import PathBadge from "@/components/paths/PathBadge";
+import HeroVideo from "./HeroVideo";
 
 export default function HostToolsHero() {
   return (
@@ -40,72 +41,9 @@ export default function HostToolsHero() {
         </AnimatedSection>
 
         <AnimatedSection delay={150}>
-          <MorningPreview />
+          <HeroVideo />
         </AnimatedSection>
       </div>
     </section>
-  );
-}
-
-// An illustration of the tools at work, built in HTML rather than a
-// screenshot so it stays crisp and on-brand.
-function MorningPreview() {
-  return (
-    <figure className="relative max-w-md mx-auto lg:ml-auto">
-      <div className="space-y-4">
-        <PreviewCard icon={CalendarCheck} label="Cleaning Scheduler" className="lg:-translate-x-8">
-          <p className="text-sm text-gray-500">Check-out clean · Saturday</p>
-          <p className="font-display font-bold text-gray-900">Harbour View Loft</p>
-          <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-800">
-            <Check size={12} /> Mere confirmed she&apos;ll be there
-          </span>
-        </PreviewCard>
-
-        <PreviewCard icon={MessageSquareText} label="AI Guest Replies" className="lg:translate-x-6">
-          <p className="rounded-2xl rounded-tl-sm bg-gray-100 px-3.5 py-2 text-sm text-gray-800 w-fit">
-            Hi! What&apos;s the wifi password? 🙏
-          </p>
-          <p className="mt-2 ml-auto rounded-2xl rounded-tr-sm bg-gray-900 px-3.5 py-2 text-sm text-white w-fit max-w-[85%]">
-            Hi Sam! It&apos;s on the card by the fridge: HarbourView / sunset2024. Enjoy your stay!
-          </p>
-          <div className="mt-3 flex items-center gap-2">
-            <span className="rounded-full bg-gray-900 px-3 py-1 text-xs font-display font-semibold text-white">Approve &amp; send</span>
-            <span className="text-xs text-gray-500">Drafted from your house info</span>
-          </div>
-        </PreviewCard>
-
-        <PreviewCard icon={Sparkles} label="Listing Optimiser" className="lg:-translate-x-2">
-          <p className="text-sm text-gray-400 line-through">Cosy 2 bedroom unit close to town</p>
-          <p className="font-display font-bold text-gray-900 leading-snug">
-            Sunny 2-Bed Loft with Harbour Views, Walk to Cafés
-          </p>
-        </PreviewCard>
-      </div>
-      <figcaption className="mt-5 text-center text-xs text-gray-700">Example of a morning with Host Tools</figcaption>
-    </figure>
-  );
-}
-
-function PreviewCard({
-  icon: Icon,
-  label,
-  className = "",
-  children,
-}: {
-  icon: typeof Check;
-  label: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={`rounded-2xl bg-white p-5 shadow-xl shadow-gray-900/10 border border-white text-gray-900 ${className}`}>
-      <p className="flex items-center gap-2 text-[11px] font-display font-bold uppercase tracking-wider text-gray-500 mb-3">
-        <span className="w-6 h-6 rounded-lg bg-host flex items-center justify-center">
-          <Icon size={13} className="text-gray-900" />
-        </span>
-        {label}
-      </p>
-      {children}
-    </div>
   );
 }

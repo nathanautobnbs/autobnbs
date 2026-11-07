@@ -1,0 +1,180 @@
+"use client";
+
+import { addDays } from "@/lib/cleaning/dates";
+import { dummyGuestRepliesSource } from "@/lib/guest-replies/dummy";
+import type { GuestRepliesInbox } from "@/lib/guest-replies/types";
+import { SECTION_IDS, type SectionId } from "@/lib/listing/types";
+import {
+  DEMO_LISTING_RESULTS,
+  DEMO_PROPERTIES,
+  DEMO_WALKTHROUGH_ROOMS,
+  demoBookings,
+  demoEvents,
+  demoPhotoAdvice,
+  icalUrlFor,
+} from "./data";
+
+// Answers the dashboard's /api calls for the demo account, in the
+// browser, with made-up results (see ./install.ts). Nothing is sent
+// anywhere: no emails, no AI calls, no Airbnb or Eventfinda requests.
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// How long the made-up "work" takes, so loading states show briefly.
+const DELAY = { sync: 1600, listing: 2200, enhance: 1400, aiEnhance: 2400, advice: 1200, events: 700, walkthrough: 1800 };
+
+const bodyOf = (init?: RequestInit) => {
+  try {
+    return typeof init?.body === "string" ? JSON.parse(init.body) : null;
+  } catch {
+    return null;
+  }
+};
+
+const nzToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" }).format(new Date());
+
+// The photo a little brighter, warmer and punchier: what "enhanced" looks
+// like in the demo.
+async function enhance(file: File, strength: number): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext("2d")!;
+  ctx.filter = `brightness(${1 + 0.32 * strength}) contrast(${1 + 0.14 * strength}) saturate(${1 + 0.35 * strength})`;
+  ctx.drawImage(bitmap, 0, 0);
+  return new Promise((resolve) => canvas.toBlob((b) => resolve(b!), "image/jpeg", 0.92));
+}
+
+async function guestInbox(): Promise<GuestRepliesInbox> {
+  const snapshot = await dummyGuestRepliesSource.load(DEMO_PROPERTIES.map((p) => ({ id: p.id, name: p.name })));
+  return {
+    linkedPropertyIds: Object.entries(snapshot.connections)
+      .filter(([, status]) => status === "connected")
+      .map(([id]) => id),
+    conversations: snapshot.conversations,
+    unanswered: snapshot.unanswered,
+    stats: snapshot.stats,
+  };
+}
+
+async function guestAction(body: Record<string, string>) {
+  const s = dummyGuestRepliesSource;
+  switch (body.action) {
+    case "reply":
+      return s.sendReply(body.conversationId, body.text);
+    case "send_draft":
+      return s.sendDraft(body.conversationId, body.text);
+    case "discard_draft":
+      return s.discardDraft(body.conversationId);
+    case "mark_read":
+      return s.markRead(body.conversationId);
+    case "resolve_flag":
+      return s.resolveFlag(body.conversationId);
+    case "dismiss_unanswered":
+      return s.dismissUnanswered(body.questionId);
+  }
+}
+
+// Cleaners confirm jobs within the next few days; later ones are waiting.
+function cleanerResponses(jobIds: string[]) {
+  const today = nzToday();
+  const soon = addDays(today, 4);
+  const names: Record<string, string> = { "demo-bach": "Ana", "demo-studio": "Ben", "demo-cottage": "Lucy" };
+  const responses: Record<string, unknown> = {};
+  for (const id of jobIds) {
+    const [propertyId, date] = id.split(":");
+    if (!names[propertyId] || !date || date < today || date > soon) continue;
+    responses[id] = {
+      action: "confirm",
+      message: date === today ? "On my way after lunch!" : "",
+      cleanerName: names[propertyId],
+      respondedAt: new Date(Date.now() - 20 * 3_600_000).toISOString(),
+    };
+  }
+  return responses;
+}
+
+export async function demoApi(url: URL, init?: RequestInit): Promise<Response> {
+  const path = url.pathname;
+  const method = (init?.method ?? "GET").toUpperCase();
+  const body = bodyOf(init);
+
+  if (path === "/api/cleaning/ical") {
+    await wait(DELAY.sync);
+    const property = DEMO_PROPERTIES.find((p) => icalUrlFor(p.id) === body?.url);
+    return property ? json({ bookings: demoBookings(property.id, true) }) : json({ error: "Calendar not found." }, 404);
+  }
+  if (path === "/api/cleaning/send") {
+    await wait(700);
+    return json({ sent: true });
+  }
+  if (path === "/api/cleaning/responses") return json({ responses: cleanerResponses(body?.jobIds ?? []) });
+  if (path === "/api/cleaning/messages/unread") return json({ unread: {} });
+  if (path === "/api/cleaning/messages/thread") {
+    const responses = cleanerResponses([body?.jobId]);
+    return json({ responses: Object.values(responses), messages: [] });
+  }
+  if (path === "/api/cleaning/messages/read") return json({ ok: true });
+  if (path === "/api/cleaning/messages/send") {
+    return json({ message: { id: Date.now(), sender: "host", name: "Kiri", message: body?.message ?? "", sentAt: new Date().toISOString(), readAt: null }, emailed: true });
+  }
+
+  if (path === "/api/listing/optimise") {
+    await wait(body?.section ? DELAY.listing / 2 : DELAY.listing);
+    const ids: SectionId[] = body?.section ? [body.section] : [...SECTION_IDS];
+    return json({ results: Object.fromEntries(ids.map((id) => [id, { ok: true, data: DEMO_LISTING_RESULTS[id] }])) });
+  }
+
+  if (path === "/api/images/enhance" || path === "/api/images/ai-enhance") {
+    const photo = (init?.body as FormData | undefined)?.get("photo");
+    if (!(photo instanceof File)) return json({ error: "No photo." }, 400);
+    const ai = path.endsWith("ai-enhance");
+    await wait(ai ? DELAY.aiEnhance : DELAY.enhance);
+    return new Response(await enhance(photo, ai ? 1 : 0.6), { headers: { "Content-Type": "image/jpeg" } });
+  }
+  if (path === "/api/images/advice") {
+    await wait(DELAY.advice);
+    return json(demoPhotoAdvice((body?.thumbs ?? []).length));
+  }
+
+  if (path === "/api/walkthrough/generate") {
+    await wait(DELAY.walkthrough);
+    const count = (init?.body as FormData | undefined)?.getAll("photos").length ?? 0;
+    return json({
+      id: "demo-walkthrough",
+      order: Array.from({ length: count }, (_, index) => ({ index, roomType: DEMO_WALKTHROUGH_ROOMS[index] ?? "other" })),
+    });
+  }
+  if (path.startsWith("/api/walkthrough/demo-walkthrough")) {
+    return json({ status: "running", hasVideo: false, error: null, refunded: false });
+  }
+
+  if (path === "/api/events/search") {
+    await wait(DELAY.events);
+    const from = nzToday();
+    const days = body?.days ?? 60;
+    const property = DEMO_PROPERTIES.find((p) => p.address === body?.location);
+    return json({
+      place: { name: property?.address ?? body?.location ?? "Kāpiti Coast", lat: -40.914, lng: 175.008 },
+      from,
+      to: addDays(from, days - 1),
+      events: demoEvents(from, days),
+      capped: false,
+    });
+  }
+
+  if (path === "/api/guest-replies" && method === "GET") return json(await guestInbox());
+  if (path === "/api/guest-replies/action") {
+    await guestAction(body ?? {});
+    return json({ ok: true });
+  }
+
+  if (path === "/api/billing/subscription") return json({ subscription: null });
+
+  console.warn(`[demo] No demo response for ${method} ${path}`);
+  return json({ error: "Not available in the demo." }, 404);
+}
