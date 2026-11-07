@@ -172,7 +172,7 @@ export default function ContactPage({ searchParams }: { searchParams: { interest
                         {detail.href ? (
                           <a
                             href={detail.href}
-                            className="text-gray-700 text-sm hover:text-gray-600 transition-colors"
+                            className="inline-flex items-center min-h-11 -my-3 text-gray-700 text-sm hover:text-gray-600 transition-colors"
                           >
                             {detail.value}
                           </a>

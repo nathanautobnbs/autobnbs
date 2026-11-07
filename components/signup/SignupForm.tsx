@@ -151,7 +151,9 @@ export default function SignupForm({ initialProperties: properties }: { initialP
           </p>
         </div>
 
-        <div className="mb-6 flex items-start gap-3">
+        <div className="mb-6 flex items-start gap-1">
+          {/* A 44px tap area around the small box. */}
+          <label htmlFor="agree" className="-m-3 -mr-1 p-3 shrink-0 cursor-pointer">
           <input
             ref={agreeRef}
             id="agree"
@@ -163,8 +165,9 @@ export default function SignupForm({ initialProperties: properties }: { initialP
               setAgreed(e.target.checked);
               if (e.target.checked) setError("");
             }}
-            className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-gray-900"
+            className="block mt-0.5 h-5 w-5 rounded border-gray-300 accent-gray-900"
           />
+          </label>
           <label htmlFor="agree" className="text-sm text-gray-600 leading-snug">
             I agree to the{" "}
             <Link href="/terms" target="_blank" className="font-medium text-gray-900 underline">

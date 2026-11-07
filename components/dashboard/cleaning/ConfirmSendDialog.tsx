@@ -4,6 +4,7 @@ import { useEffect, useId, useRef } from "react";
 import { Send } from "lucide-react";
 import type { Cleaner } from "@/lib/cleaning/types";
 import { primaryButton, secondaryButton } from "./ui";
+import Overlay from "../Overlay";
 
 // In-page confirmation before a job email goes out. Focus starts on
 // Cancel, so a stray Enter never sends; Escape or the backdrop cancels.
@@ -51,7 +52,8 @@ export default function ConfirmSendDialog({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <Overlay>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-gray-900/40" onClick={onCancel} aria-hidden />
       <div
         ref={dialogRef}
@@ -76,5 +78,6 @@ export default function ConfirmSendDialog({
         </div>
       </div>
     </div>
+    </Overlay>
   );
 }

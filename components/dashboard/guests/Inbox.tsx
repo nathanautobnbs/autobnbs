@@ -9,6 +9,7 @@ import { FLAG_LABELS, type Conversation, type GuestMessage, type PropertyRef } f
 import { ChatComposer } from "../cleaning/ChatMessages";
 import { smallButton } from "../cleaning/ui";
 import { useGuestReplies } from "./GuestRepliesContext";
+import Overlay from "../Overlay";
 
 type Tab = "all" | "needs";
 
@@ -54,16 +55,47 @@ export default function Inbox() {
   const { snapshot, needsYouUnread } = useGuestReplies();
   const [tab, setTab] = useState<Tab>("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  const desktop = useIsDesktop();
+
+  // Escape closes a full-screen conversation.
+  useEffect(() => {
+    if (!openId || desktop) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpenId(null);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [openId, desktop]);
 
   if (!snapshot) return null;
   const names: Record<string, string> = Object.fromEntries(snapshot.properties.map((p) => [p.id, p.name]));
   const list = snapshot.conversations.filter((c) => tab === "all" || c.flag);
   const open = snapshot.conversations.find((c) => c.id === openId) ?? null;
+  const chat = open && (
+    <ChatView
+      key={open.id}
+      conversation={open}
+      property={{ id: open.propertyId, name: names[open.propertyId] ?? "Property" }}
+      onBack={() => setOpenId(null)}
+    />
+  );
 
   return (
-    <div className="glass-card rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] min-h-[560px]">
+    <>
+    {/* Phones and tablets: an open conversation fills the screen. */}
+    {open && !desktop && (
+      <Overlay>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Conversation with ${open.guestName}`}
+          className="fixed inset-x-0 top-0 h-dvh z-50 bg-white flex flex-col"
+        >
+          {chat}
+        </div>
+      </Overlay>
+    )}
+    <div className="glass-card rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] lg:min-h-[560px]">
       {/* Conversation list */}
-      <div className={`border-pink-200 lg:border-r ${open ? "hidden lg:flex" : "flex"} flex-col min-w-0`}>
+      <div className="border-pink-200 lg:border-r flex flex-col min-w-0">
         <div className="p-3 border-b border-pink-200">
           <div className="inline-flex w-full rounded-full bg-gray-900/8 p-1">
             {(
@@ -97,7 +129,7 @@ export default function Inbox() {
             {tab === "needs" ? "Nothing needs you right now. The AI has it handled." : "No guest conversations yet."}
           </div>
         ) : (
-          <ul className="flex-1 overflow-y-auto max-h-[640px] divide-y divide-pink-100">
+          <ul className="flex-1 lg:overflow-y-auto lg:max-h-[640px] divide-y divide-pink-100">
             {list.map((c) => (
               <li key={c.id}>
                 <ConversationItem
@@ -113,14 +145,9 @@ export default function Inbox() {
       </div>
 
       {/* Chat */}
-      <div className={`${open ? "flex" : "hidden lg:flex"} flex-col min-w-0`}>
-        {open ? (
-          <ChatView
-            key={open.id}
-            conversation={open}
-            property={{ id: open.propertyId, name: names[open.propertyId] ?? "Property" }}
-            onBack={() => setOpenId(null)}
-          />
+      <div className="hidden lg:flex flex-col min-w-0">
+        {open && desktop ? (
+          chat
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-sm text-gray-500">
             <InboxIcon size={26} className="mb-2 text-gray-400" />
@@ -129,7 +156,22 @@ export default function Inbox() {
         )}
       </div>
     </div>
+    </>
   );
+}
+
+// True from Tailwind's lg breakpoint (1024px) up, where the chat sits
+// beside the list instead of filling the screen.
+function useIsDesktop(): boolean {
+  const [desktop, setDesktop] = useState(true);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const update = () => setDesktop(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return desktop;
 }
 
 function ConversationItem({
@@ -235,7 +277,11 @@ function ChatView({
   return (
     <>
       <div className="flex items-center gap-3 px-4 py-3 border-b border-pink-200">
-        <button onClick={onBack} className="lg:hidden p-1.5 -ml-1.5 rounded-full text-gray-600 hover:bg-gold-600" aria-label="Back to conversations">
+        <button
+          onClick={onBack}
+          className="lg:hidden w-11 h-11 -ml-3 -mr-1 shrink-0 flex items-center justify-center rounded-full text-gray-600 hover:bg-gold-600"
+          aria-label="Back to conversations"
+        >
           <ArrowLeft size={18} />
         </button>
         <div className="w-9 h-9 rounded-full bg-gold-600 flex items-center justify-center font-display font-bold text-gray-900 shrink-0">
@@ -243,7 +289,7 @@ function ChatView({
         </div>
         <div className="min-w-0">
           <p className="font-display font-bold text-gray-900 leading-tight">{c.guestName}</p>
-          <p className="text-xs text-gray-500 truncate">
+          <p className="text-xs text-gray-500 lg:truncate">
             {property.name} · {stayDates(c)} · {stayStatus(c)}
           </p>
         </div>
@@ -266,14 +312,14 @@ function ChatView({
         </div>
       )}
 
-      <div ref={scroller} className="flex-1 overflow-y-auto max-h-[460px] px-4 py-4 space-y-3 bg-navy-800/50">
+      <div ref={scroller} className="flex-1 overflow-y-auto lg:max-h-[460px] px-4 py-4 space-y-3 bg-navy-800/50">
         {c.messages.map((m) => (
           <Bubble key={m.id} message={m} guestName={c.guestName} />
         ))}
         {c.draft && <DraftCard conversation={c} run={run} />}
       </div>
 
-      <div className="p-3 border-t border-pink-200">
+      <div className="px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:pb-3 border-t border-pink-200">
         {error && <p className="text-xs text-red-700 mb-2">{error}</p>}
         <ChatComposer
           onSend={(text) => run(() => guestRepliesSource.sendReply(c.id, text))}

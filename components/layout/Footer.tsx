@@ -26,7 +26,7 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-12">
           {/* Brand */}
           <div className="lg:col-span-2">
-            <Link href="/" className="flex items-center gap-2 mb-5">
+            <Link href="/" className="inline-flex items-center gap-2 min-h-11 mb-4 lg:mb-5">
               <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center">
                 <span className="text-white font-display font-black text-sm">A</span>
               </div>
@@ -38,22 +38,22 @@ export default function Footer() {
               New to Airbnb? We&apos;ll set up and manage your property for you. Already hosting?
               Host Tools takes the busywork while you stay in control.
             </p>
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col lg:gap-3">
               <a
                 href="mailto:contact@autobnbs.com"
-                className="flex items-center gap-2.5 text-stone-300 hover:text-white transition-colors text-sm"
+                className="flex items-center gap-2.5 min-h-11 lg:min-h-0 self-start text-stone-300 hover:text-white transition-colors text-sm"
               >
                 <Mail size={15} className="text-stone-400 shrink-0" />
                 contact@autobnbs.com
               </a>
               <a
                 href="tel:+64223682143"
-                className="flex items-center gap-2.5 text-stone-300 hover:text-white transition-colors text-sm"
+                className="flex items-center gap-2.5 min-h-11 lg:min-h-0 self-start text-stone-300 hover:text-white transition-colors text-sm"
               >
                 <Phone size={15} className="text-stone-400 shrink-0" />
                 022 368 2143
               </a>
-              <span className="flex items-center gap-2.5 text-stone-300 text-sm">
+              <span className="flex items-center gap-2.5 min-h-11 lg:min-h-0 text-stone-300 text-sm">
                 <MapPin size={15} className="text-stone-400 shrink-0" />
                 Christchurch, New Zealand
               </span>
@@ -63,15 +63,15 @@ export default function Footer() {
           {/* Links */}
           {Object.entries(footerLinks).map(([title, links]) => (
             <div key={title}>
-              <h3 className="font-display font-semibold text-white text-sm mb-5 uppercase tracking-wider">
+              <h3 className="font-display font-semibold text-white text-sm mb-2 lg:mb-5 uppercase tracking-wider">
                 {title}
               </h3>
-              <ul className="flex flex-col gap-3">
+              <ul className="flex flex-col lg:gap-3">
                 {links.map((link) => (
                   <li key={link.label}>
                     <Link
                       href={link.href}
-                      className="text-stone-300 hover:text-white transition-colors text-sm"
+                      className="inline-flex items-center min-h-11 min-w-11 lg:min-h-0 lg:min-w-0 text-stone-300 hover:text-white transition-colors text-sm"
                     >
                       {link.label}
                     </Link>

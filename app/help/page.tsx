@@ -189,13 +189,13 @@ export default function HelpPage() {
           <p className="text-gray-500 text-sm mb-6">Email us and we&apos;ll get back to you within one business day.</p>
           <a
             href={`mailto:${COMPANY.email}`}
-            className="inline-flex items-center gap-2 bg-gray-900 text-white font-display font-bold text-sm px-7 py-3 rounded-full shadow-lg hover:bg-gray-800 transition-colors"
+            className="inline-flex items-center gap-2 min-h-11 bg-gray-900 text-white font-display font-bold text-sm px-7 py-3 rounded-full shadow-lg hover:bg-gray-800 transition-colors"
           >
             <Mail size={16} />
             {COMPANY.email}
           </a>
           <p className="text-gray-500 text-sm mt-6">
-            <Link href="/dashboard" className="font-medium text-gray-900 underline">
+            <Link href="/dashboard" className="inline-flex items-center min-h-11 font-medium text-gray-900 underline">
               Back to your dashboard
             </Link>
           </p>

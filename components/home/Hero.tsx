@@ -176,7 +176,7 @@ function PathCard({
         </Link>
         <Link
           href={secondary.href}
-          className="mt-2 text-center text-sm font-medium underline-offset-4 hover:underline text-gray-700"
+          className="mt-1 min-h-11 flex items-center justify-center text-center text-sm font-medium underline-offset-4 hover:underline text-gray-700"
         >
           {secondary.label}
         </Link>

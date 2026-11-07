@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   House,
@@ -15,6 +15,7 @@ import {
   X,
   Loader2,
   Info,
+  ChevronDown,
   type LucideIcon,
 } from "lucide-react";
 import AccountMenu from "@/components/dashboard/AccountMenu";
@@ -142,13 +143,13 @@ function DashboardContent({
   const { total: unreadMessages } = useUnreadMessages();
   const guestAlerts = useGuestAlertCount();
   useUnreadTitle(unreadMessages + guestAlerts);
-  const badges: Partial<Record<SectionId, { count: number; noun: string }>> = {
+  const badges: Badges = {
     cleaning: { count: unreadMessages, noun: "message" },
     guests: { count: guestAlerts, noun: "guest message needing you" },
   };
 
   return (
-    <section className="pt-24 lg:pt-28 pb-16 bg-navy-800 min-h-screen">
+    <section className="touch-targets pt-24 lg:pt-28 pb-16 bg-navy-800 min-h-screen">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="mb-8 flex items-end justify-between gap-4 flex-wrap">
           <div>
@@ -166,55 +167,24 @@ function DashboardContent({
           <div role="status" className="glass-card rounded-2xl px-5 py-4 mb-6 flex items-start gap-3 text-sm text-gray-700">
             <Info size={16} className="shrink-0 mt-0.5" />
             <p className="flex-1">{notice}</p>
-            <button onClick={onDismissNotice} className="text-gray-400 hover:text-gray-900" aria-label="Dismiss">
+            <button
+              onClick={onDismissNotice}
+              className="-m-3 w-11 h-11 shrink-0 flex items-center justify-center text-gray-400 hover:text-gray-900"
+              aria-label="Dismiss"
+            >
               <X size={16} />
             </button>
           </div>
         )}
 
+        {/* Phones and tablets: the current tool, opening a menu of all of them. */}
+        <MobileSectionMenu active={active} onSelect={setActive} badges={badges} />
+
         <div className="flex flex-col lg:flex-row gap-6">
-          {/* Sidebar */}
-          <aside className="lg:w-64 shrink-0">
-            <nav className="glass-card rounded-2xl p-3 flex lg:flex-col gap-1 overflow-x-auto">
-              {sections.map(({ id, label, icon: Icon }) => (
-                <button
-                  key={id}
-                  onClick={() => setActive(id)}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-200 text-left ${
-                    active === id
-                      ? "bg-gray-900 text-white"
-                      : "text-gray-700 hover:bg-gold-600 hover:text-gray-900"
-                  }`}
-                >
-                  <Icon size={18} className="shrink-0" />
-                  {label}
-                  {id === "events" && !EVENTS_LIVE && (
-                    <span
-                      className={`ml-auto text-[10px] font-display font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full ${
-                        active === id ? "bg-white/20 text-white" : "bg-gray-900/8 text-gray-500"
-                      }`}
-                    >
-                      Soon
-                    </span>
-                  )}
-                  {(badges[id]?.count ?? 0) > 0 && (
-                    <span className="ml-auto flex items-center">
-                      <span className="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white" aria-hidden />
-                      <span className="sr-only">
-                        {badges[id]!.count} unread {badges[id]!.noun}
-                        {badges[id]!.count === 1 ? "" : "s"}
-                      </span>
-                    </span>
-                  )}
-                </button>
-              ))}
-              <Link
-                href="/help"
-                className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-200 text-gray-700 hover:bg-gold-600 hover:text-gray-900 lg:mt-2 lg:border-t lg:border-gray-900/10 lg:rounded-t-none"
-              >
-                <LifeBuoy size={18} className="shrink-0" />
-                Help
-              </Link>
+          {/* Sidebar (desktop) */}
+          <aside className="hidden lg:block lg:w-64 shrink-0">
+            <nav aria-label="Host Tools" className="glass-card rounded-2xl p-3 flex flex-col gap-1">
+              <SectionLinks active={active} onSelect={setActive} badges={badges} />
             </nav>
           </aside>
 
@@ -258,6 +228,138 @@ function DashboardContent({
         </div>
       </div>
     </section>
+  );
+}
+
+type Badges = Partial<Record<SectionId, { count: number; noun: string }>>;
+
+// The tools (and Help), for the desktop sidebar and the mobile menu.
+function SectionLinks({
+  active,
+  onSelect,
+  badges,
+}: {
+  active: SectionId;
+  onSelect: (id: SectionId) => void;
+  badges: Badges;
+}) {
+  return (
+    <>
+      {sections.map(({ id, label, icon: Icon }) => (
+        <button
+          key={id}
+          onClick={() => onSelect(id)}
+          aria-current={active === id ? "page" : undefined}
+          className={`flex items-center gap-3 px-4 min-h-12 lg:min-h-11 rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-200 text-left ${
+            active === id ? "bg-gray-900 text-white" : "text-gray-700 hover:bg-gold-600 hover:text-gray-900"
+          }`}
+        >
+          <Icon size={18} className="shrink-0" />
+          {label}
+          {id === "events" && !EVENTS_LIVE && (
+            <span
+              className={`ml-auto text-xs lg:text-[10px] font-display font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full ${
+                active === id ? "bg-white/20 text-white" : "bg-gray-900/8 text-gray-500"
+              }`}
+            >
+              Soon
+            </span>
+          )}
+          {(badges[id]?.count ?? 0) > 0 && (
+            <span className="ml-auto flex items-center">
+              <span className="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white" aria-hidden />
+              <span className="sr-only">
+                {badges[id]!.count} unread {badges[id]!.noun}
+                {badges[id]!.count === 1 ? "" : "s"}
+              </span>
+            </span>
+          )}
+        </button>
+      ))}
+      <Link
+        href="/help"
+        className="flex items-center gap-3 px-4 min-h-12 lg:min-h-11 rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-200 text-gray-700 hover:bg-gold-600 hover:text-gray-900 mt-1 lg:mt-2 border-t border-gray-900/10 rounded-t-none"
+      >
+        <LifeBuoy size={18} className="shrink-0" />
+        Help
+      </Link>
+    </>
+  );
+}
+
+// Below lg: a bar under the site header (it stays in view while scrolling)
+// showing the current tool. Tapping it opens the full list.
+function MobileSectionMenu({
+  active,
+  onSelect,
+  badges,
+}: {
+  active: SectionId;
+  onSelect: (id: SectionId) => void;
+  badges: Badges;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const current = sections.find((s) => s.id === active)!;
+  const CurrentIcon = current.icon;
+  // A dot on the closed menu when another tool has something unread.
+  const elsewhere = Object.entries(badges).some(([id, b]) => id !== active && (b?.count ?? 0) > 0);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onDown = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="lg:hidden sticky top-16 z-30 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 mb-4 bg-navy-800/95 backdrop-blur">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls="dashboard-menu"
+        className="w-full glass-card rounded-2xl min-h-12 px-4 flex items-center gap-3 text-left text-gray-900"
+      >
+        <CurrentIcon size={18} className="shrink-0" />
+        <span className="flex-1 min-w-0">
+          <span className="block text-xs text-gray-500 leading-tight">Tool</span>
+          <span className="block font-display font-semibold text-sm truncate">{current.label}</span>
+        </span>
+        {elsewhere && (
+          <span className="flex items-center">
+            <span className="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white" aria-hidden />
+            <span className="sr-only">Unread messages in another tool</span>
+          </span>
+        )}
+        <span className="text-xs font-medium text-gray-500">{open ? "Close" : "All tools"}</span>
+        <ChevronDown size={18} className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <nav
+          id="dashboard-menu"
+          aria-label="Host Tools"
+          className="mt-2 glass-card rounded-2xl p-2 flex flex-col gap-0.5 max-h-[calc(100dvh-9rem)] overflow-y-auto shadow-xl"
+        >
+          <SectionLinks
+            active={active}
+            badges={badges}
+            onSelect={(id) => {
+              onSelect(id);
+              setOpen(false);
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        </nav>
+      )}
+    </div>
   );
 }
 

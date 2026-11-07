@@ -356,7 +356,7 @@ function EventRow({ event: e, km }: { event: LocalEvent; km: number }) {
         <div className="flex flex-wrap items-center gap-2 mb-1">
           <h4 className="font-display font-bold text-gray-900">
             {/* Eventfinda's terms: each listing links to its event page. */}
-            <a href={e.url} target="_blank" rel="noopener" className="hover:underline underline-offset-2">
+            <a href={e.url} target="_blank" rel="noopener" className="inline-block py-3 -my-3 lg:py-0 lg:my-0 hover:underline underline-offset-2">
               {e.name}
             </a>
           </h4>

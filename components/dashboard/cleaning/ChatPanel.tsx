@@ -7,6 +7,7 @@ import { formatDate, formatTime } from "@/lib/cleaning/dates";
 import { ChatComposer, ChatMessages } from "./ChatMessages";
 import { useUnreadMessages } from "./UnreadMessages";
 import UsageBadge from "../usage/UsageBadge";
+import Overlay from "../Overlay";
 import type { MetricUsage } from "@/lib/billing/usage";
 
 const POLL_MS = 15_000;
@@ -131,7 +132,10 @@ export default function ChatPanel({
   const when = job.time ? `${formatDate(job.date)}, ${formatTime(job.time)}` : formatDate(job.date);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <Overlay>
+    {/* Full screen on phones; a panel down the right from sm up. dvh so the
+        composer stays above the on-screen keyboard. */}
+    <div className="fixed inset-x-0 top-0 h-dvh z-50 flex justify-end">
       <div className="absolute inset-0 bg-gray-900/40" onClick={onClose} aria-hidden />
       <div
         role="dialog"
@@ -139,8 +143,8 @@ export default function ChatPanel({
         aria-labelledby={titleId}
         className="relative flex flex-col w-full sm:w-[420px] h-full bg-white shadow-2xl"
       >
-        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-pink-100">
-          <div className="min-w-0">
+        <div className="flex items-center justify-between gap-3 pl-5 pr-2 py-2 sm:py-3 border-b border-pink-100">
+          <div className="min-w-0 py-1">
             <h2 id={titleId} className="font-display font-bold text-lg text-gray-900 truncate">
               {cleaner.name}
             </h2>
@@ -150,7 +154,7 @@ export default function ChatPanel({
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-full text-gray-500 hover:bg-gold-600 hover:text-gray-900"
+            className="w-11 h-11 shrink-0 flex items-center justify-center rounded-full text-gray-500 hover:bg-gold-600 hover:text-gray-900"
             aria-label="Close chat"
           >
             <X size={18} />
@@ -176,12 +180,13 @@ export default function ChatPanel({
           )}
         </div>
 
-        <div className="border-t border-pink-100 px-4 py-3 bg-white">
+        <div className="border-t border-pink-100 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-white">
           {warning && <p className="mb-2 text-xs text-red-700">{warning}</p>}
           <ChatComposer onSend={send} placeholder={`Message ${cleaner.name}…`} autoFocus />
           <UsageBadge usage={emailUsage} className="mt-2" />
         </div>
       </div>
     </div>
+    </Overlay>
   );
 }

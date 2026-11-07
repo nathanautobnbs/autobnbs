@@ -592,7 +592,8 @@ function MonthCalendar({
                     <div
                       key={`${seg.stay.propertyId}:${seg.stay.uid}`}
                       style={{ gridColumn: `${seg.from + 1} / ${seg.to + 1}`, gridRow: seg.lane + 1 }}
-                      className={`truncate text-[10px] font-medium leading-4 px-1.5 ${colourFor(seg.stay.propertyId)} ${
+                      // On phones a short bar has no room for a name, just "P…", so it shows colour only.
+                      className={`truncate text-[10px] font-medium leading-4 px-1.5 ${seg.to - seg.from < 5 ? "max-sm:text-transparent" : ""} ${colourFor(seg.stay.propertyId)} ${
                         seg.startsHere ? "rounded-l-full ml-px" : ""
                       } ${seg.endsHere ? "rounded-r-full mr-px" : ""}`}
                     >

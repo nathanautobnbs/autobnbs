@@ -49,17 +49,14 @@ export default function LegalPage({
             </a>
             . {COMPANY.legalName}, NZ company number {COMPANY.companyNumber}, NZBN {COMPANY.nzbn}, {COMPANY.location}.
           </p>
-          <p className="text-gray-500 text-sm mt-4">
-            Related:{" "}
-            {LEGAL_LINKS.filter((l) => l.href !== current).map((l, i) => (
-              <span key={l.href}>
-                {i > 0 && " · "}
-                <Link href={l.href} className="font-medium text-gray-900 underline">
-                  {l.label}
-                </Link>
-              </span>
+          <div className="text-gray-500 text-sm mt-4 flex flex-wrap items-center gap-x-4">
+            <span>Related:</span>
+            {LEGAL_LINKS.filter((l) => l.href !== current).map((l) => (
+              <Link key={l.href} href={l.href} className="inline-flex items-center min-h-11 font-medium text-gray-900 underline">
+                {l.label}
+              </Link>
             ))}
-          </p>
+          </div>
         </div>
       </div>
     </div>

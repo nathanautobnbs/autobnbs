@@ -20,7 +20,7 @@ export default function PropertyStepper({
   const { minProperties: min, maxProperties: max } = HOST_TOOLS_PLAN;
 
   const button =
-    "w-10 h-10 rounded-full flex items-center justify-center bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15 transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
+    "w-11 h-11 rounded-full flex items-center justify-center bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15 transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
 
   return (
     <div className="inline-flex items-center gap-2">

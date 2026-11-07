@@ -46,3 +46,27 @@ body {
     border-top: 1px solid rgba(255, 222, 240, 0.80);
   }
 }
+
+/* Phones and tablets: every control in the dashboard (and its overlays) is
+   at least 44px to tap. The tools use many compact pills and icon buttons
+   sized for a mouse; this lifts them all below lg without changing the
+   desktop layout. Inline text links are unaffected (min-height doesn't
+   apply to inline boxes). .touch-exempt opts a control out, where the
+   whole area around it is already the target. */
+@media (max-width: 1023.98px) {
+  .touch-targets :is(button, select, summary, [role="button"], [role="tab"]):not(.touch-exempt),
+  .touch-targets input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .touch-exempt) {
+    min-height: 44px;
+  }
+  .touch-targets :is(button, [role="button"]):not(.touch-exempt) {
+    min-width: 44px;
+  }
+
+  /* Tags, timestamps and labels set at 9-11px for desktop are hard to read
+     on a phone: 12px is the floor below lg, site-wide. */
+  .text-\[9px\],
+  .text-\[10px\],
+  .text-\[11px\] {
+    font-size: 12px;
+  }
+}

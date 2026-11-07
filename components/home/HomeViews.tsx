@@ -114,7 +114,7 @@ export default function HomeViews({
               aria-controls={`view-panel-${p}`}
               tabIndex={view === p ? 0 : -1}
               onClick={() => select(p)}
-              className={`relative z-10 rounded-full px-4 py-2.5 font-display font-bold text-sm sm:text-base transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 ${
+              className={`relative z-10 rounded-full px-4 py-3 sm:py-2.5 font-display font-bold text-sm sm:text-base transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 ${
                 view === p ? "text-gray-900" : "text-gray-600 hover:text-gray-900"
               }`}
             >

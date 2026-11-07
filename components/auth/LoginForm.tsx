@@ -84,7 +84,7 @@ export default function LoginForm({ next, initialError }: { next: string; initia
             <label htmlFor="password" className={labelClass}>
               Password
             </label>
-            <Link href="/forgot-password" className="text-xs text-gray-500 underline hover:text-gray-900">
+            <Link href="/forgot-password" className="inline-block py-3.5 -my-3.5 text-xs text-gray-500 underline hover:text-gray-900">
               Forgot password?
             </Link>
           </div>

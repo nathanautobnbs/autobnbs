@@ -85,7 +85,7 @@ export default function HowItWorksHome() {
         <AnimatedSection className="text-center">
           <Link
             href="/how-it-works"
-            className="inline-flex items-center gap-2 text-gray-600 hover:text-gray-600 font-display font-semibold text-base transition-colors group"
+            className="inline-flex items-center gap-2 min-h-11 text-gray-600 hover:text-gray-600 font-display font-semibold text-base transition-colors group"
           >
             Learn more about our process
             <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />

@@ -43,7 +43,7 @@ export default function AccountMenu() {
       <button
         onClick={signOut}
         disabled={signingOut}
-        className="inline-flex items-center gap-2 bg-white border border-gray-200 hover:border-gray-900/30 text-gray-900 font-display font-semibold text-sm px-4 py-2 rounded-full transition-colors disabled:opacity-60"
+        className="inline-flex items-center gap-2 bg-white border border-gray-200 hover:border-gray-900/30 text-gray-900 font-display font-semibold text-sm px-4 min-h-11 rounded-full transition-colors disabled:opacity-60"
       >
         <LogOut size={15} />
         {signingOut ? "Logging out…" : "Log out"}

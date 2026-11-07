@@ -29,16 +29,19 @@ export default function AcceptTermsForm() {
 
   return (
     <form onSubmit={handleSubmit} className="glass-card rounded-2xl p-8">
-      <div className="mb-6 flex items-start gap-3">
-        <input
-          id="agree"
-          name="agree"
-          type="checkbox"
-          required
-          checked={agreed}
-          onChange={(e) => setAgreed(e.target.checked)}
-          className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-gray-900"
-        />
+      <div className="mb-6 flex items-start gap-1">
+        {/* A 44px tap area around the small box. */}
+        <label htmlFor="agree" className="-m-3 -mr-1 p-3 shrink-0 cursor-pointer">
+          <input
+            id="agree"
+            name="agree"
+            type="checkbox"
+            required
+            checked={agreed}
+            onChange={(e) => setAgreed(e.target.checked)}
+            className="block mt-0.5 h-5 w-5 rounded border-gray-300 accent-gray-900"
+          />
+        </label>
         <label htmlFor="agree" className="text-sm text-gray-600 leading-snug">
           I agree to the{" "}
           <Link href="/terms" target="_blank" className="font-medium text-gray-900 underline">

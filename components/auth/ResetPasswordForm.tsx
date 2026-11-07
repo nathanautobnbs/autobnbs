@@ -53,7 +53,7 @@ export default function ResetPasswordForm() {
           This page needs the link from your password reset email. It may have expired, or been opened in a different
           browser.
         </p>
-        <Link href="/forgot-password" className="text-sm font-medium text-gray-900 underline">
+        <Link href="/forgot-password" className="inline-flex items-center min-h-11 text-sm font-medium text-gray-900 underline">
           Send a new link
         </Link>
       </div>
