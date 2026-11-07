@@ -36,17 +36,18 @@ const bodyOf = (init?: RequestInit) => {
 
 const nzToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" }).format(new Date());
 
-// The photo a little brighter, warmer and punchier: what "enhanced" looks
-// like in the demo.
-async function enhance(file: File, strength: number): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const canvas = document.createElement("canvas");
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
-  const ctx = canvas.getContext("2d")!;
-  ctx.filter = `brightness(${1 + 0.32 * strength}) contrast(${1 + 0.14 * strength}) saturate(${1 + 0.35 * strength})`;
-  ctx.drawImage(bitmap, 0, 0);
-  return new Promise((resolve) => canvas.toBlob((b) => resolve(b!), "image/jpeg", 0.92));
+// Enhanced photos aren't made up: the screenshot script hands the page the
+// real Auto and AI results for each demo photo (made beforehand with
+// lib/images), keyed by file name. A photo without one gets an error.
+declare global {
+  interface Window {
+    __autobnbsDemoPhotos?: Record<string, { auto?: string; ai?: string }>;
+  }
+}
+
+async function enhancedPhoto(name: string, kind: "auto" | "ai"): Promise<Blob | null> {
+  const url = window.__autobnbsDemoPhotos?.[name]?.[kind];
+  return url ? (await fetch(url)).blob() : null;
 }
 
 async function guestInbox(): Promise<GuestRepliesInbox> {
@@ -134,7 +135,9 @@ export async function demoApi(url: URL, init?: RequestInit): Promise<Response> {
     if (!(photo instanceof File)) return json({ error: "No photo." }, 400);
     const ai = path.endsWith("ai-enhance");
     await wait(ai ? DELAY.aiEnhance : DELAY.enhance);
-    return new Response(await enhance(photo, ai ? 1 : 0.6), { headers: { "Content-Type": "image/jpeg" } });
+    const result = await enhancedPhoto(photo.name, ai ? "ai" : "auto");
+    if (!result) return json({ error: "The demo has no enhanced version of this photo." }, 404);
+    return new Response(result, { headers: { "Content-Type": "image/jpeg" } });
   }
   if (path === "/api/images/advice") {
     await wait(DELAY.advice);

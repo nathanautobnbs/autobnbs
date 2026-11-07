@@ -165,13 +165,13 @@ export const DEMO_LISTING_RESULTS: SectionResults = {
 
 // What /api/images/advice returns, for `count` photos.
 export const demoPhotoAdvice = (count: number) => ({
-  cover: { index: 0, reason: "The pool lit up at dusk is the most striking shot and shows off the outdoor space straight away." },
+  cover: { index: 0, reason: "The open-plan dining and kitchen shot shows the space and the light best, so it makes the strongest first impression." },
   order: Array.from({ length: count }, (_, i) => i),
-  orderReason: "Lead with the outdoor area, then the living spaces, so guests see the highlights first.",
+  orderReason: "Lead with the open-plan living area, then the kitchen, then the hallway to the bedrooms, the way a guest walks through.",
 });
 
 // Rooms for the walkthrough's photo order, in upload order.
-export const DEMO_WALKTHROUGH_ROOMS = ["outdoor", "living_room", "living_room", "outdoor", "dining_room", "entry"];
+export const DEMO_WALKTHROUGH_ROOMS = ["living_room", "hallway", "kitchen", "dining_room"];
 
 type EventSeed = [name: string, category: EventCategory, size: EventSize, days: number[], venue: string, town: string, lat: number, lng: number];
 

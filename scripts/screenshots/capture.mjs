@@ -5,8 +5,11 @@
 //   2. node scripts/screenshots/capture.mjs [--only cleaning,guests] [--no-video]
 //
 // Writes optimised WebP files (and hero.webm) to public/host-tools/.
-// Everything shown is invented demo data (lib/demo/data.ts); the demo
-// photos are made from images already in public/.
+// Everything shown is invented demo data (lib/demo/data.ts), except the
+// photos: real ones of the host's own property in scripts/screenshots/photos,
+// cropped so no person or personal item shows. Their Auto and AI versions
+// are the real output of lib/images (autoEnhance, and aiEnhance with tidy
+// up), made beforehand; the demo hands them back instead of calling the AI.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -33,38 +36,28 @@ const CLEAN_CSS = `
   *, *::before, *::after { caret-color: transparent !important; }
 `;
 
-// ---------- Demo photos, made from the site's own images ----------
+// ---------- Demo photos ----------
 
-async function makePhotos() {
-  const pool = sharp("public/pool.png").extract({ left: 0, top: 64, width: 1280, height: 592 });
-  const room = sharp("public/q.png").resize({ width: 1280, kernel: "lanczos3" });
-  const dull = (img) => img.clone().modulate({ brightness: 0.74, saturation: 0.72 }).linear(0.9, 6).jpeg({ quality: 90 });
-  // Image Refinery set: 4:3, like most listing photos, and a little dull
-  // so the enhance has something to do.
-  const fourThree = (img, crop) => img.clone().extract(crop).resize(1200, 900, { kernel: "lanczos3" });
-  const photos = {
-    "pool-at-dusk.jpg": dull(fourThree(pool, { left: 250, top: 0, width: 789, height: 592 })),
-    "living-room.jpg": dull(fourThree(sharp("public/q.png"), { left: 21, top: 0, width: 432, height: 324 })),
-    "deck-loungers.jpg": dull(fourThree(pool, { left: 560, top: 112, width: 640, height: 480 })),
-  };
-  // Walkthrough set: crops of the same two images.
-  const roomMeta = await room.clone().toBuffer({ resolveWithObject: true });
-  const rw = roomMeta.info.width;
-  const rh = roomMeta.info.height;
-  Object.assign(photos, {
-    "01-pool.jpg": pool.clone().jpeg({ quality: 88 }),
-    "02-lounge.jpg": room.clone().jpeg({ quality: 88 }),
-    "03-fireplace.jpg": room.clone().extract({ left: Math.round(rw * 0.55), top: 0, width: Math.round(rw * 0.45), height: rh }).jpeg({ quality: 88 }),
-    "04-loungers.jpg": pool.clone().extract({ left: 640, top: 200, width: 640, height: 392 }).jpeg({ quality: 88 }),
-    "05-windows.jpg": room.clone().extract({ left: 0, top: 0, width: Math.round(rw * 0.6), height: Math.round(rh * 0.75) }).jpeg({ quality: 88 }),
-    "06-house.jpg": pool.clone().extract({ left: 0, top: 0, width: 700, height: 420 }).jpeg({ quality: 88 }),
-  });
+const PHOTOS = path.resolve("scripts/screenshots/photos");
+const REFINERY = ["dining", "kitchen", "hallway"];
+const WALKTHROUGH = ["01-lounge.jpg", "02-hallway.jpg", "03-kitchen.jpg", "04-island.jpg"];
+
+// The "before" photos under plain names (what the dashboard shows), and
+// the real enhanced versions as data URLs for the page.
+function demoPhotos() {
   const files = {};
-  for (const [name, img] of Object.entries(photos)) {
-    files[name] = path.join(WORK, name);
-    await img.toFile(files[name]);
+  const results = {};
+  const dataUrl = (file) => `data:image/jpeg;base64,${fs.readFileSync(file).toString("base64")}`;
+  for (const name of REFINERY) {
+    files[name] = path.join(WORK, `${name}.jpg`);
+    fs.copyFileSync(path.join(PHOTOS, "refinery", `${name}-before.jpg`), files[name]);
+    results[`${name}.jpg`] = {
+      auto: dataUrl(path.join(PHOTOS, "refinery", `${name}-auto.jpg`)),
+      ai: dataUrl(path.join(PHOTOS, "refinery", `${name}-ai.jpg`)),
+    };
   }
-  return files;
+  for (const name of WALKTHROUGH) files[name] = path.join(PHOTOS, "walkthrough", name);
+  return { files, results };
 }
 
 // ---------- Helpers ----------
@@ -151,10 +144,13 @@ const shots = {
 
   async images(context, photos) {
     const page = await openTool(context, "images");
-    await page.locator('input[type="file"]').first().setInputFiles([photos["pool-at-dusk.jpg"], photos["living-room.jpg"], photos["deck-loungers.jpg"]]);
+    await page.evaluate((results) => (window.__autobnbsDemoPhotos = results), photos.results);
+    await page.locator('input[type="file"]').first().setInputFiles(REFINERY.map((n) => photos.files[n]));
     await page.waitForTimeout(600);
     await page.getByRole("button", { name: /Auto enhance all/ }).click();
     await page.waitForTimeout(2600);
+    // AI enhance (with Tidy up, as the AI version was made) on the first photo.
+    await page.getByRole("checkbox").first().check();
     await page.getByRole("button", { name: "AI enhance" }).first().click();
     await page.waitForTimeout(3200);
     // Slide the comparison a little past halfway, so both sides show.
@@ -168,8 +164,7 @@ const shots = {
 
   async walkthrough(context, photos) {
     const page = await openTool(context, "walkthrough", { clock: true });
-    const set = ["01-pool.jpg", "02-lounge.jpg", "03-fireplace.jpg", "04-loungers.jpg", "05-windows.jpg", "06-house.jpg"];
-    await page.locator('input[type="file"]').first().setInputFiles(set.map((n) => photos[n]));
+    await page.locator('input[type="file"]').first().setInputFiles(WALKTHROUGH.map((n) => photos.files[n]));
     await page.waitForTimeout(800);
     await page.getByRole("button", { name: /Generate walkthrough/ }).click();
     await page.getByText("Generating your walkthrough", { exact: false }).first().waitFor({ timeout: 15000 });
@@ -252,7 +247,7 @@ async function recordHero(browser) {
 fs.mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
 try {
-  const photos = await makePhotos();
+  const photos = demoPhotos();
   const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: SCALE, locale: "en-NZ", timezoneId: "Pacific/Auckland" });
   // Any request off this machine is a mistake: the demo answers everything locally.
   context.on("request", (req) => {

@@ -77,7 +77,7 @@ export const MARKETING_TOOLS: MarketingTool[] = [
       "AI declutter that keeps furniture and views untouched",
       `${plan.aiEnhancesPerMonth} AI enhances a month`,
     ],
-    screenshot: shot("image-refinery", 1600, 865, "Image Refinery before and after sliders on three example listing photos"),
+    screenshot: shot("image-refinery", 1600, 865, "Image Refinery before and after sliders on three listing photos, enhanced by the AI"),
   },
   {
     icon: Route,
@@ -86,7 +86,7 @@ export const MARKETING_TOOLS: MarketingTool[] = [
     benefit:
       "Turn your listing photos into a smooth, drone-style video walkthrough, ready for your own booking site, YouTube or social media. No camera crew, no editing.",
     points: ["Built from the photos you already have", "Widescreen video, no editing needed", `${plan.walkthroughVideosPerMonth} videos a month`],
-    screenshot: shot("walkthrough-builder", 1600, 655, "Walkthrough Builder ordering six example photos by room while it generates the video"),
+    screenshot: shot("walkthrough-builder", 1600, 655, "Walkthrough Builder ordering four listing photos by room while it generates the video"),
   },
   {
     icon: MessageSquareText,
