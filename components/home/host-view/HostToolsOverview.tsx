@@ -5,6 +5,7 @@ import AnimatedSection from "@/components/ui/AnimatedSection";
 import PathBadge from "@/components/paths/PathBadge";
 import { MARKETING_TOOLS } from "@/components/host-tools/tools";
 import { ExampleTag } from "@/components/host-tools/ToolScreenshot";
+import { PayoffBadges, PayoffLine } from "@/components/host-tools/Payoff";
 import { HOST_TOOLS_PLAN } from "@/lib/billing/plans";
 
 // The Host Tools version of ServicesOverview: same layout, Host Tools pink.
@@ -74,19 +75,23 @@ export default function HostToolsOverview() {
                     />
                     <ExampleTag className="absolute bottom-3 right-3" />
                   </div>
-                  <div className="p-7">
+                  <div className="p-7 flex-1 flex flex-col">
                     <div className="flex items-start justify-between gap-3 mb-5">
                       <div className="w-12 h-12 rounded-xl bg-gold-500/10 border border-gold-500/20 flex items-center justify-center group-hover:bg-gold-500/15 transition-colors">
                         <Icon size={22} className="text-gray-600" />
                       </div>
-                      {tool.comingSoon && (
-                        <span className="text-[10px] font-display font-bold uppercase tracking-wider rounded-full bg-gray-900 px-2.5 py-1 text-white">
-                          Coming soon
-                        </span>
-                      )}
+                      <span className="flex flex-wrap justify-end gap-1.5">
+                        <PayoffBadges tags={tool.payoff.tags} />
+                        {tool.comingSoon && (
+                          <span className="text-[10px] font-display font-bold uppercase tracking-wider rounded-full bg-gray-900 px-2.5 py-1 text-white">
+                            Coming soon
+                          </span>
+                        )}
+                      </span>
                     </div>
                     <h3 className="font-display font-bold text-gray-900 text-lg mb-3 leading-snug">{tool.name}</h3>
-                    <p className="text-gray-500 text-sm leading-relaxed">{tool.benefit}</p>
+                    <p className="text-gray-500 text-sm leading-relaxed mb-5">{tool.benefit}</p>
+                    <PayoffLine tool={tool} className="mt-auto" />
                   </div>
                 </div>
               </AnimatedSection>

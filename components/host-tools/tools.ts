@@ -23,10 +23,15 @@ export type MarketingTool = {
   benefit: string;
   points: string[];
   comingSoon?: boolean;
+  // What the host gets out of it, in one honest line (no numbers we can't
+  // back up), and whether it saves time, helps them earn more, or both.
+  payoff: { text: string; tags: Payoff[] };
   // A screenshot of the tool with the made-up demo account (lib/demo),
   // captured by scripts/screenshots/capture.mjs.
   screenshot: Screenshot;
 };
+
+export type Payoff = "saves_time" | "earn_more";
 
 export type Screenshot = { src: string; width: number; height: number; alt: string };
 
@@ -43,6 +48,10 @@ export const MARKETING_TOOLS: MarketingTool[] = [
   {
     icon: CalendarCheck,
     name: "Cleaning Scheduler",
+    payoff: {
+      text: "No more texting cleaners every booking. Jobs appear automatically from your Airbnb calendar, and cleaners confirm in one tap.",
+      tags: ["saves_time"],
+    },
     short: "Cleaners booked around every check-out, automatically.",
     benefit:
       "Connect your Airbnb calendar and every check-out becomes a cleaning job. Send it to your cleaner in one click, and they confirm from their phone. No group chats, no forgotten turnovers.",
@@ -56,6 +65,10 @@ export const MARKETING_TOOLS: MarketingTool[] = [
   {
     icon: Sparkles,
     name: "Listing Optimiser",
+    payoff: {
+      text: "A clearer, more appealing listing helps the right guests find and book your place.",
+      tags: ["earn_more"],
+    },
     short: "A sharper title, description and amenities list.",
     benefit:
       "Paste in your listing and get a sharper title, a description that sells the stay, and an amenities check, written only from the facts you give it. You choose what to copy across.",
@@ -69,6 +82,10 @@ export const MARKETING_TOOLS: MarketingTool[] = [
   {
     icon: ImageIcon,
     name: "Image Refinery",
+    payoff: {
+      text: "Brighter, cleaner photos make a stronger first impression in Airbnb search results.",
+      tags: ["earn_more"],
+    },
     short: "Brighter, tidier photos in the order that books.",
     benefit:
       "Lift your photos with one-click enhancing and AI clean-ups that clear away clutter while keeping the property exactly as it is. Then get advice on the best cover photo and photo order.",
@@ -82,6 +99,10 @@ export const MARKETING_TOOLS: MarketingTool[] = [
   {
     icon: Route,
     name: "Walkthrough Builder",
+    payoff: {
+      text: "A video tour to share on social media and your own booking pages, showing guests the space before they book.",
+      tags: ["earn_more"],
+    },
     short: "Your photos turned into a smooth video tour.",
     benefit:
       "Turn your listing photos into a smooth, drone-style video walkthrough, ready for your own booking site, YouTube or social media. No camera crew, no editing.",
@@ -91,6 +112,10 @@ export const MARKETING_TOOLS: MarketingTool[] = [
   {
     icon: MessageSquareText,
     name: "AI Guest Replies",
+    payoff: {
+      text: "Stop answering the same wifi and check-in questions. The AI handles the everyday ones and only brings you what needs you.",
+      tags: ["saves_time"],
+    },
     short: "Guest questions answered from your own house info.",
     benefit:
       "Wifi password at 11pm? Check-in steps? The AI answers from the house info you write, in the tone you choose, and flags anything that needs you. Approve each reply first, or let it send.",
@@ -100,6 +125,10 @@ export const MARKETING_TOOLS: MarketingTool[] = [
   {
     icon: PartyPopper,
     name: "Event Finder",
+    payoff: {
+      text: "Spot busy local event dates early so you can set your prices to match.",
+      tags: ["earn_more"],
+    },
     short: "Local events that drive demand near your property.",
     benefit:
       "See the concerts, sports, festivals and conferences near your property, with the busiest dates highlighted so you can plan your pricing and availability.",

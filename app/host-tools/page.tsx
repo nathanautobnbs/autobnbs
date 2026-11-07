@@ -6,6 +6,7 @@ import FAQAccordion from "@/components/faq/FAQAccordion";
 import HostToolsHero from "@/components/host-tools/HostToolsHero";
 import { MARKETING_TOOLS } from "@/components/host-tools/tools";
 import ToolScreenshot from "@/components/host-tools/ToolScreenshot";
+import { PayoffBadges, PayoffLine } from "@/components/host-tools/Payoff";
 import HostToolsPlan from "@/components/pricing/HostToolsPlan";
 import PathComparison from "@/components/paths/PathComparison";
 import { HOST_TOOLS_PLAN, priceWithGst } from "@/lib/billing/plans";
@@ -166,14 +167,18 @@ export default function HostToolsPage() {
                       <span className="w-12 h-12 rounded-2xl bg-host flex items-center justify-center">
                         <tool.icon size={22} className="text-gray-900" />
                       </span>
-                      {tool.comingSoon && (
-                        <span className="rounded-full bg-gray-900 px-2.5 py-1 text-[10px] font-display font-bold uppercase tracking-wider text-white">
-                          Coming soon
-                        </span>
-                      )}
+                      <span className="flex flex-wrap justify-end gap-1.5">
+                        <PayoffBadges tags={tool.payoff.tags} />
+                        {tool.comingSoon && (
+                          <span className="rounded-full bg-gray-900 px-2.5 py-1 text-[10px] font-display font-bold uppercase tracking-wider text-white">
+                            Coming soon
+                          </span>
+                        )}
+                      </span>
                     </div>
                     <h3 className="font-display font-bold text-xl text-gray-900 mb-2">{tool.name}</h3>
-                    <p className="text-gray-600 text-sm leading-relaxed mb-5">{tool.benefit}</p>
+                    <p className="text-gray-600 text-sm leading-relaxed mb-4">{tool.benefit}</p>
+                    <PayoffLine tool={tool} className="mb-5" />
                     <ul className="mt-auto pt-5 section-divider space-y-2">
                       {tool.points.map((point) => (
                         <li key={point} className="flex items-start gap-2 text-sm text-gray-700">
