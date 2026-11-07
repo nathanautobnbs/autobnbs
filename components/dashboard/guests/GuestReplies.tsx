@@ -114,7 +114,12 @@ export default function GuestReplies() {
       ) : view === "settings" ? (
         <SettingsPanel key={selected} propertyId={selected} />
       ) : (
-        <ConnectionsPanel />
+        <ConnectionsPanel
+          onOpenHouseInfo={(id) => {
+            setPropertyId(id);
+            setView("house");
+          }}
+        />
       )}
 
       {GUEST_REPLIES_DEMO && (

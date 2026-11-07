@@ -1,64 +1,36 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, Check, HelpCircle, Loader2, Plus, X } from "lucide-react";
+import { AlertCircle, Check, HelpCircle, Lightbulb, Loader2, Plus, X } from "lucide-react";
 import { formatDateTime } from "@/lib/cleaning/dates";
 import { guestRepliesRepository } from "@/lib/guest-replies/repository";
 import { guestRepliesSource } from "@/lib/guest-replies/source";
+import { HOUSE_INFO_SECTIONS as SECTIONS, houseInfoCompleteness, sectionFilled } from "@/lib/guest-replies/houseInfoSections";
 import type { HouseInfo, HouseInfoTextField, UnansweredQuestion } from "@/lib/guest-replies/types";
 import { inputClass, labelClass, primaryButton, sectionHeading, smallButton } from "../cleaning/ui";
 import { useGuestReplies } from "./GuestRepliesContext";
 
-type Section = {
-  title: string;
-  time?: "checkInTime" | "checkOutTime";
-  fields: { key: HouseInfoTextField; label: string; placeholder: string; rows?: number }[];
-};
-
-// The guide, in the order a guest needs it.
-const SECTIONS: Section[] = [
-  {
-    title: "Wifi",
-    fields: [
-      { key: "wifiName", label: "Network name", placeholder: "e.g. BeachBach", rows: 1 },
-      { key: "wifiPassword", label: "Password", placeholder: "e.g. kiwi-sunset-24", rows: 1 },
-    ],
-  },
-  {
-    title: "Check-in",
-    time: "checkInTime",
-    fields: [{ key: "checkInSteps", label: "Steps", placeholder: "e.g. Lockbox by the front door, code 4821. Lights are on the left as you walk in." }],
-  },
-  {
-    title: "Check-out",
-    time: "checkOutTime",
-    fields: [{ key: "checkOutSteps", label: "Steps", placeholder: "e.g. Load the dishwasher, leave towels in the bathroom, keys back in the lockbox." }],
-  },
-  { title: "Parking", fields: [{ key: "parking", label: "Parking", placeholder: "e.g. One car in the driveway; free street parking after 6pm." }] },
-  { title: "House rules", fields: [{ key: "houseRules", label: "House rules", placeholder: "e.g. No smoking, no pets, no parties. Quiet after 10pm." }] },
-  {
-    title: "Appliances and heating",
-    fields: [{ key: "appliances", label: "Appliances and heating", placeholder: "e.g. Heat pump remote is in the TV unit drawer. Washing machine is in the garage." }],
-  },
-  {
-    title: "Rubbish and recycling",
-    fields: [{ key: "rubbish", label: "Rubbish and recycling", placeholder: "e.g. Red bin for rubbish, yellow for recycling. Bins go out Tuesday night." }],
-  },
-  {
-    title: "Emergency contacts",
-    fields: [{ key: "emergencyContacts", label: "Emergency contacts", placeholder: "e.g. Emergencies: 111. Host: 021 123 4567. Nearest after-hours medical: …" }],
-  },
-  {
-    title: "Local recommendations",
-    fields: [{ key: "localTips", label: "Local recommendations", placeholder: "e.g. Best coffee: … Supermarket: … Favourite walk: …" }],
-  },
-  { title: "Other notes", fields: [{ key: "otherNotes", label: "Other notes", placeholder: "Anything else the AI should know." }] },
-];
-
 const TEXT_FIELDS = SECTIONS.flatMap((s) => s.fields.filter((f) => (f.rows ?? 3) > 1).map((f) => ({ key: f.key, section: s.title })));
 
-const sectionFilled = (info: HouseInfo, s: Section) =>
-  (s.time && info[s.time] !== "") || s.fields.some((f) => info[f.key].trim() !== "");
+// The tip card shows on a property's first visit to House info, until
+// dismissed. Per browser: it's only a reminder.
+const TIP_SEEN_KEY = "autobnbs:guest-replies:house-info-tip-seen";
+
+function useFirstVisitTip(propertyId: string): [boolean, () => void] {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    try {
+      const seen: string[] = JSON.parse(window.localStorage.getItem(TIP_SEEN_KEY) ?? "[]");
+      if (!Array.isArray(seen) || !seen.includes(propertyId)) {
+        setShow(true);
+        window.localStorage.setItem(TIP_SEEN_KEY, JSON.stringify([...(Array.isArray(seen) ? seen : []), propertyId]));
+      }
+    } catch {
+      // No storage: skip the tip rather than show it every time.
+    }
+  }, [propertyId]);
+  return [show, () => setShow(false)];
+}
 
 export default function HouseInfoPanel({ propertyId }: { propertyId: string }) {
   const { snapshot } = useGuestReplies();
@@ -66,6 +38,7 @@ export default function HouseInfoPanel({ propertyId }: { propertyId: string }) {
   const [info, setInfo] = useState<HouseInfo | null>(null);
   const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
+  const [showTip, dismissTip] = useFirstVisitTip(propertyId);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,7 +74,7 @@ export default function HouseInfoPanel({ propertyId }: { propertyId: string }) {
   }
 
   const dirty = JSON.stringify(info) !== JSON.stringify(saved);
-  const filled = SECTIONS.filter((s) => sectionFilled(info, s)).length;
+  const { filled, total } = houseInfoCompleteness(info);
   const set = (patch: Partial<HouseInfo>) => {
     setInfo((prev) => (prev ? { ...prev, ...patch } : prev));
     setStatus("idle");
@@ -137,6 +110,25 @@ export default function HouseInfoPanel({ propertyId }: { propertyId: string }) {
 
   return (
     <div className="space-y-5">
+      {showTip && (
+        <div role="note" className="glass-card rounded-2xl p-5 flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-gold-600 flex items-center justify-center shrink-0">
+            <Lightbulb size={19} className="text-gray-900" />
+          </div>
+          <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-start gap-3">
+            <div className="flex-1 min-w-0">
+              <p className="font-display font-semibold text-sm text-gray-900">How the AI uses this</p>
+              <p className="text-sm text-gray-600 mt-0.5">
+                The AI only answers guests from the house info below. If a guest asks something that isn&apos;t covered, it
+                doesn&apos;t guess: it flags the conversation under <strong>Needs you</strong> in your inbox so you can reply.
+              </p>
+            </div>
+            <button type="button" onClick={dismissTip} className={`${smallButton} self-start shrink-0 bg-gray-900/8 text-gray-700 hover:bg-gold-600`}>
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -144,16 +136,41 @@ export default function HouseInfoPanel({ propertyId }: { propertyId: string }) {
         }}
         className="glass-card rounded-2xl p-6"
       >
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-5">
-          <div>
-            <h3 className={sectionHeading}>House info</h3>
-            <p className="text-gray-500 text-sm mt-0.5">
-              The AI answers guests from this guide only. Anything not covered here gets passed to you.
+        <div className="mb-5">
+          <h3 className={sectionHeading}>House info</h3>
+          <p className="text-gray-500 text-sm mt-0.5">
+            The AI answers guests from this guide only. Anything not covered here gets passed to you.
+          </p>
+        </div>
+
+        <div className="rounded-xl bg-gray-900/[0.04] border border-pink-100 p-4 mb-6">
+          <div className="flex items-baseline justify-between gap-3 mb-2">
+            <p id="house-info-completeness" className="font-display font-semibold text-sm text-gray-900">
+              House info completeness
+            </p>
+            <p className="text-sm text-gray-700 shrink-0">
+              <strong>{filled}</strong> of {total} sections filled
             </p>
           </div>
-          <span className="shrink-0 self-start text-xs font-display font-semibold px-2.5 py-1 rounded-full bg-gray-900/8 text-gray-700">
-            {filled} of {SECTIONS.length} sections filled
-          </span>
+          <div
+            role="progressbar"
+            aria-labelledby="house-info-completeness"
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={filled}
+            aria-valuetext={`${filled} of ${total} sections filled`}
+            className="h-2.5 rounded-full bg-gray-900/10 overflow-hidden"
+          >
+            <div
+              className={`h-full rounded-full transition-[width] duration-300 ${filled === total ? "bg-emerald-600" : "bg-gray-900"}`}
+              style={{ width: `${(filled / total) * 100}%` }}
+            />
+          </div>
+          <p className="text-xs text-gray-600 mt-2">
+            {filled === total
+              ? "Every section is filled in. Keep it up to date as things change."
+              : "The more you fill in, the more questions the AI can answer for you."}
+          </p>
         </div>
 
         <div className="space-y-5">
