@@ -67,7 +67,7 @@ export default function SignupForm({ initialProperties: properties }: { initialP
         </h3>
         <p className="text-gray-500 text-base leading-relaxed max-w-md mb-4">
           We&apos;ve sent a confirmation link to <span className="font-medium text-gray-900">{form.email.trim()}</span>.
-          Open it in this browser to finish creating your account and go to your dashboard.
+          Open it on any device to finish creating your account and go to your dashboard.
         </p>
         <p className="text-gray-500 text-sm leading-relaxed max-w-md mb-6">
           Next you&apos;ll choose how many properties your {HOST_TOOLS_PLAN.name} plan covers and pay securely

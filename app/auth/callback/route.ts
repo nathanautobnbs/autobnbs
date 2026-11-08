@@ -34,8 +34,13 @@ export async function GET(req: NextRequest) {
 
   try {
     const supabase = serverSupabase();
-    // PKCE code: Google sign-in, and email links opened in the same browser.
-    // token_hash: email templates that link here directly.
+    // PKCE code: Google sign-in (only works in the browser that started it).
+    // token_hash: the "Confirm sign up" and "Reset password" emails, whose
+    // Supabase templates link here directly as
+    //   {{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email|recovery
+    // so they work on any device. {{ .RedirectTo }} is only kept when it's
+    // on the Redirect URLs allow list; otherwise it falls back to the bare
+    // Site URL and the link breaks.
     const { data, error } = code
       ? await supabase.auth.exchangeCodeForSession(code)
       : tokenHash && type && OTP_TYPES.includes(type)

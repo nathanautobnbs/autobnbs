@@ -39,7 +39,7 @@ export default function ForgotPasswordForm({ initialError = "" }: { initialError
         <h2 className="font-display font-bold text-gray-900 text-xl mb-2">Check your email</h2>
         <p className="text-gray-500 text-sm leading-relaxed">
           If there&apos;s an account for <span className="font-medium text-gray-900">{email.trim()}</span>, we&apos;ve sent
-          a link to choose a new password. Open it in this browser.
+          a link to choose a new password. You can open it on any device.
         </p>
         <Link href="/login" className="inline-block mt-6 text-sm text-gray-900 underline">
           Back to log in
