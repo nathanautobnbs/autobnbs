@@ -30,6 +30,7 @@ import ImageRefinery from "@/components/dashboard/images/ImageRefinery";
 import EventFinder from "@/components/dashboard/events/EventFinder";
 import GuestReplies from "@/components/dashboard/guests/GuestReplies";
 import Billing from "@/components/dashboard/billing/Billing";
+import PaymentBanner from "@/components/dashboard/billing/PaymentBanner";
 import AccountSettings from "@/components/dashboard/account/AccountSettings";
 import SupportDialog from "@/components/dashboard/SupportDialog";
 import { GuestRepliesProvider, useGuestAlertCount } from "@/components/dashboard/guests/GuestRepliesContext";
@@ -84,7 +85,13 @@ export default function Dashboard({
   initialSection,
   initialPropertyId,
   subscribed,
+  paymentDueBy,
+  cardDeclined,
 }: {
+  cardDeclined?: boolean;
+  // Set while a renewal payment is failing (subscription past_due): when
+  // access ends, profiles.payment_due_by. Undefined when payments are fine.
+  paymentDueBy?: string | null;
   // profiles.property_limit: how many properties the plan covers.
   propertyLimit: number;
   // ?section=billing (the Stripe portal returns there); "profile" for
@@ -104,6 +111,7 @@ export default function Dashboard({
 
   useEffect(() => {
     if (subscribed) window.history.replaceState(null, "", "/dashboard");
+    if (cardDeclined) window.history.replaceState(null, "", "/dashboard?section=billing");
     importBrowserData(propertyLimit)
       .then((result) => {
         if (result.status === "imported") {
@@ -121,7 +129,7 @@ export default function Dashboard({
         );
       })
       .finally(() => setReady(true));
-  }, [propertyLimit, subscribed]);
+  }, [propertyLimit, subscribed, cardDeclined]);
 
   if (!ready) {
     return (
@@ -140,6 +148,8 @@ export default function Dashboard({
           <DashboardContent
             notice={notice}
             onDismissNotice={() => setNotice(null)}
+            paymentDueBy={paymentDueBy}
+            cardDeclined={cardDeclined}
             initialPropertyLimit={propertyLimit}
             initialView={
               initialSection === "profile" && initialPropertyId
@@ -158,11 +168,15 @@ export default function Dashboard({
 function DashboardContent({
   notice,
   onDismissNotice,
+  paymentDueBy,
+  cardDeclined,
   initialPropertyLimit,
   initialView,
 }: {
   notice: string | null;
   onDismissNotice: () => void;
+  paymentDueBy?: string | null;
+  cardDeclined?: boolean;
   initialPropertyLimit: number;
   initialView: View;
 }) {
@@ -254,6 +268,8 @@ function DashboardContent({
             <AccountMenu />
           </div>
         </div>
+
+        {paymentDueBy !== undefined && <PaymentBanner dueBy={paymentDueBy} declined={cardDeclined} />}
 
         {notice && (
           <div role="status" className="glass-card rounded-2xl px-5 py-4 mb-6 flex items-start gap-3 text-sm text-gray-700">

@@ -10,8 +10,9 @@ export const metadata: Metadata = {
   },
 };
 
-export default function DashboardPage({ searchParams }: { searchParams: { section?: string; subscribed?: string; property?: string } }) {
+export default function DashboardPage({ searchParams }: { searchParams: { section?: string; subscribed?: string; property?: string; payment?: string } }) {
   return <DashboardRoute path="/dashboard" section={searchParams.section}
       propertyId={searchParams.property}
-      subscribed={searchParams.subscribed === "1"} />;
+      subscribed={searchParams.subscribed === "1"}
+      cardDeclined={searchParams.payment === "declined"} />;
 }

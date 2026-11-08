@@ -63,6 +63,8 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 | `STRIPE_GST_TAX_RATE_ID` | Yes | Printed by the setup script. Billing stays off without it. |
 | `GST_NUMBER` | Yes | Shown on every invoice. Billing stays off without it. |
 | `STRIPE_PORTAL_CONFIGURATION_ID` | Recommended | Printed by the setup script. Without it Stripe uses the account's default portal, which may not cancel at period end as the Refunds page promises. |
+| `STRIPE_RETRY_WINDOW_DAYS` | Recommended | Days Stripe retries a failed renewal (Revenue recovery > Retries, "within N days/weeks"). The failed payment emails and dashboard banner say "update your card by" Stripe's last retry, worked out from this; Stripe doesn't expose it through the API. Default 14 (8 retries within 2 weeks). Change it if the retry setting changes. |
+| `CRON_SECRET` | Yes | Long random string. Vercel sends it to the daily cron in `vercel.json` (`/api/cron/payment-reminders`), which emails the final reminder 3 days before access ends. Without it the cron refuses to run. |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | No | Not used by the current Checkout redirect flow. |
 | `RESEND_API_KEY` | Yes | Cleaner emails, contact-form confirmations and the admin "remove co-host" email. |
 | `CLEANING_LINK_SECRET` | Yes | Long random string. Signs cleaners' confirm/decline and chat links. Never change it after launch: that breaks links already sent. |
@@ -89,6 +91,8 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 4. [ ] `supabase/billing.sql`: Stripe columns and the database-enforced property limit
 5. [ ] `supabase/usage.sql`: monthly usage counters
 6. [ ] `supabase/guest_replies.sql`: Hospitable links (now with `needs_unlink_at`) and guest conversations. **Re-run it if you ran it before 26 October.**
+7. [ ] `supabase/property_profiles.sql`: the property switcher, per-property listing history, photos and videos (private `property-media` bucket)
+8. [ ] `supabase/payment_reminders.sql`: the failed payment emails (`billing_emails`) and the "update your card by" date on profiles
 
 If you ever re-run `cleaning_responses.sql` or `cleaning_messages.sql`, run
 `accounts.sql` again afterwards. Otherwise hosts lose access to their cleaners'

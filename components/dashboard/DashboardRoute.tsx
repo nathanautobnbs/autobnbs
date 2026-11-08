@@ -18,19 +18,23 @@ export default async function DashboardRoute({
   section,
   propertyId,
   subscribed,
+  cardDeclined,
 }: {
   path: string;
   section?: string;
   // A property to select (and, with section "profile", show).
   propertyId?: string;
   subscribed?: boolean;
+  // ?payment=declined: back from updating the card, and the overdue payment
+  // was declined again (app/dashboard/update-card).
+  cardDeclined?: boolean;
 }) {
   const user = await getSignedInUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(path)}`);
 
   const { data: profile, error } = await serverSupabase()
     .from("profiles")
-    .select("subscription_status, property_limit, terms_version")
+    .select("subscription_status, property_limit, terms_version, payment_due_by")
     .eq("id", user.id)
     .maybeSingle();
   if (error) throw new Error(`Couldn't load your account: ${error.message}`);
@@ -61,6 +65,8 @@ export default async function DashboardRoute({
       initialSection={section}
       initialPropertyId={propertyId && UUID_RE.test(propertyId) ? propertyId : undefined}
       subscribed={subscribed}
+      cardDeclined={cardDeclined}
+      paymentDueBy={profile.subscription_status === "past_due" ? (profile.payment_due_by ?? null) : undefined}
     />
   );
 }

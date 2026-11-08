@@ -97,7 +97,7 @@ export default function Billing() {
 
   return (
     <div className="space-y-5">
-      {(subscription.status === "past_due" || subscription.status === "unpaid") && <PaymentProblem />}
+      {/* A failing payment shows in the banner at the top of the dashboard (PaymentBanner). */}
       <PlanSummary subscription={subscription} />
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         {live ? (
@@ -117,34 +117,6 @@ export default function Billing() {
         <IncludedCard />
         <AccountCard subscription={subscription} />
       </div>
-    </div>
-  );
-}
-
-function PaymentProblem() {
-  const [opening, setOpening] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 flex flex-wrap items-center gap-3 text-sm text-red-800">
-      <AlertCircle size={16} className="shrink-0" />
-      <p className="flex-1 min-w-[12rem]">
-        {error ?? "Your last payment didn't go through. Update your payment method so your plan keeps running."}
-      </p>
-      <button
-        onClick={async () => {
-          setOpening(true);
-          try {
-            window.location.href = await billingSource.paymentMethodUrl();
-          } catch (err) {
-            setError(err instanceof Error ? err.message : "Couldn't open the billing portal.");
-            setOpening(false);
-          }
-        }}
-        disabled={opening}
-        className={secondaryButton}
-      >
-        {opening ? <Loader2 size={16} className="animate-spin" /> : <CreditCard size={16} />} Update payment method
-      </button>
     </div>
   );
 }

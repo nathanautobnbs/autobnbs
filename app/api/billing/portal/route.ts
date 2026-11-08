@@ -29,7 +29,12 @@ export async function POST(req: NextRequest) {
 
     let flow: Stripe.BillingPortal.SessionCreateParams.FlowData | undefined;
     if (action === "payment_method") {
-      flow = { type: "payment_method_update" };
+      // Back via /dashboard/update-card, which pays an overdue invoice
+      // with the new card straight away.
+      flow = {
+        type: "payment_method_update",
+        after_completion: { type: "redirect", redirect: { return_url: `${siteUrl(req)}/dashboard/update-card?done=1` } },
+      };
     } else if (profile.stripe_subscription_id) {
       // Already set to cancel: the portal's home page is where it can be
       // renewed instead, so there's no cancel step to jump to.

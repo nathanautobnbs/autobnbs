@@ -37,6 +37,15 @@ export async function loadProfile(userId: string): Promise<Profile | null> {
   return rows[0] ?? null;
 }
 
+// Every host whose renewal payment is failing (for the daily reminder run).
+export async function loadPastDueProfiles(): Promise<Profile[]> {
+  const res = await supabaseRest(
+    `profiles?subscription_status=eq.past_due&stripe_customer_id=not.is.null&select=${PROFILE_COLUMNS}&limit=1000`,
+    { method: "GET" }
+  );
+  return (await res.json()) as Profile[];
+}
+
 // Returns how many rows changed.
 async function updateProfiles(filter: string, values: Record<string, unknown>): Promise<number> {
   const res = await supabaseRest(`profiles?${filter}&select=id`, {
@@ -167,6 +176,47 @@ export function propertySlots(sub: Stripe.Subscription): number {
   return Math.max(quantity, heldSlots(sub)?.quantity ?? 0);
 }
 
+// How many days Stripe keeps retrying a failed renewal payment before it
+// gives up: the "Retry up to N times within" window in Stripe Dashboard >
+// Revenue recovery > Retries. Stripe doesn't expose it through the API (an
+// invoice only says when the next retry is), so it's set here to match.
+// 14 is what this account uses (8 retries within 2 weeks, measured with a
+// test clock on 8 November 2026).
+const DAY = 86_400;
+export function retryWindowDays(): number {
+  const days = Number(process.env.STRIPE_RETRY_WINDOW_DAYS);
+  return Number.isFinite(days) && days > 0 && days <= 60 ? days : 14;
+}
+
+// A renewal that hasn't been paid: the invoice, and when Stripe's last
+// retry is, which is when access ends (Stripe then cancels the
+// subscription, or marks it unpaid, per the account's settings).
+export type FailedPayment = {
+  invoiceId: string;
+  // Unix seconds.
+  dueBy: number;
+  nextRetry: number | null;
+  amountDue: number;
+  currency: string;
+};
+
+export function failedPayment(sub: Stripe.Subscription): FailedPayment | null {
+  if (sub.status !== "past_due") return null;
+  const invoice = sub.latest_invoice;
+  if (!invoice || typeof invoice === "string" || invoice.status !== "open" || invoice.attempt_count < 1) return null;
+  // Stripe's window runs from the first attempt, made when the invoice is
+  // finalised. A retry already scheduled later than that wins: the window
+  // setting may be out of date, and the host mustn't be told a date before it.
+  const firstAttempt = invoice.status_transitions?.finalized_at ?? invoice.created;
+  return {
+    invoiceId: invoice.id,
+    dueBy: Math.max(firstAttempt + retryWindowDays() * DAY, invoice.next_payment_attempt ?? 0),
+    nextRetry: invoice.next_payment_attempt,
+    amountDue: invoice.amount_remaining,
+    currency: invoice.currency,
+  };
+}
+
 // When a cancelled-but-still-running subscription ends.
 function endsAt(sub: Stripe.Subscription, item: Stripe.SubscriptionItem): number | null {
   if (sub.status === "canceled") return null;
@@ -179,17 +229,30 @@ function endsAt(sub: Stripe.Subscription, item: Stripe.SubscriptionItem): number
 export async function syncCustomer(
   customerId: string,
   hintUserId?: string | null
-): Promise<{ userId: string; subscription: Stripe.Subscription | null } | null> {
+): Promise<{
+  userId: string;
+  subscription: Stripe.Subscription | null;
+  // The profile's status before this sync, to spot a subscription ending.
+  previousStatus: SubscriptionStatus | null;
+  payment: FailedPayment | null;
+} | null> {
   const userId = await userForCustomer(customerId, hintUserId);
   if (!userId) {
     console.warn(`Stripe customer ${customerId} isn't linked to a Host Tools account; skipped.`);
     return null;
   }
 
-  const list = await stripe().subscriptions.list({ customer: customerId, status: "all", limit: 20 });
+  const previousStatus = (await loadProfile(userId))?.subscription_status ?? null;
+  const list = await stripe().subscriptions.list({
+    customer: customerId,
+    status: "all",
+    limit: 20,
+    expand: ["data.latest_invoice"],
+  });
   const sub = pickSubscription(list.data);
   const item = sub?.items.data[0];
   const ends = sub && item ? endsAt(sub, item) : null;
+  const payment = sub ? failedPayment(sub) : null;
   await updateProfiles(
     `id=eq.${userId}`,
     sub && item
@@ -199,10 +262,19 @@ export async function syncCustomer(
           property_limit: Math.min(1000, Math.max(0, propertySlots(sub))),
           current_period_end: sub.status === "canceled" ? null : toIso(item.current_period_end),
           cancel_at: ends ? toIso(ends) : null,
+          payment_failed_invoice: payment?.invoiceId ?? null,
+          payment_due_by: payment ? toIso(payment.dueBy) : null,
         }
-      : { subscription_status: "none", stripe_subscription_id: null, current_period_end: null, cancel_at: null }
+      : {
+          subscription_status: "none",
+          stripe_subscription_id: null,
+          current_period_end: null,
+          cancel_at: null,
+          payment_failed_invoice: null,
+          payment_due_by: null,
+        }
   );
-  return { userId, subscription: sub };
+  return { userId, subscription: sub, previousStatus, payment };
 }
 
 // Price objects only change when a new one is made, so they're cached.

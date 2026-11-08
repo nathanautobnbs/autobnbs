@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { ADD_PROPERTIES_ACTION, applyAddition } from "@/lib/billing/planChanges";
+import { sendPaymentEmails } from "@/lib/billing/paymentReminders";
 import { loadProfile, syncCustomer } from "@/lib/billing/stripeSync";
+import { siteUrl } from "@/lib/cleaning/http";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { updateLinksForSubscription } from "@/lib/guest-replies/hospitable/unlink";
 import { stripe } from "@/lib/stripe/server";
@@ -103,6 +105,10 @@ export async function POST(req: NextRequest) {
       await updateLinksForSubscription(profile, profile.subscription_status).catch((err) =>
         console.error(`Stripe webhook: updating Hospitable links for ${profile.id} failed:`, err)
       );
+      // "Your payment didn't go through" and "your access has ended"
+      // (lib/billing/paymentReminders.ts). A failure throws, so the 500
+      // below has Stripe retry the event; each email goes at most once.
+      await sendPaymentEmails(profile, synced, siteUrl(req));
     }
   } catch (err) {
     // 500 so Stripe retries the event.

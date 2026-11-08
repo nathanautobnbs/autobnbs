@@ -1,6 +1,7 @@
 // Server-only helpers shared by the cleaning API routes.
 import { NextResponse, type NextRequest } from "next/server";
 import { SITE_ORIGIN } from "@/lib/site";
+import { requestOrigin } from "@/lib/supabase/redirects";
 import { isSupabaseConfigured } from "./supabase";
 import { LinkSecretMissingError, verifyResponseToken, type ResponsePayload } from "./responseToken";
 
@@ -15,7 +16,9 @@ export function clientKey(req: NextRequest): string {
 // this, so it falls back to the real domain.
 export function siteUrl(req: NextRequest): string {
   if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/+$/, "");
-  if (process.env.NODE_ENV !== "production") return req.nextUrl.origin;
+  // The host the visitor used: req.nextUrl.origin is http://0.0.0.0 when the
+  // dev server listens on every interface.
+  if (process.env.NODE_ENV !== "production") return requestOrigin(req);
   return SITE_ORIGIN;
 }
 
