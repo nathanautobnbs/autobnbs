@@ -1,5 +1,6 @@
 "use client";
 
+import { syncProfileFromHostDetails } from "@/lib/accounts/details";
 import { browserSupabase, check, currentUserId, selectAll } from "@/lib/supabase/browser";
 import { manualJobId } from "./jobs";
 import type { CleaningRepository } from "./repository";
@@ -149,6 +150,8 @@ export const supabaseCleaningRepository: CleaningRepository = {
         .upsert({ user_id: userId, name: host.name, email: host.email, phone: host.phone, updated_at: new Date().toISOString() }),
       "save your details"
     );
+    // Account settings shows the same name and phone.
+    await syncProfileFromHostDetails(host);
   },
 
   async saveProperty(property) {

@@ -10,13 +10,21 @@ import { GOOGLE_AUTH_ENABLED } from "@/lib/supabase/config";
 import PasswordInput from "./PasswordInput";
 import { inputClass, labelClass, spinner, submitClass } from "./styles";
 
-export default function LoginForm({ next, initialError }: { next: string; initialError: string }) {
+export default function LoginForm({
+  next,
+  initialError,
+  initialNotice = "",
+}: {
+  next: string;
+  initialError: string;
+  initialNotice?: string;
+}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(initialError);
   const [unconfirmed, setUnconfirmed] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(initialNotice);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

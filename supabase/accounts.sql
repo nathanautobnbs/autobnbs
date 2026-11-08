@@ -36,12 +36,18 @@ alter table public.profiles
   add column if not exists terms_accepted_at timestamptz,
   add column if not exists terms_version text check (char_length(terms_version) <= 40);
 
+-- The host's phone, edited on Account settings (/dashboard/account) along
+-- with their name. The app copies both to host_details ("Your details" in
+-- the Cleaning Scheduler) and back, so the two stay the same.
+alter table public.profiles
+  add column if not exists phone text not null default '' check (char_length(phone) <= 40);
+
 alter table public.profiles enable row level security;
 
 revoke all on table public.profiles from anon, authenticated;
 grant select on table public.profiles to authenticated;
--- Only the name is the user's to edit.
-grant update (name) on table public.profiles to authenticated;
+-- Only the name and phone are the user's to edit.
+grant update (name, phone) on table public.profiles to authenticated;
 
 drop policy if exists "Users read their own profile" on public.profiles;
 create policy "Users read their own profile" on public.profiles
@@ -149,6 +155,12 @@ create table if not exists public.host_details (
   phone text not null default '' check (char_length(phone) <= 60),
   updated_at timestamptz not null default now()
 );
+
+-- profiles.phone for hosts who filled in "Your details" before it existed.
+update public.profiles p
+set phone = left(h.phone, 40)
+from public.host_details h
+where h.user_id = p.id and p.phone = '' and h.phone <> '';
 
 create table if not exists public.cleaners (
   -- Generated in the browser (crypto.randomUUID), as before.

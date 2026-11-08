@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   House,
@@ -12,6 +12,8 @@ import {
   MessageSquareText,
   CreditCard,
   LifeBuoy,
+  Mail,
+  UserRound,
   X,
   Loader2,
   Info,
@@ -28,6 +30,8 @@ import ImageRefinery from "@/components/dashboard/images/ImageRefinery";
 import EventFinder from "@/components/dashboard/events/EventFinder";
 import GuestReplies from "@/components/dashboard/guests/GuestReplies";
 import Billing from "@/components/dashboard/billing/Billing";
+import AccountSettings from "@/components/dashboard/account/AccountSettings";
+import SupportDialog from "@/components/dashboard/SupportDialog";
 import { GuestRepliesProvider, useGuestAlertCount } from "@/components/dashboard/guests/GuestRepliesContext";
 import {
   UnreadMessagesProvider,
@@ -45,7 +49,8 @@ type SectionId =
   | "walkthrough"
   | "events"
   | "guests"
-  | "billing";
+  | "billing"
+  | "account";
 
 const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string }[] = [
   { id: "properties", label: "Properties", icon: House, blurb: "Your properties, shared by every tool. Add, edit or remove them here." },
@@ -56,7 +61,12 @@ const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string 
   { id: "events", label: "Event Finder", icon: PartyPopper, blurb: "Spot local events that drive demand near your properties." },
   { id: "guests", label: "AI Guest Replies", icon: MessageSquareText, blurb: "Let AI answer guest questions from your house info, and flag what needs you." },
   { id: "billing", label: "Billing", icon: CreditCard, blurb: "Your Host Tools plan, usage and payment details." },
+  { id: "account", label: "Account", icon: UserRound, blurb: "Your details, email, password, and deleting your account." },
 ];
+
+// Account has its own address, /dashboard/account; the tools share /dashboard.
+const ACCOUNT_PATH = "/dashboard/account";
+const pathFor = (id: SectionId) => (id === "account" ? ACCOUNT_PATH : "/dashboard");
 
 export default function Dashboard({
   propertyLimit,
@@ -133,11 +143,28 @@ function DashboardContent({
   initialPropertyLimit: number;
   initialSection: SectionId;
 }) {
-  const [active, setActive] = useState<SectionId>(initialSection);
+  const [active, setActiveState] = useState<SectionId>(initialSection);
   const [propertyLimit, setPropertyLimit] = useState(initialPropertyLimit);
+  const [supportOpen, setSupportOpen] = useState(false);
+
+  // Keeps the address bar on /dashboard/account while Account is open, and
+  // Back/Forward moving between it and the tools.
+  const setActive = useCallback((id: SectionId) => {
+    setActiveState(id);
+    if (window.location.pathname !== pathFor(id)) window.history.pushState({ section: id }, "", pathFor(id));
+  }, []);
+  useEffect(() => {
+    const onPop = () => {
+      const state = window.history.state as { section?: SectionId } | null;
+      if (window.location.pathname === ACCOUNT_PATH) setActiveState("account");
+      else setActiveState(state?.section && state.section !== "account" ? state.section : "properties");
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   const plan = useMemo(
     () => ({ propertyLimit, setPropertyLimit, openBilling: () => setActive("billing") }),
-    [propertyLimit]
+    [propertyLimit, setActive]
   );
   const current = sections.find((s) => s.id === active)!;
   const { total: unreadMessages } = useUnreadMessages();
@@ -178,13 +205,13 @@ function DashboardContent({
         )}
 
         {/* Phones and tablets: the current tool, opening a menu of all of them. */}
-        <MobileSectionMenu active={active} onSelect={setActive} badges={badges} />
+        <MobileSectionMenu active={active} onSelect={setActive} badges={badges} onSupport={() => setSupportOpen(true)} />
 
         <div className="flex flex-col lg:flex-row gap-6">
           {/* Sidebar (desktop) */}
           <aside className="hidden lg:block lg:w-64 shrink-0">
             <nav aria-label="Host Tools" className="glass-card rounded-2xl p-3 flex flex-col gap-1">
-              <SectionLinks active={active} onSelect={setActive} badges={badges} />
+              <SectionLinks active={active} onSelect={setActive} badges={badges} onSupport={() => setSupportOpen(true)} />
             </nav>
           </aside>
 
@@ -220,6 +247,8 @@ function DashboardContent({
                 <GuestReplies />
               ) : active === "billing" ? (
                 <Billing />
+              ) : active === "account" ? (
+                <AccountSettings />
               ) : (
                 <ComingSoon icon={current.icon} label={current.label} blurb={current.blurb} />
               )}
@@ -227,21 +256,25 @@ function DashboardContent({
           </PlanContext.Provider>
         </div>
       </div>
+      {supportOpen && <SupportDialog onClose={() => setSupportOpen(false)} />}
     </section>
   );
 }
 
 type Badges = Partial<Record<SectionId, { count: number; noun: string }>>;
 
-// The tools (and Help), for the desktop sidebar and the mobile menu.
+// The tools, Account, Help and Contact support, for the desktop sidebar and
+// the mobile menu.
 function SectionLinks({
   active,
   onSelect,
   badges,
+  onSupport,
 }: {
   active: SectionId;
   onSelect: (id: SectionId) => void;
   badges: Badges;
+  onSupport: () => void;
 }) {
   return (
     <>
@@ -283,6 +316,14 @@ function SectionLinks({
         <LifeBuoy size={18} className="shrink-0" />
         Help
       </Link>
+      <button
+        type="button"
+        onClick={onSupport}
+        className="flex items-center gap-3 px-4 min-h-12 lg:min-h-11 rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-200 text-left text-gray-700 hover:bg-gold-600 hover:text-gray-900"
+      >
+        <Mail size={18} className="shrink-0" />
+        Contact support
+      </button>
     </>
   );
 }
@@ -293,10 +334,12 @@ function MobileSectionMenu({
   active,
   onSelect,
   badges,
+  onSupport,
 }: {
   active: SectionId;
   onSelect: (id: SectionId) => void;
   badges: Badges;
+  onSupport: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -355,6 +398,10 @@ function MobileSectionMenu({
               onSelect(id);
               setOpen(false);
               window.scrollTo({ top: 0 });
+            }}
+            onSupport={() => {
+              setOpen(false);
+              onSupport();
             }}
           />
         </nav>

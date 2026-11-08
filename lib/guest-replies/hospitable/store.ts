@@ -72,6 +72,11 @@ export async function ownerIsSubscribed(userId: string): Promise<boolean> {
   return isEntitled(rows[0]?.subscription_status);
 }
 
+// All of the host's links.
+export async function linksFor(userId: string): Promise<LinkRow[]> {
+  return json(await supabaseRest(`hospitable_links?user_id=eq.${enc(userId)}&select=*`, { method: "GET" }));
+}
+
 // The host's links not yet marked for unlinking.
 export async function unmarkedLinksFor(userId: string): Promise<LinkRow[]> {
   return json(

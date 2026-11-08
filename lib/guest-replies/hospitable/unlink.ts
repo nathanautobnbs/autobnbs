@@ -28,13 +28,26 @@ export async function updateLinksForSubscription(
   // Emailed before marking, so a failed email is tried again on the
   // customer's next Stripe event. Once marked, repeat events find nothing
   // new, so admins hear about each property once.
-  await emailAdmins(host, status, links);
+  await emailAdmins(host, { kind: "ended", status }, links);
   await store.setNeedsUnlink(host.id, true);
+}
+
+// The host is deleting their account (Account settings). Their links go
+// with it, so they'll never show under "To unlink": this email is the only
+// reminder to leave the co-host role on Airbnb. Throws if it can't be sent,
+// so the deletion stops and the host can try again.
+export async function notifyAdminsOfDeletedAccount(host: { id: string; name: string; email: string }): Promise<void> {
+  const links = await store.linksFor(host.id);
+  if (links.length === 0) return;
+  if (adminEmails().length === 0 || !process.env.RESEND_API_KEY) {
+    throw new Error("ADMIN_EMAILS or RESEND_API_KEY is missing, so admins can't be told to remove the co-host role.");
+  }
+  await emailAdmins(host, { kind: "deleted" }, links);
 }
 
 async function emailAdmins(
   host: { id: string; name: string; email: string },
-  status: string,
+  reason: { kind: "ended"; status: string } | { kind: "deleted" },
   links: store.LinkRow[]
 ): Promise<void> {
   const to = adminEmails();
@@ -56,18 +69,23 @@ async function emailAdmins(
   const list = names
     .map((n) => `<li>${escapeHtml(n.hospitable)}${n.scheduler ? ` &middot; ${escapeHtml(n.scheduler)}` : ""}</li>`)
     .join("");
+  const deleted = reason.kind === "deleted";
+  // A deleted account's links are gone, so there's nothing left to unlink here.
+  const whatHtml = deleted ? "account has been <strong>deleted</strong>" : `subscription is now <strong>${escapeHtml(reason.status)}</strong>`;
+  const whatText = deleted ? "account has been deleted" : `subscription is now ${reason.status}`;
+  const them = links.length === 1 ? "it" : "them";
 
   const { error } = await new Resend(key).emails.send({
     from: "AutoBNBs <contact@autobnbs.com>",
     to,
-    subject: `Remove co-host: ${host.email}'s subscription ended`,
-    html: `<p>${escapeHtml(who)}'s Host Tools subscription is now <strong>${escapeHtml(status)}</strong>.</p>
-<p>AI Guest Replies has stopped for ${links.length === 1 ? "this property" : "these properties"}. Please remove us as co-host on Airbnb, then unlink ${links.length === 1 ? "it" : "them"}:</p>
+    subject: `Remove co-host: ${host.email}'s ${deleted ? "account was deleted" : "subscription ended"}`,
+    html: `<p>${escapeHtml(who)}'s Host Tools ${whatHtml}.</p>
+<p>AI Guest Replies has stopped for ${links.length === 1 ? "this property" : "these properties"}. Please remove us as co-host on Airbnb${deleted ? "" : `, then unlink ${them}`}:</p>
 <ul>${list}</ul>
-<p><a href="${escapeHtml(admin)}">Open the To unlink list</a></p>`,
-    text: `${who}'s Host Tools subscription is now ${status}.\n\nAI Guest Replies has stopped for:\n${names
+${deleted ? "" : `<p><a href="${escapeHtml(admin)}">Open the To unlink list</a></p>`}`,
+    text: `${who}'s Host Tools ${whatText}.\n\nAI Guest Replies has stopped for:\n${names
       .map((n) => `- ${n.hospitable}${n.scheduler ? ` (${n.scheduler})` : ""}`)
-      .join("\n")}\n\nRemove us as co-host on Airbnb, then unlink them at ${admin}`,
+      .join("\n")}\n\nRemove us as co-host on Airbnb${deleted ? "." : `, then unlink ${them} at ${admin}`}`,
   });
   if (error) throw new Error(`Unlink email failed: ${error.message}`);
 }

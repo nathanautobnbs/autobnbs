@@ -21,6 +21,7 @@ const PROTECTED_APIS = [
   "/api/guest-replies",
   "/api/billing",
   "/api/account",
+  "/api/support",
   "/api/admin",
 ];
 // Not listed, so public: /api/hospitable/webhook (Hospitable calls it,

@@ -19,7 +19,11 @@ export async function GET(req: NextRequest) {
   // A reset link that fails goes back to the forgot-password page: someone
   // who's forgotten their password can't use the log-in form.
   const isReset = next === "/reset-password" || params.get("type") === "recovery";
+  // An email-change link is opened by someone who's logged in, and the
+  // middleware would bounce them off /login: back to Account settings.
+  const isEmailChange = params.get("type") === "email_change";
   const fail = (message: string) => {
+    if (isEmailChange) return NextResponse.redirect(new URL("/dashboard/account?email=expired", origin));
     const to = new URL(isReset ? "/forgot-password" : "/login", origin);
     to.searchParams.set("error", isReset ? "That reset link has expired or was already used. Send a new one below." : message);
     return NextResponse.redirect(to);
@@ -35,9 +39,9 @@ export async function GET(req: NextRequest) {
   try {
     const supabase = serverSupabase();
     // PKCE code: Google sign-in (only works in the browser that started it).
-    // token_hash: the "Confirm sign up" and "Reset password" emails, whose
-    // Supabase templates link here directly as
-    //   {{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email|recovery
+    // token_hash: the "Confirm sign up", "Reset password" and "Change email
+    // address" emails, whose Supabase templates link here directly as
+    //   {{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email|recovery|email_change
     // so they work on any device. {{ .RedirectTo }} is only kept when it's
     // on the Redirect URLs allow list; otherwise it falls back to the bare
     // Site URL and the link breaks.
@@ -53,6 +57,15 @@ export async function GET(req: NextRequest) {
           ? "That link didn't work. If you opened it in a different browser, open it where you signed up, or log in below."
           : "That link is invalid or has expired."
       );
+    }
+
+    // "Secure email change" is on, so a change needs the links sent to both
+    // the old and the new address. The first one confirms without a
+    // session; the second one completes it and logs the host in here.
+    if (isEmailChange && !data?.session) {
+      const { data: claims } = await supabase.auth.getClaims();
+      const to = claims?.claims.sub ? "/dashboard/account?email=partial" : "/login?email=partial";
+      return NextResponse.redirect(new URL(to, origin));
     }
 
     // Google sign-up from the sign-up form, where the host ticked to agree
