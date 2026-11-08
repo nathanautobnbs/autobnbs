@@ -2,6 +2,7 @@
 
 import { syncProfileFromHostDetails } from "@/lib/accounts/details";
 import { browserSupabase, check, currentUserId, selectAll } from "@/lib/supabase/browser";
+import { deletePropertyMedia } from "@/lib/properties/media";
 import { manualJobId } from "./jobs";
 import type { CleaningRepository } from "./repository";
 import type { Booking, Cleaner, HostDetails, JobStatus, ManualJob, SchedulerProperty } from "./types";
@@ -16,9 +17,13 @@ type PropertyRow = {
   ical_url: string;
   address: string;
   notes: string;
+  area: string;
+  property_type: string;
   default_cleaner_id: string | null;
   last_synced_at: string | null;
 };
+
+const PROPERTY_COLUMNS = "id,name,ical_url,address,notes,area,property_type,default_cleaner_id,last_synced_at";
 
 type CleanerRow = { id: string; name: string; email: string; phone: string };
 
@@ -51,6 +56,29 @@ async function loadStatuses(userId: string): Promise<Record<string, JobStatus>> 
   return Object.fromEntries(rows.map((r) => [r.job_id, toStatus(r)]));
 }
 
+const toProperty = (p: PropertyRow): SchedulerProperty => ({
+  id: p.id,
+  name: p.name,
+  icalUrl: p.ical_url,
+  address: p.address,
+  notes: p.notes,
+  area: p.area ?? "",
+  propertyType: p.property_type ?? "",
+  defaultCleanerId: p.default_cleaner_id,
+  lastSyncedAt: p.last_synced_at,
+});
+
+// Just the properties, oldest first: for the dashboard's property switcher.
+export async function loadPropertyList(): Promise<SchedulerProperty[]> {
+  const userId = await currentUserId();
+  const rows = await selectAll<PropertyRow>(
+    (from, to) =>
+      browserSupabase().from("properties").select(PROPERTY_COLUMNS).eq("user_id", userId).order("created_at").order("id").range(from, to),
+    "load your properties"
+  );
+  return rows.map(toProperty);
+}
+
 export const supabaseCleaningRepository: CleaningRepository = {
   async load() {
     const userId = await currentUserId();
@@ -67,7 +95,7 @@ export const supabaseCleaningRepository: CleaningRepository = {
         (from, to) =>
           db
             .from("properties")
-            .select("id,name,ical_url,address,notes,default_cleaner_id,last_synced_at")
+            .select(PROPERTY_COLUMNS)
             .eq("user_id", userId)
             .order("created_at")
             .order("id")
@@ -111,17 +139,7 @@ export const supabaseCleaningRepository: CleaningRepository = {
 
     return {
       host,
-      properties: properties.map(
-        (p): SchedulerProperty => ({
-          id: p.id,
-          name: p.name,
-          icalUrl: p.ical_url,
-          address: p.address,
-          notes: p.notes,
-          defaultCleanerId: p.default_cleaner_id,
-          lastSyncedAt: p.last_synced_at,
-        })
-      ),
+      properties: properties.map(toProperty),
       cleaners: cleaners.map((c): Cleaner => ({ id: c.id, name: c.name, email: c.email, phone: c.phone })),
       bookings: byProperty,
       manualJobs: manualJobs.map(
@@ -163,6 +181,8 @@ export const supabaseCleaningRepository: CleaningRepository = {
       ical_url: property.icalUrl,
       address: property.address,
       notes: property.notes,
+      area: property.area,
+      property_type: property.propertyType,
       default_cleaner_id: property.defaultCleanerId,
       last_synced_at: property.lastSyncedAt,
     });
@@ -178,6 +198,9 @@ export const supabaseCleaningRepository: CleaningRepository = {
   async deleteProperty(id) {
     const userId = await currentUserId();
     const db = browserSupabase();
+    // Its saved photos and walkthrough videos aren't in the database, so
+    // they're removed first (their rows cascade with the property).
+    await deletePropertyMedia(id);
     // Job statuses aren't linked to the property by a foreign key, so
     // they're removed here; bookings and manual jobs cascade.
     const manual = check(

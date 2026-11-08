@@ -9,6 +9,7 @@ import { FLAG_LABELS, type Conversation, type GuestMessage, type PropertyRef } f
 import { ChatComposer } from "../cleaning/ChatMessages";
 import { smallButton } from "../cleaning/ui";
 import { useGuestReplies } from "./GuestRepliesContext";
+import { useOptionalPropertySelection } from "../PropertyContext";
 import Overlay from "../Overlay";
 
 type Tab = "all" | "needs";
@@ -52,7 +53,10 @@ export function AITag({ className = "" }: { className?: string }) {
 }
 
 export default function Inbox() {
-  const { snapshot, needsYouUnread } = useGuestReplies();
+  const { snapshot } = useGuestReplies();
+  // The property switcher: one property's guests, or everyone's (each
+  // labelled with its property).
+  const selectedId = useOptionalPropertySelection()?.selectedId ?? null;
   const [tab, setTab] = useState<Tab>("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const desktop = useIsDesktop();
@@ -67,7 +71,9 @@ export default function Inbox() {
 
   if (!snapshot) return null;
   const names: Record<string, string> = Object.fromEntries(snapshot.properties.map((p) => [p.id, p.name]));
-  const list = snapshot.conversations.filter((c) => tab === "all" || c.flag);
+  const scoped = snapshot.conversations.filter((c) => !selectedId || c.propertyId === selectedId);
+  const list = scoped.filter((c) => tab === "all" || c.flag);
+  const needsYouUnread = scoped.filter((c) => c.flag).reduce((n, c) => n + c.unread, 0);
   const open = snapshot.conversations.find((c) => c.id === openId) ?? null;
   const chat = open && (
     <ChatView

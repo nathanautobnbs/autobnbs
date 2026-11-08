@@ -3,6 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Upload, X, AlertTriangle, Download, Loader2, RotateCcw, Wand2, UserX, Video } from "lucide-react";
 import { resetLabel, useUsage } from "@/components/dashboard/usage/UsageBadge";
+import { usePropertySelection } from "@/components/dashboard/PropertyContext";
+import { ChooseProperty } from "@/components/dashboard/PropertySwitcher";
+import type { SchedulerProperty } from "@/lib/cleaning/types";
+import { formatDateTime } from "@/lib/cleaning/dates";
+import { propertyLabel } from "@/lib/properties/labels";
+import { propertyVideos, signedUrl, type SavedVideo } from "@/lib/properties/media";
 
 // Mirrors lib/walkthrough/seedance.ts (not imported, to keep server code out
 // of the client bundle).
@@ -15,7 +21,11 @@ const POLL_INTERVAL_MS = 5000;
 const ESTIMATED_DURATION_MS = 360000;
 const ESTIMATE_CAP_PERCENT = 96;
 const MAX_POLL_FAILURES = 6;
-const STORAGE_KEY = "autobnbs:walkthrough:task";
+// The video being made, per property, so it resumes after a reload.
+const storageKey = (propertyId: string) => `autobnbs:walkthrough:task:${propertyId}`;
+// Before videos belonged to a property; a video still running there is
+// picked up by the first property opened.
+const LEGACY_STORAGE_KEY = "autobnbs:walkthrough:task";
 
 const ROOM_LABELS: Record<string, string> = {
   entry: "Entry",
@@ -39,25 +49,37 @@ function estimateProgress(elapsedMs: number): number {
   return Math.min(ESTIMATE_CAP_PERCENT, 100 * (1 - Math.exp(-elapsedMs / ESTIMATED_DURATION_MS)));
 }
 
-function readStoredTask(): { id: string; startedAt: number } | null {
+function readStoredTask(propertyId: string): { id: string; startedAt: number } | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey(propertyId)) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-function writeStoredTask(value: { id: string; startedAt: number } | null) {
+function writeStoredTask(propertyId: string, value: { id: string; startedAt: number } | null) {
   try {
-    if (value) localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-    else localStorage.removeItem(STORAGE_KEY);
+    if (value) localStorage.setItem(storageKey(propertyId), JSON.stringify(value));
+    else localStorage.removeItem(storageKey(propertyId));
   } catch {
     // Storage unavailable — resuming after a refresh just won't work.
   }
 }
 
-export default function WalkthroughBuilder() {
+// Videos are saved per property, so with "All properties" selected the
+// tool asks which one first.
+export default function WalkthroughBuilder({ onAddProperty }: { onAddProperty?: () => void }) {
+  const { selected } = usePropertySelection();
+  if (!selected) return <ChooseProperty tool="Walkthrough Builder" onAddProperty={onAddProperty} />;
+  return <PropertyWalkthroughBuilder key={selected.id} property={selected} />;
+}
+
+function PropertyWalkthroughBuilder({ property }: { property: SchedulerProperty }) {
+  const propertyId = property.id;
+  // Bumped when a video finishes, to reload the saved list.
+  const [savedVersion, setSavedVersion] = useState(0);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -74,13 +96,13 @@ export default function WalkthroughBuilder() {
 
   // Resume a generation that was still running when the page was left.
   useEffect(() => {
-    const stored = readStoredTask();
+    const stored = readStoredTask(propertyId);
     if (stored) {
       setTaskId(stored.id);
       setStartedAt(stored.startedAt);
       setPhase("generating");
     }
-  }, []);
+  }, [propertyId]);
 
   // Tick the estimated progress bar while busy.
   useEffect(() => {
@@ -107,10 +129,11 @@ export default function WalkthroughBuilder() {
         }
         pollFailures.current = 0;
         if (data.status === "succeeded" && data.hasVideo) {
-          writeStoredTask(null);
+          writeStoredTask(propertyId, null);
           setPhase("done");
+          setSavedVersion((v) => v + 1);
         } else if (data.status === "failed" || data.status === "expired" || data.status === "cancelled") {
-          writeStoredTask(null);
+          writeStoredTask(propertyId, null);
           // The server gives a failed video's count back.
           setError(
             `${data.error || "The walkthrough failed to generate."}${data.refunded ? " It doesn't count towards this month's videos." : ""}`
@@ -120,7 +143,7 @@ export default function WalkthroughBuilder() {
         }
       } catch (err) {
         if (cancelled) return;
-        writeStoredTask(null);
+        writeStoredTask(propertyId, null);
         setError(err instanceof Error ? err.message : "Something went wrong.");
         setPhase("error");
       }
@@ -132,7 +155,7 @@ export default function WalkthroughBuilder() {
       cancelled = true;
       clearInterval(t);
     };
-  }, [phase, taskId, refreshUsage]);
+  }, [phase, taskId, refreshUsage, propertyId]);
 
   function addFiles(list: FileList | null) {
     if (!list) return;
@@ -172,6 +195,7 @@ export default function WalkthroughBuilder() {
     try {
       const body = new FormData();
       photos.forEach((p) => body.append("photos", p.file));
+      body.append("propertyId", propertyId);
       const res = await fetch("/api/walkthrough/generate", { method: "POST", body });
       const data = await res.json().catch(() => ({}));
 
@@ -191,7 +215,7 @@ export default function WalkthroughBuilder() {
       );
       // The server counted it once the video started; show the new total.
       refreshUsage();
-      writeStoredTask({ id: data.id, startedAt: start });
+      writeStoredTask(propertyId, { id: data.id, startedAt: start });
       setTaskId(data.id);
       setPhase("generating");
     } catch (err) {
@@ -202,7 +226,7 @@ export default function WalkthroughBuilder() {
 
   function startOver() {
     photos.forEach((p) => URL.revokeObjectURL(p.preview));
-    writeStoredTask(null);
+    writeStoredTask(propertyId, null);
     setPhotos([]);
     setOrder([]);
     setTaskId(null);
@@ -243,7 +267,7 @@ export default function WalkthroughBuilder() {
           />
           <div className="flex flex-wrap items-center justify-between gap-3 mt-5">
             <p className="text-sm text-gray-500">
-              Your walkthrough is ready. BytePlus keeps the file for about 24 hours, so download it now.
+              Your walkthrough is ready, and saved to {propertyLabel(property)} below.
             </p>
             <div className="flex gap-2">
               <button
@@ -267,7 +291,7 @@ export default function WalkthroughBuilder() {
       ) : (
         <div className="glass-card rounded-2xl p-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-display font-bold text-lg text-gray-900">Property photos</h3>
+            <h3 className="font-display font-bold text-lg text-gray-900">Photos of {propertyLabel(property)}</h3>
             <span className="text-xs text-gray-500">
               {photos.length}/{MAX_PHOTOS} · at least {MIN_PHOTOS}
             </span>
@@ -447,6 +471,89 @@ export default function WalkthroughBuilder() {
           )}
         </div>
       )}
+
+      <SavedVideos propertyId={propertyId} reload={savedVersion} />
     </div>
+  );
+}
+
+// ---------- Saved videos ----------
+
+type ShownVideo = SavedVideo & { src: string | null; download: string | null };
+
+const RECENT_MS = 23 * 60 * 60 * 1000;
+
+// The property's finished videos, newest first. A video that finished but
+// isn't in storage yet (the copy failed, or it was made before videos were
+// kept) plays from BytePlus while its link lasts, and is saved on the way.
+function SavedVideos({ propertyId, reload }: { propertyId: string; reload: number }) {
+  const [videos, setVideos] = useState<ShownVideo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const list = (await propertyVideos.list(propertyId)).filter((v) => v.status === "succeeded");
+        const shown = await Promise.all(
+          list.map(async (v): Promise<ShownVideo> => {
+            if (v.videoPath) {
+              const [src, download] = await Promise.all([
+                signedUrl(v.videoPath).catch(() => null),
+                signedUrl(v.videoPath, "property-walkthrough.mp4").catch(() => null),
+              ]);
+              return { ...v, src, download };
+            }
+            if (Date.now() - new Date(v.createdAt).getTime() < RECENT_MS) {
+              // Asks the server to check it, which saves it.
+              fetch(`/api/walkthrough/${v.taskId}`, { cache: "no-store" }).catch(() => {});
+              return { ...v, src: `/api/walkthrough/${v.taskId}/video`, download: `/api/walkthrough/${v.taskId}/video?download=1` };
+            }
+            return { ...v, src: null, download: null };
+          })
+        );
+        if (!cancelled) setVideos(shown);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Couldn't load your walkthrough videos.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [propertyId, reload]);
+
+  if (error) return <p className="text-sm text-red-700">{error}</p>;
+  if (!videos || videos.length === 0) return null;
+
+  return (
+    <section className="glass-card rounded-2xl p-6">
+      <h3 className="font-display font-bold text-lg text-gray-900">Saved walkthroughs</h3>
+      <p className="text-xs text-gray-500 mt-0.5">Every walkthrough made for this property, newest first.</p>
+      <ul className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-5">
+        {videos.map((v) => (
+          <li key={v.taskId} className="rounded-xl border border-pink-200 bg-white overflow-hidden">
+            {v.src ? (
+              <video src={v.src} controls playsInline preload="metadata" className="w-full bg-gray-900 aspect-video" />
+            ) : (
+              <div className="aspect-video bg-gray-100 flex items-center justify-center text-center px-6 text-xs text-gray-500">
+                Made before videos were kept. BytePlus&apos;s copy has expired.
+              </div>
+            )}
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-xs text-gray-500">{formatDateTime(v.createdAt)}</span>
+              {v.download && (
+                <a
+                  href={v.download}
+                  download="property-walkthrough.mp4"
+                  className="inline-flex items-center gap-1.5 min-h-11 px-3 text-xs font-display font-semibold text-gray-900 hover:underline"
+                >
+                  <Download size={14} /> Download
+                </a>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

@@ -5,7 +5,7 @@ import { supabaseCleaningRepository } from "@/lib/cleaning/supabaseRepository";
 import type { JobStatus } from "@/lib/cleaning/types";
 import { LEGACY_GUEST_REPLIES_KEYS, supabaseGuestRepliesRepository } from "@/lib/guest-replies/repository";
 import { defaultSettings, emptyHouseInfo, type AISettings, type HouseInfo } from "@/lib/guest-replies/types";
-import { LEGACY_LISTING_DRAFT_KEY, supabaseListingDraftRepository } from "@/lib/listing/draftRepository";
+import { LEGACY_LISTING_DRAFT_KEY, accountListingDraft } from "@/lib/listing/draftRepository";
 import { normaliseListingInput } from "@/lib/listing/types";
 import { currentUserId } from "@/lib/supabase/browser";
 
@@ -90,7 +90,7 @@ async function runImport(propertyLimit: number): Promise<ImportResult> {
   }
 
   const existing = await supabaseCleaningRepository.load();
-  const existingDraft = await supabaseListingDraftRepository.load();
+  const existingDraft = await accountListingDraft.load();
   if (existing.host || existing.properties.length > 0 || existing.cleaners.length > 0 || existingDraft) {
     markImported(userId);
     return { status: "skipped" };
@@ -139,7 +139,7 @@ async function runImport(propertyLimit: number): Promise<ImportResult> {
   });
 
   if (draft) {
-    await supabaseListingDraftRepository.save(normaliseListingInput(draft));
+    await accountListingDraft.save(normaliseListingInput(draft));
   }
 
   markImported(userId);

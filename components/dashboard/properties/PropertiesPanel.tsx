@@ -8,15 +8,18 @@ import type { CleaningData, SchedulerProperty } from "@/lib/cleaning/types";
 import PropertySettings, { type SyncState } from "../cleaning/PropertySettings";
 import { ICalHelp } from "../cleaning/CleaningScheduler";
 import { usePlan } from "../PlanContext";
+import { usePropertySelection } from "../PropertyContext";
 
 // The host's properties: the same Supabase rows, and the same editor, as
 // the Cleaning Scheduler. Every tool (cleaning, events, guest replies)
 // reads this one list.
-export default function PropertiesPanel() {
+export default function PropertiesPanel({ onOpenProfile }: { onOpenProfile?: (id: string) => void }) {
   const [data, setData] = useState<CleaningData | null>(null);
   const [sync, setSync] = useState<Record<string, SyncState>>({});
   const [error, setError] = useState<string | null>(null);
   const { propertyLimit, openBilling } = usePlan();
+  // The property switcher's list follows every change made here.
+  const { refresh: refreshSwitcher } = usePropertySelection();
 
   const refresh = useCallback(async () => {
     try {
@@ -38,7 +41,7 @@ export default function PropertiesPanel() {
       setError(err instanceof Error ? err.message : "Couldn't save your changes.");
       throw err;
     } finally {
-      await refresh();
+      await Promise.all([refresh(), refreshSwitcher().catch(() => {})]);
     }
   };
 
@@ -100,6 +103,7 @@ export default function PropertiesPanel() {
         onSync={syncProperty}
         propertyLimit={propertyLimit}
         onUpgrade={openBilling}
+        onOpen={onOpenProfile}
       />
 
       <p className="text-xs text-gray-500">

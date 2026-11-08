@@ -14,6 +14,7 @@ import ConfirmSendDialog from "./ConfirmSendDialog";
 import ChatPanel from "./ChatPanel";
 import { useUnreadMessages } from "./UnreadMessages";
 import { usePlan } from "../PlanContext";
+import { usePropertySelection } from "../PropertyContext";
 import UsageBadge, { useUsage } from "../usage/UsageBadge";
 
 export default function CleaningScheduler() {
@@ -27,6 +28,8 @@ export default function CleaningScheduler() {
   const [chatJobId, setChatJobId] = useState<string | null>(null);
   const { unread } = useUnreadMessages();
   const { propertyLimit, openBilling } = usePlan();
+  // The property switcher: one property's cleans, or all of them.
+  const { selectedId, refresh: refreshSwitcher } = usePropertySelection();
   // Job and chat emails to cleaners are limited per month (counted by the server).
   const emailUsage = useUsage("emails");
 
@@ -49,10 +52,11 @@ export default function CleaningScheduler() {
         setError(err instanceof Error ? err.message : "Couldn't save your changes.");
         throw err;
       } finally {
-        await refresh();
+        // The switcher lists the same properties.
+        await Promise.all([refresh(), refreshSwitcher().catch(() => {})]);
       }
     },
-    [refresh]
+    [refresh, refreshSwitcher]
   );
 
   const syncProperty = useCallback(
@@ -176,8 +180,16 @@ export default function CleaningScheduler() {
     return true;
   };
 
-  const jobs = useMemo(() => (data ? buildJobs(data.properties, data.bookings, data.manualJobs) : []), [data]);
-  const stays = useMemo(() => (data ? buildStays(data.properties, data.bookings) : []), [data]);
+  // Only the selected property's, unless "All properties" is selected.
+  const shownProperties = useMemo(
+    () => (data?.properties ?? []).filter((p) => !selectedId || p.id === selectedId),
+    [data, selectedId]
+  );
+  const jobs = useMemo(
+    () => (data ? buildJobs(shownProperties, data.bookings, data.manualJobs.filter((j) => shownProperties.some((p) => p.id === j.propertyId))) : []),
+    [data, shownProperties]
+  );
+  const stays = useMemo(() => (data ? buildStays(shownProperties, data.bookings) : []), [data, shownProperties]);
   // Remember that a job has a chat, so the dashboard keeps checking it for
   // replies even if the job was never sent with "Send to cleaner".
   const recordChat = (job: CleaningJob) => {
@@ -205,10 +217,10 @@ export default function CleaningScheduler() {
 
   const lookups = useMemo(
     () => ({
-      properties: Object.fromEntries((data?.properties ?? []).map((p) => [p.id, p])),
+      properties: Object.fromEntries(shownProperties.map((p) => [p.id, p])),
       cleaners: Object.fromEntries((data?.cleaners ?? []).map((c) => [c.id, c])) as Record<string, Cleaner>,
     }),
-    [data]
+    [data, shownProperties]
   );
 
   if (!data) {

@@ -5,6 +5,7 @@ import { AlertCircle, BookOpen, Clock, Hourglass, Inbox as InboxIcon, Loader2, M
 import { GUEST_REPLIES_DEMO } from "@/lib/guest-replies/source";
 import { inputClass } from "../cleaning/ui";
 import { useGuestReplies } from "./GuestRepliesContext";
+import { usePropertySelection } from "../PropertyContext";
 import Inbox from "./Inbox";
 import HouseInfoPanel from "./HouseInfoPanel";
 import SettingsPanel from "./SettingsPanel";
@@ -31,8 +32,11 @@ function formatDuration(seconds: number): string {
 }
 
 export default function GuestReplies() {
-  const { snapshot, error, needsYouUnread, refresh } = useGuestReplies();
+  const { snapshot, error, needsYouUnread, refresh, usingOwnProperties } = useGuestReplies();
+  const { selectedId, select } = usePropertySelection();
   const [view, setView] = useState<View>("inbox");
+  // Only used for the sample properties (before the host has any); the
+  // host's own follow the property switcher.
   const [propertyId, setPropertyId] = useState<string>("");
 
   // Pick up properties added or renamed in the Cleaning Scheduler.
@@ -41,7 +45,11 @@ export default function GuestReplies() {
   }, [refresh]);
 
   const properties = snapshot?.properties ?? [];
-  const selected = properties.some((p) => p.id === propertyId) ? propertyId : properties[0]?.id ?? "";
+  const wanted = usingOwnProperties ? selectedId : propertyId;
+  const selected = wanted && properties.some((p) => p.id === wanted) ? wanted : properties[0]?.id ?? "";
+  // House info and AI settings are per property: picking one here picks it
+  // in the switcher too.
+  const choose = (id: string) => (usingOwnProperties ? select(id) : setPropertyId(id));
 
   if (!snapshot) {
     return error ? (
@@ -96,7 +104,7 @@ export default function GuestReplies() {
         {(view === "house" || view === "settings") && properties.length > 0 && (
           <label className="flex items-center gap-2 text-sm sm:w-72">
             <span className="text-gray-600 font-medium shrink-0">Property</span>
-            <select value={selected} onChange={(e) => setPropertyId(e.target.value)} className={inputClass}>
+            <select value={selected} onChange={(e) => choose(e.target.value)} className={inputClass}>
               {properties.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -116,7 +124,7 @@ export default function GuestReplies() {
       ) : (
         <ConnectionsPanel
           onOpenHouseInfo={(id) => {
-            setPropertyId(id);
+            choose(id);
             setView("house");
           }}
         />

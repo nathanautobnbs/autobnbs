@@ -7,6 +7,7 @@ import {
   CalendarDays,
   CheckCircle2,
   House,
+  LayoutDashboard,
   Link2,
   Loader2,
   MapPin,
@@ -22,11 +23,13 @@ import { validateICalUrl } from "@/lib/cleaning/icalUrl";
 import { nextCheckIn } from "@/lib/cleaning/properties";
 import { HOST_TOOLS_PLAN, formatPrice, gstLabel } from "@/lib/billing/plans";
 import { formatDate, formatDateTime, todayISO } from "@/lib/cleaning/dates";
+import { PROPERTY_TYPES } from "@/lib/listing/propertyTypes";
+import { deriveArea, propertyLabel } from "@/lib/properties/labels";
 import { iconButton, inputClass, labelClass, primaryButton, secondaryButton, sectionHeading, smallButton } from "./ui";
 
 export type SyncState = { status: "idle" | "syncing" | "error"; error?: string };
 
-type Draft = { id: string | null; name: string; icalUrl: string; address: string; notes: string };
+type Draft = { id: string | null; name: string; icalUrl: string; address: string; area: string; propertyType: string; notes: string };
 
 function syncedAgo(iso: string): string {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -47,6 +50,7 @@ export default function PropertySettings({
   onSync,
   propertyLimit,
   onUpgrade,
+  onOpen,
 }: {
   properties: SchedulerProperty[];
   cleaners: Cleaner[];
@@ -59,6 +63,8 @@ export default function PropertySettings({
   // How many properties the plan covers. The database enforces it too.
   propertyLimit: number;
   onUpgrade: () => void;
+  // Opens the property's profile page, when shown.
+  onOpen?: (id: string) => void;
 }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,8 +75,8 @@ export default function PropertySettings({
   const startEdit = (p: SchedulerProperty | null) => {
     setDraft(
       p
-        ? { id: p.id, name: p.name, icalUrl: p.icalUrl, address: p.address, notes: p.notes }
-        : { id: null, name: "", icalUrl: "", address: "", notes: "" }
+        ? { id: p.id, name: p.name, icalUrl: p.icalUrl, address: p.address, area: p.area, propertyType: p.propertyType, notes: p.notes }
+        : { id: null, name: "", icalUrl: "", address: "", area: "", propertyType: "", notes: "" }
     );
     setError(null);
   };
@@ -92,6 +98,8 @@ export default function PropertySettings({
       name,
       icalUrl,
       address: draft.address.trim(),
+      area: draft.area.trim(),
+      propertyType: draft.propertyType.trim(),
       notes: draft.notes.trim(),
       defaultCleanerId: existing?.defaultCleanerId ?? null,
       // A new link means the cached bookings are for a different calendar.
@@ -160,6 +168,39 @@ export default function PropertySettings({
               className={inputClass}
             />
           </label>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className="block">
+              <span className={labelClass}>
+                Suburb or town <span className="font-normal text-gray-400">(optional)</span>
+              </span>
+              <input
+                value={draft.area}
+                onChange={(e) => setDraft({ ...draft, area: e.target.value })}
+                placeholder={deriveArea(draft.address) || "e.g. Frankton"}
+                maxLength={100}
+                className={inputClass}
+              />
+              <span className="block text-xs text-gray-500 mt-1">Shown after the name in the property switcher.</span>
+            </label>
+            <label className="block">
+              <span className={labelClass}>
+                Property type <span className="font-normal text-gray-400">(optional)</span>
+              </span>
+              <input
+                value={draft.propertyType}
+                onChange={(e) => setDraft({ ...draft, propertyType: e.target.value })}
+                list="property-types"
+                placeholder="e.g. Apartment"
+                maxLength={100}
+                className={inputClass}
+              />
+              <datalist id="property-types">
+                {PROPERTY_TYPES.map((t) => (
+                  <option key={t} value={t} />
+                ))}
+              </datalist>
+            </label>
+          </div>
           <label className="block">
             <span className={labelClass}>
               Notes for cleaner <span className="font-normal text-gray-400">(optional)</span>
@@ -200,7 +241,17 @@ export default function PropertySettings({
               <li key={p.id} className="py-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-semibold text-gray-900 text-sm">{p.name}</p>
+                    {onOpen ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpen(p.id)}
+                        className="font-semibold text-gray-900 text-sm text-left underline-offset-2 hover:underline"
+                      >
+                        {propertyLabel(p)}
+                      </button>
+                    ) : (
+                      <p className="font-semibold text-gray-900 text-sm">{propertyLabel(p)}</p>
+                    )}
                     {p.address ? (
                       <p className="flex items-center gap-1.5 text-xs text-gray-500 mt-0.5">
                         <MapPin size={12} className="shrink-0" />
@@ -254,6 +305,16 @@ export default function PropertySettings({
                     </div>
                   )}
                 </div>
+
+                {onOpen && (
+                  <button
+                    type="button"
+                    onClick={() => onOpen(p.id)}
+                    className={`${smallButton} mt-2 bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}
+                  >
+                    <LayoutDashboard size={13} /> Open property profile
+                  </button>
+                )}
 
                 <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2">
                   <label className="flex items-center gap-2 text-xs text-gray-600 sm:flex-1">

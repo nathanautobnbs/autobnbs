@@ -12,6 +12,11 @@ export type SchedulerProperty = {
   icalUrl: string;
   address: string;
   notes: string; // for the cleaner, e.g. lockbox code — sent in job emails
+  // The suburb or town for the property switcher ("Frankton"). Empty:
+  // worked out from the address (lib/properties/labels.ts).
+  area: string;
+  // e.g. "Apartment"; pre-fills the Listing Optimiser.
+  propertyType: string;
   defaultCleanerId: string | null;
   lastSyncedAt: string | null; // ISO timestamp
 };

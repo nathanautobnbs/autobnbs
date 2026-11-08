@@ -29,10 +29,17 @@ import { inputClass, labelClass, primaryButton, sectionHeading, smallButton } fr
 import UsageBadge, { useUsage } from "../usage/UsageBadge";
 import { LISTING_SECTIONS_PER_OPTIMISATION } from "@/lib/billing/usageLimits";
 import AmenityPicker from "./AmenityPicker";
+import { PROPERTY_TYPES } from "@/lib/listing/propertyTypes";
+import { listingVersions, versionTitle, type ListingResults, type ListingVersion } from "@/lib/listing/versionRepository";
+import { listingLocation, propertyLabel } from "@/lib/properties/labels";
+import type { SchedulerProperty } from "@/lib/cleaning/types";
+import { formatDateTime } from "@/lib/cleaning/dates";
+import { usePropertySelection } from "../PropertyContext";
+import { ChooseProperty } from "../PropertySwitcher";
 
 // How long typing has to pause before the draft is saved to the account.
 const SAVE_DELAY_MS = 800;
-const PROPERTY_TYPES = ["Apartment", "House", "Townhouse", "Cottage", "Cabin", "Bach", "Studio", "Guest suite", "Villa", "Tiny home"];
+
 const SUIT_CHIPS = ["Families", "Couples", "Solo travellers", "Groups", "Business travellers", "Workers", "Pet owners"];
 const TONE_OPTIONS: { id: Tone | null; label: string }[] = [
   { id: null, label: "Any" },
@@ -63,12 +70,54 @@ const dataOf = <K extends SectionId>(s: SectionState<K>): SectionResults[K] | un
 
 const fieldText = (s: SectionState<ListingField>) => (dataOf(s) as FieldResult | undefined)?.text ?? "";
 
-export default function ListingOptimiser() {
-  const [input, setInput] = useState<ListingInput>(EMPTY_LISTING_INPUT);
+// The tool saves drafts and results per property, so with "All
+// properties" selected it asks which one first.
+export default function ListingOptimiser({ onAddProperty }: { onAddProperty?: () => void }) {
+  const { selected } = usePropertySelection();
+  if (!selected) return <ChooseProperty tool="Listing Optimiser" onAddProperty={onAddProperty} />;
+  return <PropertyListingOptimiser key={selected.id} property={selected} />;
+}
+
+// The finished sections, for saving a version.
+function resultsOf(sections: AllSections): ListingResults {
+  const out: ListingResults = {};
+  for (const id of Object.keys(sections) as SectionId[]) {
+    const s = sections[id];
+    if (s.status === "done") (out as Record<string, unknown>)[id] = s.data;
+  }
+  return out;
+}
+
+const sectionsFrom = (results: ListingResults): AllSections =>
+  Object.fromEntries(
+    (Object.keys(IDLE) as SectionId[]).map((id) => [id, results[id] ? { status: "done", data: results[id] } : { status: "idle" }])
+  ) as AllSections;
+
+// Blank type and location come from the property.
+const withPropertyDefaults = (input: ListingInput, property: SchedulerProperty): ListingInput => ({
+  ...input,
+  propertyType: input.propertyType || property.propertyType,
+  location: input.location || listingLocation(property),
+});
+
+function PropertyListingOptimiser({ property }: { property: SchedulerProperty }) {
+  const propertyId = property.id;
+  const [input, setInput] = useState<ListingInput>(() => withPropertyDefaults(EMPTY_LISTING_INPUT, property));
   const [sections, setSections] = useState<AllSections>(IDLE);
   const [error, setError] = useState<string | null>(null);
   // Which title option is the main one (the host can swap in an alternative).
-  const [titleChoice, setTitleChoice] = useState(0);
+  const [titleChoice, setTitleChoiceState] = useState(0);
+  // Saved optimisations, newest first, and the one on screen.
+  const [history, setHistory] = useState<ListingVersion[]>([]);
+  const [versionId, setVersionId] = useState<string | null>(null);
+  // What to do with the results once they settle: save a new version
+  // (after a full optimisation) or update the one on screen.
+  const persist = useRef<"none" | "create" | "update">("none");
+  const runInput = useRef<ListingInput>(input);
+  const setTitleChoice = (i: number) => {
+    setTitleChoiceState(i);
+    persist.current = "update";
+  };
   // The review scored an earlier version of the listing.
   const [reviewStale, setReviewStale] = useState(false);
   // Monthly limit, counted by the server: a full optimisation is 1, a
@@ -83,17 +132,34 @@ export default function ListingOptimiser() {
   const unsaved = useRef<ListingInput | null>(null);
   const edited = useRef(false);
 
-  // Restore the last draft (unless the host has already started typing).
+  // Restore the property's last draft (unless the host has already started
+  // typing) and its latest optimised listing.
   useEffect(() => {
     listingDraftRepository
-      .load()
+      .load(propertyId)
       .then((draft) => {
-        if (draft && !edited.current) setInput(draft);
+        if (draft && !edited.current) setInput(withPropertyDefaults(draft, property));
       })
       .catch(() => {
         // Not fatal: the form just starts empty.
       });
-  }, []);
+    listingVersions
+      .list(propertyId)
+      .then((versions) => {
+        setHistory(versions);
+        const latest = versions[0];
+        if (latest) {
+          setSections((s) => (Object.values(s).some((x) => x.status !== "idle") ? s : sectionsFrom(latest.results)));
+          setTitleChoiceState(latest.titleChoice);
+          setVersionId(latest.id);
+        }
+      })
+      .catch(() => {
+        // The history just stays empty.
+      });
+    // Once per property (the component is keyed by it).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [propertyId]);
 
   // Save shortly after typing pauses, and straight away when leaving the tool.
   useEffect(() => {
@@ -101,16 +167,49 @@ export default function ListingOptimiser() {
     const timer = window.setTimeout(() => {
       const draft = unsaved.current;
       unsaved.current = null;
-      if (draft) listingDraftRepository.save(draft).catch(() => {});
+      if (draft) listingDraftRepository.save(propertyId, draft).catch(() => {});
     }, SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [input]);
+  }, [input, propertyId]);
   useEffect(
     () => () => {
-      if (unsaved.current) listingDraftRepository.save(unsaved.current).catch(() => {});
+      if (unsaved.current) listingDraftRepository.save(propertyId, unsaved.current).catch(() => {});
     },
-    []
+    [propertyId]
   );
+
+  // Saves the results to the property's history once they settle.
+  useEffect(() => {
+    if (persist.current === "none" || Object.values(sections).some((s) => s.status === "loading")) return;
+    const results = resultsOf(sections);
+    if (Object.keys(results).length === 0) return;
+    const mode = persist.current;
+    persist.current = "none";
+    if (mode === "create" || !versionId) {
+      listingVersions
+        .create(propertyId, runInput.current, results, titleChoice)
+        .then((v) => {
+          setVersionId(v.id);
+          setHistory((h) => [v, ...h].slice(0, 20));
+        })
+        .catch((err) => setError(err instanceof Error ? err.message : "Couldn't save the new listing."));
+    } else {
+      const now = new Date().toISOString();
+      setHistory((h) => h.map((v) => (v.id === versionId ? { ...v, results, titleChoice, updatedAt: now } : v)));
+      listingVersions.update(versionId, { results, titleChoice }).catch(() => {});
+    }
+  }, [sections, titleChoice, versionId, propertyId]);
+
+  // Shows a saved version: its listing, and what was entered for it.
+  const openVersion = (v: ListingVersion) => {
+    persist.current = "none";
+    setSections(sectionsFrom(v.results));
+    setTitleChoiceState(v.titleChoice);
+    setVersionId(v.id);
+    setReviewStale(false);
+    setError(null);
+    update(v.input);
+  };
 
   // Takes a patch, or a function of the latest input (so quick successive
   // changes, like toggling two chips, never work from a stale value).
@@ -138,6 +237,8 @@ export default function ListingOptimiser() {
   const run = async (section?: SectionId) => {
     const ids: SectionId[] = section ? [section] : ["titles", ...LISTING_FIELDS, "review"];
     setError(null);
+    // A full optimisation is saved as a new version with what was entered.
+    if (!section) runInput.current = input;
     setSections((prev) => {
       const next = { ...prev };
       for (const id of ids) {
@@ -175,9 +276,10 @@ export default function ListingOptimiser() {
       if (section && !results[section]?.ok) {
         setError(results[section]?.ok === false ? results[section].error : "That section couldn't be regenerated. Try again.");
       }
-      if (!section || section === "titles") setTitleChoice(0);
+      if (!section || section === "titles") setTitleChoiceState(0);
       if (!section || section === "review") setReviewStale(false);
       else if (results[section]?.ok) setReviewStale(true);
+      if (ids.some((id) => results[id]?.ok)) persist.current = section ? "update" : "create";
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
       // Put back whatever was showing before.
@@ -217,7 +319,10 @@ export default function ListingOptimiser() {
       >
         <div>
           <h3 className={sectionHeading}>Your current listing</h3>
-          <p className="text-xs text-gray-500 mt-0.5">Paste what&apos;s on Airbnb now. The more you include, the better the new listing.</p>
+          <p className="text-xs text-gray-500 mt-0.5">
+            For <strong className="text-gray-700">{propertyLabel(property)}</strong>. Paste what&apos;s on Airbnb now. The
+            more you include, the better the new listing.
+          </p>
         </div>
 
         <label className="block">
@@ -339,7 +444,61 @@ export default function ListingOptimiser() {
           <WhyWeChangedIt state={sections.review} stale={reviewStale} onRegenerate={() => run("review")} busy={regenBusy} />
         </>
       )}
+
+      {history.length > 0 && (
+        <ListingHistory history={history} currentId={versionId} onOpen={openVersion} disabled={running} />
+      )}
     </div>
+  );
+}
+
+// ---------- History ----------
+
+function ListingHistory({
+  history,
+  currentId,
+  onOpen,
+  disabled,
+}: {
+  history: ListingVersion[];
+  currentId: string | null;
+  onOpen: (v: ListingVersion) => void;
+  disabled: boolean;
+}) {
+  return (
+    <section className="glass-card rounded-2xl p-6">
+      <h3 className={sectionHeading}>Listing history</h3>
+      <p className="text-xs text-gray-500 mt-0.5">Every optimisation for this property, newest first (the last 20).</p>
+      <ul className="mt-4 divide-y divide-pink-100">
+        {history.map((v) => {
+          const current = v.id === currentId;
+          const score = v.results.review?.newScore;
+          return (
+            <li key={v.id} className="py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-gray-900 break-words">{versionTitle(v) || "Untitled"}</p>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {formatDateTime(v.createdAt)}
+                  {typeof score === "number" && ` · Score ${score}/100`}
+                </p>
+              </div>
+              {current ? (
+                <span className="self-start sm:self-auto text-xs font-display font-semibold text-gray-500 px-3 py-1.5">Showing</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpen(v)}
+                  disabled={disabled}
+                  className={`${smallButton} self-start sm:self-auto bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}
+                >
+                  Open
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

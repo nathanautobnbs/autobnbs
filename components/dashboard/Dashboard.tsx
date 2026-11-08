@@ -39,6 +39,10 @@ import {
   useUnreadTitle,
 } from "@/components/dashboard/cleaning/UnreadMessages";
 import PropertiesPanel from "@/components/dashboard/properties/PropertiesPanel";
+import PropertyProfile from "@/components/dashboard/properties/PropertyProfile";
+import PropertySwitcher from "@/components/dashboard/PropertySwitcher";
+import { PropertyProvider, usePropertySelection } from "@/components/dashboard/PropertyContext";
+import { propertyLabel } from "@/lib/properties/labels";
 import { EVENTS_LIVE } from "@/lib/events/config";
 
 type SectionId =
@@ -52,6 +56,10 @@ type SectionId =
   | "billing"
   | "account";
 
+// What the main panel shows: a section, or one property's profile
+// (/dashboard/properties/<id>, always the property selected in the switcher).
+type View = SectionId | "profile";
+
 const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string }[] = [
   { id: "properties", label: "Properties", icon: House, blurb: "Your properties, shared by every tool. Add, edit or remove them here." },
   { id: "cleaning", label: "Cleaning Scheduler", icon: CalendarCheck, blurb: "Auto-schedule cleaners around every check-out." },
@@ -64,19 +72,26 @@ const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string 
   { id: "account", label: "Account", icon: UserRound, blurb: "Your details, email, password, and deleting your account." },
 ];
 
-// Account has its own address, /dashboard/account; the tools share /dashboard.
+// Account has its own address, /dashboard/account, and each property's
+// profile /dashboard/properties/<id>; the tools share /dashboard.
 const ACCOUNT_PATH = "/dashboard/account";
-const pathFor = (id: SectionId) => (id === "account" ? ACCOUNT_PATH : "/dashboard");
+const PROFILE_PREFIX = "/dashboard/properties/";
+const pathFor = (view: View, propertyId?: string | null) =>
+  view === "account" ? ACCOUNT_PATH : view === "profile" && propertyId ? `${PROFILE_PREFIX}${propertyId}` : "/dashboard";
 
 export default function Dashboard({
   propertyLimit,
   initialSection,
+  initialPropertyId,
   subscribed,
 }: {
   // profiles.property_limit: how many properties the plan covers.
   propertyLimit: number;
-  // ?section=billing (the Stripe portal returns there).
+  // ?section=billing (the Stripe portal returns there); "profile" for
+  // /dashboard/properties/<id>.
   initialSection?: string;
+  // /dashboard/properties/<id>, or ?property=<id> from a link.
+  initialPropertyId?: string;
   // ?subscribed=1, straight after Stripe Checkout.
   subscribed?: boolean;
 }) {
@@ -119,16 +134,24 @@ export default function Dashboard({
   }
 
   return (
-    <UnreadMessagesProvider>
-      <GuestRepliesProvider>
-        <DashboardContent
-          notice={notice}
-          onDismissNotice={() => setNotice(null)}
-          initialPropertyLimit={propertyLimit}
-          initialSection={sections.some((s) => s.id === initialSection) ? (initialSection as SectionId) : "properties"}
-        />
-      </GuestRepliesProvider>
-    </UnreadMessagesProvider>
+    <PropertyProvider initialPropertyId={initialPropertyId}>
+      <UnreadMessagesProvider>
+        <GuestRepliesProvider>
+          <DashboardContent
+            notice={notice}
+            onDismissNotice={() => setNotice(null)}
+            initialPropertyLimit={propertyLimit}
+            initialView={
+              initialSection === "profile" && initialPropertyId
+                ? "profile"
+                : sections.some((s) => s.id === initialSection)
+                  ? (initialSection as SectionId)
+                  : "properties"
+            }
+          />
+        </GuestRepliesProvider>
+      </UnreadMessagesProvider>
+    </PropertyProvider>
   );
 }
 
@@ -136,37 +159,74 @@ function DashboardContent({
   notice,
   onDismissNotice,
   initialPropertyLimit,
-  initialSection,
+  initialView,
 }: {
   notice: string | null;
   onDismissNotice: () => void;
   initialPropertyLimit: number;
-  initialSection: SectionId;
+  initialView: View;
 }) {
-  const [active, setActiveState] = useState<SectionId>(initialSection);
+  const { selectedId, selected, select } = usePropertySelection();
+  // A profile needs a property: with "All properties" it's the list instead.
+  const [view, setView] = useState<View>(initialView === "profile" && !selectedId ? "properties" : initialView);
+  const active: SectionId = view === "profile" ? "properties" : view;
   const [propertyLimit, setPropertyLimit] = useState(initialPropertyLimit);
   const [supportOpen, setSupportOpen] = useState(false);
 
-  // Keeps the address bar on /dashboard/account while Account is open, and
-  // Back/Forward moving between it and the tools.
+  // Keeps the address bar on /dashboard/account or a profile's address
+  // while they're open, and Back/Forward moving between them and the tools.
   const setActive = useCallback((id: SectionId) => {
-    setActiveState(id);
-    if (window.location.pathname !== pathFor(id)) window.history.pushState({ section: id }, "", pathFor(id));
+    setView(id);
+    // A ?section= or ?property= the page opened with no longer applies.
+    if (window.location.pathname !== pathFor(id) || window.location.search) {
+      window.history.pushState({ section: id }, "", pathFor(id));
+    }
   }, []);
+  const openProfile = useCallback(
+    (propertyId: string) => {
+      select(propertyId);
+      setView("profile");
+      const path = pathFor("profile", propertyId);
+      if (window.location.pathname !== path || window.location.search) window.history.pushState({ section: "profile" }, "", path);
+    },
+    [select]
+  );
+  // On a profile, the switcher changes which property it shows; "All
+  // properties" goes back to the list.
+  useEffect(() => {
+    if (view !== "profile") return;
+    if (!selectedId) {
+      setView("properties");
+      window.history.replaceState({ section: "properties" }, "", "/dashboard");
+    } else if (window.location.pathname !== pathFor("profile", selectedId)) {
+      window.history.replaceState({ section: "profile" }, "", pathFor("profile", selectedId));
+    }
+  }, [view, selectedId]);
   useEffect(() => {
     const onPop = () => {
-      const state = window.history.state as { section?: SectionId } | null;
-      if (window.location.pathname === ACCOUNT_PATH) setActiveState("account");
-      else setActiveState(state?.section && state.section !== "account" ? state.section : "properties");
+      const state = window.history.state as { section?: View } | null;
+      const path = window.location.pathname;
+      if (path === ACCOUNT_PATH) setView("account");
+      else if (path.startsWith(PROFILE_PREFIX)) {
+        select(decodeURIComponent(path.slice(PROFILE_PREFIX.length)));
+        setView("profile");
+      } else {
+        const back = state?.section;
+        setView(back && back !== "account" && back !== "profile" ? back : "properties");
+      }
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [select]);
   const plan = useMemo(
     () => ({ propertyLimit, setPropertyLimit, openBilling: () => setActive("billing") }),
     [propertyLimit, setActive]
   );
-  const current = sections.find((s) => s.id === active)!;
+  const section = sections.find((s) => s.id === active)!;
+  const current =
+    view === "profile" && selected
+      ? { ...section, label: propertyLabel(selected), blurb: "Everything for this property in one place." }
+      : section;
   const { total: unreadMessages } = useUnreadMessages();
   const guestAlerts = useGuestAlertCount();
   useUnreadTitle(unreadMessages + guestAlerts);
@@ -187,7 +247,12 @@ function DashboardContent({
               Dashboard
             </h1>
           </div>
-          <AccountMenu />
+          <div className="flex items-center gap-3">
+            <div className="hidden lg:block w-80">
+              <PropertySwitcher />
+            </div>
+            <AccountMenu />
+          </div>
         </div>
 
         {notice && (
@@ -223,16 +288,18 @@ function DashboardContent({
                 <p className="text-gray-500 text-sm mt-1">{current.blurb}</p>
               </div>
 
-              {active === "properties" ? (
-                <PropertiesPanel />
+              {view === "profile" && selected ? (
+                <PropertyProfile key={selected.id} property={selected} onOpenTool={setActive} />
+              ) : active === "properties" ? (
+                <PropertiesPanel onOpenProfile={openProfile} />
               ) : active === "cleaning" ? (
                 <CleaningScheduler />
               ) : active === "listing" ? (
-                <ListingOptimiser />
+                <ListingOptimiser onAddProperty={() => setActive("properties")} />
               ) : active === "images" ? (
-                <ImageRefinery />
+                <ImageRefinery onAddProperty={() => setActive("properties")} />
               ) : active === "walkthrough" ? (
-                <WalkthroughBuilder />
+                <WalkthroughBuilder onAddProperty={() => setActive("properties")} />
               ) : active === "events" ? (
                 EVENTS_LIVE ? (
                   <EventFinder />
@@ -363,7 +430,8 @@ function MobileSectionMenu({
   }, [open]);
 
   return (
-    <div ref={ref} className="lg:hidden sticky top-16 z-30 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 mb-4 bg-navy-800/95 backdrop-blur">
+    <div ref={ref} className="lg:hidden sticky top-16 z-30 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 mb-4 bg-navy-800/95 backdrop-blur space-y-2">
+      <PropertySwitcher />
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

@@ -2,9 +2,12 @@ import { NextResponse } from "next/server";
 import { finishWalkthroughJob, ownsWalkthroughJob } from "@/lib/billing/serverUsage";
 import { checkSeedanceTaskStatus, isValidTaskId, MissingApiKeyError } from "@/lib/walkthrough/seedance";
 import { requireUser } from "@/lib/supabase/server";
+import { storeWalkthroughVideo } from "@/lib/walkthrough/videoStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Copying a finished video into storage can take a while.
+export const maxDuration = 120;
 
 const FAILED = ["failed", "expired", "cancelled"];
 
@@ -27,6 +30,15 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     const succeeded = result.status === "succeeded" && Boolean(result.videoUrl);
     const failed = FAILED.includes(result.status);
     let refunded = false;
+    // Kept in storage for the property (BytePlus's link expires); a
+    // failed copy is tried again on the next check.
+    let videoPath: string | null = null;
+    if (succeeded) {
+      videoPath = await storeWalkthroughVideo(auth.user.id, params.id, result.videoUrl!).catch((err) => {
+        console.error(`Saving walkthrough ${params.id} failed:`, err);
+        return null;
+      });
+    }
     if (succeeded || failed) {
       refunded = await finishWalkthroughJob(auth.user.id, params.id, succeeded ? "succeeded" : "failed").catch((err) => {
         console.error(`Recording walkthrough ${params.id} result failed:`, err);
@@ -38,6 +50,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       hasVideo: Boolean(result.videoUrl),
       error: result.error ?? null,
       refunded,
+      saved: videoPath !== null,
     });
   } catch (err) {
     if (err instanceof MissingApiKeyError) {

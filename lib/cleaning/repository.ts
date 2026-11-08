@@ -78,7 +78,7 @@ export const localStorageRepository: CleaningRepository = {
     return {
       host: read<HostDetails | null>(KEYS.host, null),
       // Properties saved before address/notes existed get empty defaults.
-      properties: read<SchedulerProperty[]>(KEYS.properties, []).map((p) => ({ ...p, address: p.address ?? "", notes: p.notes ?? "" })),
+      properties: read<SchedulerProperty[]>(KEYS.properties, []).map((p) => ({ ...p, address: p.address ?? "", notes: p.notes ?? "", area: p.area ?? "", propertyType: p.propertyType ?? "" })),
       cleaners: read<Cleaner[]>(KEYS.cleaners, []),
       bookings: read<Record<string, Booking[]>>(KEYS.bookings, {}),
       manualJobs: read<ManualJob[]>(KEYS.manualJobs, []),

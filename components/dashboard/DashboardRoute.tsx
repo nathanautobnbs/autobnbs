@@ -6,17 +6,23 @@ import { hasAcceptedCurrentTerms } from "@/lib/accounts/terms";
 import { isEntitled } from "@/lib/billing/status";
 import { getSignedInUser, serverSupabase } from "@/lib/supabase/server";
 
-// The dashboard for /dashboard and /dashboard/account (`path`).
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The dashboard for /dashboard, /dashboard/account and
+// /dashboard/properties/<id> (`path`).
 // The middleware already sends logged-out visitors to /login; this is the
 // same check where the page is rendered. Hosts without a subscription in
 // good standing go to /subscribe.
 export default async function DashboardRoute({
   path,
   section,
+  propertyId,
   subscribed,
 }: {
   path: string;
   section?: string;
+  // A property to select (and, with section "profile", show).
+  propertyId?: string;
   subscribed?: boolean;
 }) {
   const user = await getSignedInUser();
@@ -53,6 +59,7 @@ export default async function DashboardRoute({
     <Dashboard
       propertyLimit={profile.property_limit}
       initialSection={section}
+      initialPropertyId={propertyId && UUID_RE.test(propertyId) ? propertyId : undefined}
       subscribed={subscribed}
     />
   );

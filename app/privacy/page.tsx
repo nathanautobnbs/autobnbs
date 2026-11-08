@@ -17,7 +17,7 @@ const processors: { name: string; purpose: string; data: string }[] = [
   {
     name: "Supabase",
     purpose: "Database and account sign-in",
-    data: "Account details, property details, booking dates, cleaner details and messages, house information",
+    data: "Account details, property details, booking dates, cleaner details and messages, house information, saved listing drafts, photos and walkthrough videos",
   },
   {
     name: "Stripe",
@@ -104,7 +104,9 @@ export default function PrivacyPage() {
             Hospitable. We also keep the replies the AI drafts or sends.
           </li>
           <li>
-            <Strong>Photos:</Strong> property photos you upload to the Image Refinery or Walkthrough Builder.
+            <Strong>Photos and videos:</Strong> property photos you upload to the Image Refinery or Walkthrough Builder, the
+            enhanced versions we make, and your finished walkthrough videos. Saved listing drafts and optimised listings
+            are kept with each property too.
           </li>
           <li>
             <Strong>Usage and technical information:</Strong> how many AI enhances, optimisations, videos and emails
@@ -171,8 +173,10 @@ export default function PrivacyPage() {
           </li>
           <li>Information travels to and from the site over encrypted HTTPS connections.</li>
           <li>
-            Photos are processed to produce your results. We don&apos;t keep a permanent copy on our servers, though our
-            AI providers may keep them briefly under their own terms.
+            Image Refinery photos, their enhanced versions and finished walkthrough videos are saved to the property in
+            your account, in private storage that only your login can open, so they&apos;re there next time. Photos you
+            upload to the Walkthrough Builder are only used to make the video and aren&apos;t kept. Our AI providers may
+            keep photos briefly under their own terms.
           </li>
           <li>
             Support requests and their screenshots are emailed to our support inbox; screenshots aren&apos;t saved in
@@ -240,7 +244,10 @@ export default function PrivacyPage() {
 
       <Section id="retention" title="10. How long we keep it">
         <List>
-          <li>We keep your account and tool data while you have an account with us.</li>
+          <li>
+            We keep your account and tool data, including saved photos and walkthrough videos, while you have an account
+            with us. Deleting a photo, a property or your account deletes its saved files.
+          </li>
           <li>
             If your subscription ends, we keep your account and property details for up to 12 months so you can pick up
             where you left off if you resubscribe. After that, we delete or anonymise them. You can ask us to delete

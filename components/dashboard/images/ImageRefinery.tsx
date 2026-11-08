@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  CloudOff,
   Download,
   ImagePlus,
   Info,
@@ -15,30 +16,44 @@ import {
   X,
 } from "lucide-react";
 import { createZip } from "@/lib/images/zip";
+import type { SchedulerProperty } from "@/lib/cleaning/types";
+import { photoPath, propertyPhotos, type PhotoVersion, type SavedPhoto } from "@/lib/properties/media";
+import { currentUserId } from "@/lib/supabase/browser";
+import { propertyLabel } from "@/lib/properties/labels";
 import CompareSlider from "./CompareSlider";
 import UsageBadge, { useUsage } from "../usage/UsageBadge";
 import { primaryButton, secondaryButton, sectionHeading, smallButton } from "../cleaning/ui";
+import { usePropertySelection } from "../PropertyContext";
+import { ChooseProperty } from "../PropertySwitcher";
 
+// The same cap as the database (supabase/property_profiles.sql).
 const MAX_PHOTOS = 30;
-const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 const ACCEPTED_EXT = /\.(jpe?g|png|webp)$/i;
 const AUTO_CONCURRENCY = 3;
 
-type Version = "original" | "auto" | "ai";
-type Result = { blob: Blob; url: string };
+type Version = PhotoVersion;
+// A version of a photo: a signed link to the saved file, or a local object
+// URL with its blob. The blob is fetched when it's needed (enhancing,
+// downloading).
+type Result = { url: string; blob?: Blob };
 type StepStatus = { state: "idle" | "working" | "done" | "error"; error?: string };
 
 type Photo = {
   id: string;
   name: string;
-  file: File;
-  originalUrl: string;
+  type: SavedPhoto["originalType"];
+  original: Result;
   auto?: Result;
   ai?: Result & { tidied: boolean };
   autoStatus: StepStatus;
   aiStatus: StepStatus;
   tidy: boolean; // the "Tidy up" toggle for the next AI enhance
   selected: Version; // what Download and the comparison use
+  // Whether it's saved to the property. Unsaved photos still work, just
+  // not after leaving the page.
+  saved: "saving" | "saved" | "error";
+  saveError?: string;
 };
 
 type Advice = { coverId: string; coverReason: string; orderIds: string[]; orderReason: string };
@@ -56,20 +71,30 @@ function safeName(name: string): string {
   return ascii.replace(/[^\w.-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "photo";
 }
 
+const EXT: Record<Photo["type"], string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
 function downloadName(photo: Photo, version: Version, index?: number): string {
   const prefix = index === undefined ? "" : `${String(index + 1).padStart(2, "0")}-`;
-  if (version === "original") {
-    const ext = photo.name.match(/\.(jpe?g|png|webp)$/i)?.[1].toLowerCase() ?? "jpg";
-    return `${prefix}${safeName(photo.name)}.${ext}`;
-  }
+  if (version === "original") return `${prefix}${safeName(photo.name)}.${EXT[photo.type]}`;
   const suffix = version === "ai" ? (photo.ai?.tidied ? "ai-enhanced-tidied" : "ai-enhanced") : "enhanced";
   return `${prefix}${safeName(photo.name)}-${suffix}.jpg`;
 }
 
-function blobFor(photo: Photo, version: Version): Blob {
-  if (version === "ai" && photo.ai) return photo.ai.blob;
-  if (version === "auto" && photo.auto) return photo.auto.blob;
-  return photo.file;
+const isObjectUrl = (url: string) => url.startsWith("blob:");
+const revoke = (r?: Result) => r && isObjectUrl(r.url) && URL.revokeObjectURL(r.url);
+
+async function blobOf(r: Result): Promise<Blob> {
+  if (r.blob) return r.blob;
+  const res = await fetch(r.url);
+  if (!res.ok) throw new Error("Couldn't load the saved photo. Reload and try again.");
+  r.blob = await res.blob();
+  return r.blob;
+}
+
+function resultFor(photo: Photo, version: Version): Result {
+  if (version === "ai" && photo.ai) return photo.ai;
+  if (version === "auto" && photo.auto) return photo.auto;
+  return photo.original;
 }
 
 function saveBlob(blob: Blob, name: string) {
@@ -84,9 +109,11 @@ function saveBlob(blob: Blob, name: string) {
 }
 
 // A small JPEG data URL for photo advice, made in the browser so the full
-// photos don't have to be uploaded again.
+// photos don't have to be uploaded again. Saved photos come from storage
+// on another origin, hence crossOrigin (it allows it).
 async function thumbnail(src: string, longEdge = 512): Promise<string> {
   const img = new Image();
+  img.crossOrigin = "anonymous";
   img.src = src;
   await img.decode();
   const scale = Math.min(1, longEdge / Math.max(img.naturalWidth, img.naturalHeight));
@@ -97,9 +124,9 @@ async function thumbnail(src: string, longEdge = 512): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.75);
 }
 
-async function postPhoto(endpoint: string, file: File, fields: Record<string, string> = {}): Promise<Blob> {
+async function postPhoto(endpoint: string, file: Blob, name: string, fields: Record<string, string> = {}): Promise<Blob> {
   const form = new FormData();
-  form.append("photo", file);
+  form.append("photo", file, name);
   for (const [key, value] of Object.entries(fields)) form.append(key, value);
   const res = await fetch(endpoint, { method: "POST", body: form });
   if (!res.ok) {
@@ -111,8 +138,31 @@ async function postPhoto(endpoint: string, file: File, fields: Record<string, st
   return res.blob();
 }
 
-export default function ImageRefinery() {
+const typeOf = (file: File): Photo["type"] | null =>
+  (ACCEPTED_TYPES as readonly string[]).includes(file.type)
+    ? (file.type as Photo["type"])
+    : /\.png$/i.test(file.name)
+      ? "image/png"
+      : /\.webp$/i.test(file.name)
+        ? "image/webp"
+        : ACCEPTED_EXT.test(file.name)
+          ? "image/jpeg"
+          : null;
+
+const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
+
+// Photos are saved per property, so with "All properties" selected the
+// tool asks which one first.
+export default function ImageRefinery({ onAddProperty }: { onAddProperty?: () => void }) {
+  const { selected } = usePropertySelection();
+  if (!selected) return <ChooseProperty tool="Image Refinery" onAddProperty={onAddProperty} />;
+  return <PropertyImageRefinery key={selected.id} property={selected} />;
+}
+
+function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   // AI enhances are limited per month (counted by the server).
   const aiUsage = useUsage("ai_enhance");
   const [notice, setNotice] = useState<string | null>(null); // upload limits, bad files
@@ -122,17 +172,62 @@ export default function ImageRefinery() {
   const [autoRunning, setAutoRunning] = useState(false);
   const [zipping, setZipping] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const photosRef = useRef(photos);
   photosRef.current = photos;
+
+  // The property's saved photos.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const saved = await propertyPhotos.list(property.id);
+        const urls = await propertyPhotos.signedFor(saved);
+        const userId = await currentUserId();
+        const pathOf = (p: SavedPhoto, v: Version) => photoPath(userId, p.propertyId, p.id, v);
+        if (cancelled) return;
+        setPhotos((current) => [
+          ...saved
+            // A row whose original never made it to storage is skipped.
+            .filter((p) => urls[pathOf(p, "original")])
+            .map((p): Photo => {
+              const path = { original: pathOf(p, "original"), auto: pathOf(p, "auto"), ai: pathOf(p, "ai") };
+              return {
+                id: p.id,
+                name: p.name,
+                type: p.originalType,
+                original: { url: urls[path.original] },
+                auto: p.hasAuto && urls[path.auto] ? { url: urls[path.auto] } : undefined,
+                ai: p.hasAi && urls[path.ai] ? { url: urls[path.ai], tidied: p.aiTidied } : undefined,
+                autoStatus: { state: p.hasAuto ? "done" : "idle" },
+                aiStatus: { state: p.hasAi ? "done" : "idle" },
+                tidy: false,
+                selected: p.selected,
+                saved: "saved",
+              };
+            }),
+          // Anything added while loading.
+          ...current,
+        ]);
+      } catch (err) {
+        if (!cancelled) setLoadError(errorText(err, "Couldn't load your saved photos."));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [property.id]);
 
   // Free the photos' object URLs when leaving the page.
   useEffect(
     () => () => {
       for (const p of photosRef.current) {
-        URL.revokeObjectURL(p.originalUrl);
-        if (p.auto) URL.revokeObjectURL(p.auto.url);
-        if (p.ai) URL.revokeObjectURL(p.ai.url);
+        revoke(p.original);
+        revoke(p.auto);
+        revoke(p.ai);
       }
     },
     []
@@ -141,47 +236,97 @@ export default function ImageRefinery() {
   const patch = (id: string, change: Partial<Photo> | ((p: Photo) => Partial<Photo>)) =>
     setPhotos((list) => list.map((p) => (p.id === id ? { ...p, ...(typeof change === "function" ? change(p) : change) } : p)));
 
+  const isSaved = (id: string) => photosRef.current.find((p) => p.id === id)?.saved === "saved";
+
+  // A change to a saved photo that couldn't be stored: it still shows here,
+  // with a note that it isn't saved.
+  const saveFailed = (id: string, err: unknown) =>
+    patch(id, { saveError: errorText(err, "Couldn't save this change to your account.") });
+
+  const persistOrder = (list: Photo[]) => {
+    const ids = list.filter((p) => p.saved === "saved").map((p) => p.id);
+    propertyPhotos.reorder(ids).catch((err) => setNotice(errorText(err, "Couldn't save the photo order.")));
+  };
+
   const addFiles = (files: FileList | File[]) => {
     const all = Array.from(files);
-    const valid = all.filter((f) => ACCEPTED_TYPES.includes(f.type) || ACCEPTED_EXT.test(f.name));
+    const valid = all.filter((f) => typeOf(f));
     const room = MAX_PHOTOS - photosRef.current.length;
     const added = valid.slice(0, Math.max(0, room));
     const messages: string[] = [];
     if (valid.length < all.length) messages.push(`${all.length - valid.length} file(s) skipped: only JPG, PNG and WebP photos are supported.`);
-    if (valid.length > added.length) messages.push(`Only ${MAX_PHOTOS} photos at a time, so ${valid.length - added.length} weren't added.`);
+    if (valid.length > added.length) messages.push(`A property can have up to ${MAX_PHOTOS} photos, so ${valid.length - added.length} weren't added.`);
     setNotice(messages.join(" ") || null);
     if (added.length === 0) return;
-    setPhotos((list) => [
-      ...list,
-      ...added.map((file) => ({
+    const start = photosRef.current.length;
+    const fresh = added.map(
+      (file): Photo => ({
         id: crypto.randomUUID(),
         name: file.name,
-        file,
-        originalUrl: URL.createObjectURL(file),
-        autoStatus: { state: "idle" as const },
-        aiStatus: { state: "idle" as const },
+        type: typeOf(file)!,
+        original: { url: URL.createObjectURL(file), blob: file },
+        autoStatus: { state: "idle" },
+        aiStatus: { state: "idle" },
         tidy: false,
-        selected: "original" as Version,
-      })),
-    ]);
+        selected: "original",
+        saved: "saving",
+      })
+    );
+    setPhotos((list) => [...list, ...fresh]);
     setAdvice(null); // the old advice no longer covers every photo
+    // Saved one after another, so they keep their order.
+    (async () => {
+      for (let i = 0; i < fresh.length; i++) {
+        const p = fresh[i];
+        try {
+          await propertyPhotos.create(
+            { id: p.id, propertyId: property.id, name: p.name, originalType: p.type, position: start + i },
+            p.original.blob!
+          );
+          patch(p.id, { saved: "saved" });
+        } catch (err) {
+          patch(p.id, { saved: "error", saveError: errorText(err, "Couldn't save this photo to your account.") });
+        }
+      }
+    })();
   };
 
-  const removePhoto = (id: string) => {
+  const removePhoto = async (id: string) => {
     const p = photosRef.current.find((x) => x.id === id);
-    if (p) {
-      URL.revokeObjectURL(p.originalUrl);
-      if (p.auto) URL.revokeObjectURL(p.auto.url);
-      if (p.ai) URL.revokeObjectURL(p.ai.url);
+    if (!p) return;
+    if (p.saved === "saved") {
+      try {
+        await propertyPhotos.remove({ id, propertyId: property.id });
+      } catch (err) {
+        patch(id, { saveError: errorText(err, "Couldn't delete the photo.") });
+        return;
+      }
     }
+    revoke(p.original);
+    revoke(p.auto);
+    revoke(p.ai);
     setPhotos((list) => list.filter((x) => x.id !== id));
     setAdvice(null);
   };
 
-  const clearAll = () => {
-    for (const p of photosRef.current) removePhoto(p.id);
+  const clearAll = async () => {
+    setConfirmClear(false);
+    for (const p of photosRef.current) await removePhoto(p.id);
     setNotice(null);
     setAdviceState({ state: "idle" });
+  };
+
+  const selectVersion = (photo: Photo, version: Version) => {
+    patch(photo.id, { selected: version });
+    if (isSaved(photo.id)) propertyPhotos.update(photo.id, { selected: version }).catch((err) => saveFailed(photo.id, err));
+  };
+
+  // The first photo is the cover (as on Airbnb).
+  const makeCover = (id: string) => {
+    const list = photosRef.current;
+    const next = [list.find((p) => p.id === id)!, ...list.filter((p) => p.id !== id)];
+    setPhotos(next);
+    persistOrder(next);
   };
 
   // ---------- Auto enhance (free, no AI) ----------
@@ -189,14 +334,21 @@ export default function ImageRefinery() {
   const autoEnhanceOne = async (photo: Photo) => {
     patch(photo.id, { autoStatus: { state: "working" } });
     try {
-      const blob = await postPhoto("/api/images/enhance", photo.file);
+      const blob = await postPhoto("/api/images/enhance", await blobOf(photo.original), photo.name);
       const url = URL.createObjectURL(blob);
+      const selected: Version = photosRef.current.find((p) => p.id === photo.id)?.selected === "ai" ? "ai" : "auto";
       patch(photo.id, (p) => {
-        if (p.auto) URL.revokeObjectURL(p.auto.url);
-        return { auto: { blob, url }, autoStatus: { state: "done" }, selected: p.selected === "ai" ? "ai" : "auto" };
+        revoke(p.auto);
+        return { auto: { blob, url }, autoStatus: { state: "done" }, selected };
       });
+      if (isSaved(photo.id)) {
+        propertyPhotos
+          .saveVersion({ id: photo.id, propertyId: property.id }, "auto", blob)
+          .then(() => propertyPhotos.update(photo.id, { selected }))
+          .catch((err) => saveFailed(photo.id, err));
+      }
     } catch (err) {
-      patch(photo.id, { autoStatus: { state: "error", error: err instanceof Error ? err.message : "Couldn't enhance." } });
+      patch(photo.id, { autoStatus: { state: "error", error: errorText(err, "Couldn't enhance.") } });
     }
   };
 
@@ -219,16 +371,21 @@ export default function ImageRefinery() {
     const tidied = photo.tidy;
     patch(photo.id, { aiStatus: { state: "working" } });
     try {
-      const blob = await postPhoto("/api/images/ai-enhance", photo.file, tidied ? { tidy: "1" } : {});
+      const blob = await postPhoto("/api/images/ai-enhance", await blobOf(photo.original), photo.name, tidied ? { tidy: "1" } : {});
       const url = URL.createObjectURL(blob);
       patch(photo.id, (p) => {
-        if (p.ai) URL.revokeObjectURL(p.ai.url);
+        revoke(p.ai);
         return { ai: { blob, url, tidied }, aiStatus: { state: "done" }, selected: "ai" };
       });
       setAiNotice(null);
+      if (isSaved(photo.id)) {
+        propertyPhotos
+          .saveVersion({ id: photo.id, propertyId: property.id }, "ai", blob, tidied)
+          .catch((err) => saveFailed(photo.id, err));
+      }
     } catch (err) {
       const code = (err as Error & { code?: string }).code;
-      const message = err instanceof Error ? err.message : "AI enhance failed.";
+      const message = errorText(err, "AI enhance failed.");
       // Account problems and the monthly limit affect every photo, so say
       // it once at the top.
       if (code === "byteplus_account" || code === "byteplus_missing" || code === "usage_limit") {
@@ -248,7 +405,7 @@ export default function ImageRefinery() {
     const list = photosRef.current;
     setAdviceState({ state: "working" });
     try {
-      const thumbs = await Promise.all(list.map((p) => thumbnail(p.ai?.url ?? p.auto?.url ?? p.originalUrl)));
+      const thumbs = await Promise.all(list.map((p) => thumbnail((p.ai ?? p.auto ?? p.original).url)));
       const res = await fetch("/api/images/advice", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -272,22 +429,36 @@ export default function ImageRefinery() {
       setAdviceState({ state: "done" });
       setAiNotice(null);
     } catch (err) {
-      setAdviceState({ state: "error", error: err instanceof Error ? err.message : "Couldn't get advice." });
+      setAdviceState({ state: "error", error: errorText(err, "Couldn't get advice.") });
     }
   };
 
   const applyOrder = () => {
     if (!advice) return;
-    setPhotos((list) => advice.orderIds.map((id) => list.find((p) => p.id === id)).filter((p): p is Photo => !!p));
+    const next = advice.orderIds.map((id) => photosRef.current.find((p) => p.id === id)).filter((p): p is Photo => !!p);
+    setPhotos(next);
+    persistOrder(next);
   };
 
   // ---------- Downloads ----------
 
+  const downloadOne = async (photo: Photo) => {
+    try {
+      saveBlob(await blobOf(resultFor(photo, photo.selected)), downloadName(photo, photo.selected));
+    } catch (err) {
+      saveFailed(photo.id, err);
+    }
+  };
+
   const downloadAll = async () => {
     setZipping(true);
     try {
-      const files = photosRef.current.map((p, i) => ({ name: downloadName(p, p.selected, i), data: blobFor(p, p.selected) }));
+      const files = await Promise.all(
+        photosRef.current.map(async (p, i) => ({ name: downloadName(p, p.selected, i), data: await blobOf(resultFor(p, p.selected)) }))
+      );
       saveBlob(await createZip(files), "listing-photos.zip");
+    } catch (err) {
+      setNotice(errorText(err, "Couldn't make the ZIP."));
     } finally {
       setZipping(false);
     }
@@ -323,7 +494,7 @@ export default function ImageRefinery() {
           <div>
             <h3 className={sectionHeading}>Listing photos</h3>
             <p className="text-xs text-gray-500 mt-0.5">
-              {photos.length}/{MAX_PHOTOS} photos · JPG, PNG or WebP · drag and drop or browse
+              {propertyLabel(property)} · {photos.length}/{MAX_PHOTOS} photos · JPG, PNG or WebP · saved to this property
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -338,16 +509,29 @@ export default function ImageRefinery() {
                 e.target.value = "";
               }}
             />
-            <button type="button" onClick={() => fileInput.current?.click()} disabled={photos.length >= MAX_PHOTOS} className={secondaryButton}>
+            <button type="button" onClick={() => fileInput.current?.click()} disabled={photos.length >= MAX_PHOTOS || loading} className={secondaryButton}>
               <ImagePlus size={15} /> Add photos
             </button>
-            {photos.length > 0 && (
-              <button type="button" onClick={clearAll} disabled={autoRunning} className={secondaryButton}>
-                <Trash2 size={15} /> Clear all
-              </button>
-            )}
+            {photos.length > 0 &&
+              (confirmClear ? (
+                <>
+                  <button type="button" onClick={clearAll} className={`${secondaryButton} text-red-700 border-red-200 hover:bg-red-50`}>
+                    <Trash2 size={15} /> Delete all {photos.length}
+                  </button>
+                  <button type="button" onClick={() => setConfirmClear(false)} className={secondaryButton}>
+                    Keep
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={() => setConfirmClear(true)} disabled={autoRunning} className={secondaryButton}>
+                  <Trash2 size={15} /> Clear all
+                </button>
+              ))}
           </div>
         </div>
+        {confirmClear && (
+          <p className="mt-3 text-sm text-red-700">This deletes every saved photo for this property, and their enhanced versions.</p>
+        )}
 
         {photos.length > 0 && (
           <div className="mt-5 pt-5 border-t border-pink-100 flex flex-wrap items-center gap-2">
@@ -372,17 +556,24 @@ export default function ImageRefinery() {
           </div>
         )}
 
-        {photos.length === 0 && (
-          <button
-            type="button"
-            onClick={() => fileInput.current?.click()}
-            className="mt-5 w-full rounded-2xl border-2 border-dashed border-pink-200 hover:border-gray-900/30 px-6 py-12 text-center transition-colors"
-          >
-            <ImagePlus size={28} className="mx-auto mb-2 text-gray-400" />
-            <span className="block text-sm font-semibold text-gray-900">Drop up to {MAX_PHOTOS} listing photos here</span>
-            <span className="block text-xs text-gray-500 mt-1">or click to browse</span>
-          </button>
+        {loading ? (
+          <p className="mt-5 flex items-center gap-2 text-sm text-gray-500">
+            <Loader2 size={16} className="animate-spin" /> Loading saved photos…
+          </p>
+        ) : (
+          photos.length === 0 && (
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              className="mt-5 w-full rounded-2xl border-2 border-dashed border-pink-200 hover:border-gray-900/30 px-6 py-12 text-center transition-colors"
+            >
+              <ImagePlus size={28} className="mx-auto mb-2 text-gray-400" />
+              <span className="block text-sm font-semibold text-gray-900">Drop up to {MAX_PHOTOS} listing photos here</span>
+              <span className="block text-xs text-gray-500 mt-1">or click to browse. They&apos;re saved to this property.</span>
+            </button>
+          )
         )}
+        {loadError && <p className="mt-3 text-sm text-red-700">{loadError}</p>}
         {notice && <p className="mt-3 text-sm text-red-700">{notice}</p>}
       </div>
 
@@ -408,8 +599,8 @@ export default function ImageRefinery() {
         <div className="glass-card rounded-2xl p-6">
           <h3 className={`${sectionHeading} mb-4`}>Photo advice</h3>
           <div className="flex flex-col sm:flex-row gap-5">
-            {/* eslint-disable-next-line @next/next/no-img-element -- local object URL */}
-            <img src={coverPhoto.ai?.url ?? coverPhoto.auto?.url ?? coverPhoto.originalUrl} alt="Suggested cover photo" className="w-full sm:w-48 aspect-[4/3] object-cover rounded-xl" />
+            {/* eslint-disable-next-line @next/next/no-img-element -- object URL or signed storage link */}
+            <img src={(coverPhoto.ai ?? coverPhoto.auto ?? coverPhoto.original).url} alt="Suggested cover photo" className="w-full sm:w-48 aspect-[4/3] object-cover rounded-xl" />
             <div className="flex-1 space-y-3">
               <div>
                 <p className="text-xs font-display font-semibold text-gray-500 uppercase tracking-widest flex items-center gap-1.5">
@@ -440,14 +631,15 @@ export default function ImageRefinery() {
               key={photo.id}
               photo={photo}
               index={index}
-              isCover={advice?.coverId === photo.id}
-              onSelect={(v) => patch(photo.id, { selected: v })}
+              isCover={advice ? advice.coverId === photo.id : index === 0}
+              onSelect={(v) => selectVersion(photo, v)}
               onAutoEnhance={() => autoEnhanceOne(photo)}
               onAiEnhance={() => aiEnhance(photo)}
               onTidyChange={(tidy) => patch(photo.id, { tidy })}
               aiLimitReached={aiUsage.limitReached}
               onRemove={() => removePhoto(photo.id)}
-              onDownload={() => saveBlob(blobFor(photo, photo.selected), downloadName(photo, photo.selected))}
+              onDownload={() => downloadOne(photo)}
+              onMakeCover={index > 0 ? () => makeCover(photo.id) : undefined}
               busy={autoRunning}
             />
           ))}
@@ -467,6 +659,7 @@ function PhotoCard({
   onTidyChange,
   onRemove,
   onDownload,
+  onMakeCover,
   busy,
   aiLimitReached,
 }: {
@@ -479,6 +672,7 @@ function PhotoCard({
   onTidyChange: (tidy: boolean) => void;
   onRemove: () => void;
   onDownload: () => void;
+  onMakeCover?: () => void;
   busy: boolean;
   aiLimitReached: boolean;
 }) {
@@ -491,11 +685,11 @@ function PhotoCard({
     <li className="glass-card rounded-2xl overflow-hidden flex flex-col">
       <div className="relative">
         {after ? (
-          <CompareSlider beforeUrl={photo.originalUrl} afterUrl={after.url} afterLabel={photo.selected === "ai" ? (photo.ai?.tidied ? "AI enhanced + tidied" : "AI enhanced") : "Enhanced"} alt={photo.name} />
+          <CompareSlider beforeUrl={photo.original.url} afterUrl={after.url} afterLabel={photo.selected === "ai" ? (photo.ai?.tidied ? "AI enhanced + tidied" : "AI enhanced") : "Enhanced"} alt={photo.name} />
         ) : (
           <div className="relative aspect-[4/3] bg-gray-100">
-            {/* eslint-disable-next-line @next/next/no-img-element -- local object URL */}
-            <img src={photo.originalUrl} alt={photo.name} className="absolute inset-0 w-full h-full object-contain" />
+            {/* eslint-disable-next-line @next/next/no-img-element -- object URL or signed storage link */}
+            <img src={photo.original.url} alt={photo.name} className="absolute inset-0 w-full h-full object-contain" />
           </div>
         )}
         <span className="absolute bottom-2 left-2 w-7 h-7 rounded-full bg-gray-900 text-white text-xs font-bold flex items-center justify-center pointer-events-none">
@@ -519,10 +713,21 @@ function PhotoCard({
           <p className="text-sm font-semibold text-gray-900 truncate" title={photo.name}>
             {photo.name}
           </p>
-          <button type="button" onClick={onRemove} disabled={working} aria-label={`Remove ${photo.name}`} className="shrink-0 p-1 rounded-full text-gray-400 hover:bg-gold-600 hover:text-gray-900">
+          <button type="button" onClick={onRemove} disabled={working || photo.saved === "saving"} aria-label={`Remove ${photo.name}`} className="shrink-0 -m-2 w-11 h-11 flex items-center justify-center rounded-full text-gray-400 hover:bg-gold-600 hover:text-gray-900">
             <X size={15} />
           </button>
         </div>
+
+        {photo.saved === "saving" && (
+          <p className="flex items-center gap-1.5 text-xs text-gray-500">
+            <Loader2 size={13} className="animate-spin" /> Saving to this property…
+          </p>
+        )}
+        {photo.saveError && (
+          <p className="flex items-start gap-1.5 text-xs text-red-700">
+            <CloudOff size={13} className="shrink-0 mt-px" /> {photo.saveError}
+          </p>
+        )}
 
         {versions.length > 1 && (
           <div className="inline-flex self-start rounded-full bg-gray-900/8 p-1" role="radiogroup" aria-label={`Version of ${photo.name} to compare and download`}>
@@ -580,6 +785,11 @@ function PhotoCard({
           <button type="button" onClick={onDownload} disabled={working} className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}>
             <Download size={13} /> Download {photo.selected === "original" ? "original" : versionLabel(photo, photo.selected)}
           </button>
+          {onMakeCover && (
+            <button type="button" onClick={onMakeCover} disabled={working} className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}>
+              <Star size={13} /> Make cover
+            </button>
+          )}
         </div>
       </div>
     </li>

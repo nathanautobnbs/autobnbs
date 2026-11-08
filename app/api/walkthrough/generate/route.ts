@@ -15,6 +15,7 @@ import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { recordWalkthroughJob, refundUsage, takeUsage, type UsageTicket } from "@/lib/billing/serverUsage";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { requireSubscriber } from "@/lib/billing/entitlement";
+import { isPropertyId, ownsProperty } from "@/lib/walkthrough/videoStore";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -72,6 +73,20 @@ export async function POST(req: NextRequest) {
 
   const formData = await req.formData().catch(() => null);
   const files = (formData?.getAll("photos") ?? []).filter((entry): entry is File => entry instanceof File);
+
+  // The property the video is saved to: one of the host's.
+  const propertyId = formData?.get("propertyId");
+  if (!isPropertyId(propertyId)) {
+    return NextResponse.json({ error: "Choose which property this walkthrough is for." }, { status: 400 });
+  }
+  try {
+    if (!(await ownsProperty(auth.user.id, propertyId))) {
+      return NextResponse.json({ error: "That property wasn't found. Reload and try again." }, { status: 404 });
+    }
+  } catch (err) {
+    console.error("Checking the walkthrough property failed:", err);
+    return NextResponse.json({ error: "Couldn't start generation. Please try again." }, { status: 502 });
+  }
 
   if (files.length < WALKTHROUGH_MIN_PHOTOS) {
     return NextResponse.json(
@@ -181,7 +196,7 @@ export async function POST(req: NextRequest) {
     );
     // Without this row the status routes won't recognise the video as
     // this host's, so it's worth a retry.
-    await recordWalkthroughJob(ticket, task.id).catch(() => recordWalkthroughJob(ticket, task.id)).catch((err) =>
+    await recordWalkthroughJob(ticket, task.id, propertyId).catch(() => recordWalkthroughJob(ticket, task.id, propertyId)).catch((err) =>
       console.error(`Recording walkthrough job ${task.id} failed:`, err)
     );
     return NextResponse.json({

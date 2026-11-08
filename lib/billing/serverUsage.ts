@@ -78,11 +78,12 @@ async function limitResponse(userId: string, month: string, metric: UsageMetric,
 
 // Walkthrough jobs: who started each video, so its status routes can check
 // ownership and refund a failed one.
-export async function recordWalkthroughJob(ticket: UsageTicket, taskId: string): Promise<void> {
+// propertyId: the property the video is for (checked to be the host's).
+export async function recordWalkthroughJob(ticket: UsageTicket, taskId: string, propertyId: string): Promise<void> {
   await supabaseRest("walkthrough_jobs", {
     method: "POST",
     headers: { Prefer: "return=minimal" },
-    body: JSON.stringify({ task_id: taskId, user_id: ticket.userId, month: ticket.month }),
+    body: JSON.stringify({ task_id: taskId, user_id: ticket.userId, month: ticket.month, property_id: propertyId }),
   });
 }
 

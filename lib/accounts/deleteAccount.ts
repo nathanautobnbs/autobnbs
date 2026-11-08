@@ -4,7 +4,8 @@
 // Deleting the auth user cascades to the profile and every table keyed to
 // the user (supabase/*.sql: on delete cascade). Two tables aren't keyed to
 // a user: cleaner responses and chat messages hang off job ids, so they're
-// deleted here first. Billing records stay in Stripe (seven years, for tax:
+// deleted here first, and so are the account's photos and videos in
+// storage. Billing records stay in Stripe (seven years, for tax:
 // Privacy Policy §10); the Stripe customer isn't deleted.
 
 import type Stripe from "stripe";
@@ -13,6 +14,7 @@ import { supabaseRest } from "@/lib/cleaning/supabase";
 import { notifyAdminsOfDeletedAccount } from "@/lib/guest-replies/hospitable/unlink";
 import { isStripeConfigured } from "@/lib/stripe/server";
 import { deleteAuthUser } from "@/lib/supabase/admin";
+import { deleteMediaFolder } from "@/lib/supabase/storage";
 
 // Subscriptions that can still charge the host.
 const CHARGEABLE: Stripe.Subscription.Status[] = ["active", "trialing", "past_due", "unpaid", "incomplete", "paused"];
@@ -73,5 +75,11 @@ export async function deleteAccount(user: { id: string; email: string | null }):
   // Before anything is deleted, so a failed email stops it here.
   await notifyAdminsOfDeletedAccount({ id: user.id, name: profile?.name ?? "", email: profile?.email || user.email || "" });
   await deleteCleanerRecords(user.id);
+  // Saved photos and walkthrough videos are files, not rows, so they don't
+  // cascade. Before the login goes, so a failure can be retried.
+  await deleteMediaFolder(user.id).catch((err) => {
+    // No bucket yet (supabase/property_profiles.sql not run): nothing to delete.
+    if (!/bucket not found|404/i.test(String(err))) throw err;
+  });
   await deleteAuthUser(user.id);
 }

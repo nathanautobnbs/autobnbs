@@ -14,9 +14,8 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { cleaningRepository } from "@/lib/cleaning/repository";
 import { daysBetween, formatDate } from "@/lib/cleaning/dates";
-import type { ISODate, SchedulerProperty } from "@/lib/cleaning/types";
+import type { ISODate } from "@/lib/cleaning/types";
 import { ATTRIBUTION, SUGGESTED_PLACES, searchEvents } from "@/lib/events/source";
 import { busiestDates, demandByDate, demandLevel } from "@/lib/events/demand";
 import { distanceKm } from "@/lib/events/geo";
@@ -29,6 +28,8 @@ import {
   type LocalEvent,
 } from "@/lib/events/types";
 import { inputClass, labelClass, sectionHeading, smallButton } from "../cleaning/ui";
+import { usePropertySelection } from "../PropertyContext";
+import { propertyLabel } from "@/lib/properties/labels";
 import EventCalendar, { HighDemandTag, LEVEL_CLASSES } from "./EventCalendar";
 
 const RADII = [10, 25, 50] as const;
@@ -62,9 +63,11 @@ const venueLine = (e: LocalEvent) => [e.venue, e.town].filter(Boolean).join(", "
 const formatDistance = (km: number) => (km < 1 ? "under 1 km" : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`);
 
 export default function EventFinder() {
-  const [properties, setProperties] = useState<SchedulerProperty[] | null>(null);
-  const [mode, setMode] = useState<"property" | "typed">("property");
-  const [propertyId, setPropertyId] = useState("");
+  // The host's properties, and the one selected in the property switcher
+  // (the first one with "All properties"). With none, a typed location.
+  const { properties, selectedId, select } = usePropertySelection();
+  const [mode, setMode] = useState<"property" | "typed">(properties.length > 0 ? "property" : "typed");
+  const propertyId = selectedId ?? properties[0]?.id ?? "";
   const [typed, setTyped] = useState(DEFAULT_LOCATION);
   const [debouncedTyped, setDebouncedTyped] = useState(DEFAULT_LOCATION);
   const [radius, setRadius] = useState<(typeof RADII)[number]>(25);
@@ -75,31 +78,16 @@ export default function EventFinder() {
   const [results, setResults] = useState<Results>({ status: "loading" });
   const requestId = useRef(0);
 
-  // The Cleaning Scheduler's properties; with none, start on a typed location.
-  useEffect(() => {
-    cleaningRepository
-      .load()
-      .then(({ properties }) => {
-        setProperties(properties);
-        if (properties.length > 0) setPropertyId(properties[0].id);
-        else setMode("typed");
-      })
-      .catch(() => {
-        setProperties([]);
-        setMode("typed");
-      });
-  }, []);
-
   useEffect(() => {
     const t = setTimeout(() => setDebouncedTyped(typed), 350);
     return () => clearTimeout(t);
   }, [typed]);
 
-  const property = properties?.find((p) => p.id === propertyId);
+  const property = properties.find((p) => p.id === propertyId);
   const locationText = mode === "property" ? (property ? property.address || property.name : null) : debouncedTyped;
 
   useEffect(() => {
-    if (properties === null || locationText === null) return;
+    if (locationText === null) return;
     if (!locationText.trim()) return setResults({ status: "unplaced", text: "" });
     const id = ++requestId.current;
     const controller = new AbortController();
@@ -115,7 +103,7 @@ export default function EventFinder() {
       }
     })();
     return () => controller.abort();
-  }, [properties, locationText, radius, range]);
+  }, [locationText, radius, range]);
 
   const done = results.status === "done" ? results : null;
   const filtered = useMemo(
@@ -141,7 +129,7 @@ export default function EventFinder() {
       return next;
     });
 
-  const hasProperties = (properties?.length ?? 0) > 0;
+  const hasProperties = properties.length > 0;
 
   return (
     <div className="space-y-5">
@@ -163,11 +151,10 @@ export default function EventFinder() {
               )}
             </div>
             {mode === "property" && hasProperties ? (
-              <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} className={inputClass}>
-                {properties!.map((p) => (
+              <select value={propertyId} onChange={(e) => select(e.target.value)} className={inputClass}>
+                {properties.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
-                    {p.address ? ` · ${p.address}` : ""}
+                    {propertyLabel(p)}
                   </option>
                 ))}
               </select>
@@ -197,7 +184,7 @@ export default function EventFinder() {
             <Segmented options={RANGES.map((r) => [r, `Next ${r} days`] as const)} value={range} onChange={setRange} />
           </div>
         </div>
-        {properties !== null && !hasProperties && (
+        {!hasProperties && (
           <p className="text-xs text-gray-500 mt-3">
             Add a property under Properties to search around it in one click.
           </p>
