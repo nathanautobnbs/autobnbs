@@ -1,7 +1,9 @@
 // Server-only: the model calls behind the Listing Optimiser. A full
-// optimisation writes the titles and the description (all four Airbnb
-// fields in one call, so they read as one listing and don't repeat each
-// other) in parallel, then reviews the old listing against the new one.
+// optimisation is two requests: one writes the selling points, title
+// options and all four Airbnb fields together (so they read as one listing
+// and don't repeat each other), then one reviews the old listing against
+// the new one. More only when something needs fixing (no title fits, a
+// field runs over Airbnb's limit).
 // Each section can also be regenerated on its own. Prompts, JSON schemas
 // and the checks applied to what comes back all live here.
 
@@ -21,6 +23,7 @@ import {
   type FieldResult,
   type ListingField,
   type ListingInput,
+  SECTION_IDS,
   type ReviewResult,
   type SectionId,
   type SectionResults,
@@ -123,10 +126,16 @@ function flattenBrackets(text: string): string {
   return depth > 0 ? out + "]" : out;
 }
 
+// "Please add: [Check-out time]" or "Please confirm bathroom arrangements:
+// [Private or shared bathroom]": the request to the host goes, the
+// placeholder stays.
+const HOST_PREFIX = /(^|[.!?]\s+|\n)(?:please (?:add|confirm|fill in|specify|note)|to (?:add|confirm))\b[^\n:[.]*:\s*(?=\[)/gi;
+
 function tidy(text: string | undefined): string {
   return flattenBrackets((text ?? "").trim())
     .replace(LEADING_LABEL, "")
     .replace(HOST_HEADING, "")
+    .replace(HOST_PREFIX, "$1")
     .replace(MISSING_NOTE, "")
     .replace(/\*\*|__/g, "")
     .replace(/^#+\s*/gm, "")
@@ -136,19 +145,94 @@ function tidy(text: string | undefined): string {
     .trim();
 }
 
+// ---------- Facts the host didn't give ----------
+
+// The prompt forbids these, but a model (a fallback especially) still
+// sometimes writes "private room" for "room in our house". Whatever model
+// answered, a room type or bathroom arrangement the host never wrote
+// becomes a placeholder for them to fill in.
+const GUARDED: { pattern: RegExp; placeholder: string }[] = [
+  {
+    pattern: /\b(?:(?:an?|the|this|your|our)\s+)?(?:private|shared)\s+room\b|\b(?:(?:an?|the|this|your|our)\s+)?entire\s+(?:place|home|house|apartment|unit|flat|property|bach|cottage)\b/gi,
+    placeholder: "[Entire place or private room]",
+  },
+  {
+    pattern: /\b(?:(?:an?|the|your|our)\s+)?(?:private|shared|ensuite|en-suite)\s+bathroom\b|\ben-?suite\b/gi,
+    placeholder: "[Private or shared bathroom]",
+  },
+];
+
+const hostWords = (input: ListingInput) =>
+  [input.title, input.description, input.propertyType, input.suits, ...input.amenities].join(" ").toLowerCase();
+
+// Placeholders stay as they are; only plain text is checked.
+function guardFacts(text: string, input: ListingInput): string {
+  const host = hostWords(input);
+  return text
+    .split(/(\[[^\]\n]*\])/)
+    .map((part, i) => {
+      if (i % 2 === 1) return part;
+      let out = part;
+      for (const { pattern, placeholder } of GUARDED) {
+        out = out.replace(pattern, (match) => {
+          const core = match.replace(/^(?:an?|the|this|your|our)\s+/i, "").toLowerCase();
+          return host.includes(core) ? match : placeholder;
+        });
+      }
+      return out;
+    })
+    .join("");
+}
+
+// True if a short bit of copy (a title, a selling point) states one.
+const statesUnsaid = (text: string, input: ListingInput) => guardFacts(text, input) !== text;
+
 const ANGLES = `Guests search for the location and the kind of stay (for example "Raglan beach cottage", "family bach Taupō", "pet friendly cabin"). Work the phrases this listing can honestly match into the copy naturally; never stuff keywords or list them.`;
 
 // ---------- Titles ----------
 
-async function titles(input: ListingInput, current?: CurrentListing): Promise<TitlesResult> {
+const TITLE_RULES = `Hard limit: each title must be ${TITLE_MAX} characters or fewer, counting spaces and punctuation. Aim for 35 to ${TITLE_MAX}.
+- Lead with the strongest real selling point for these guests.
+- ${ANGLES}
+- Signal the property type and, where it helps, the location.
+- No placeholders or square brackets, no emoji, no ALL CAPS, no claims the host didn't make.
+- Give each option a different angle, and describe that angle in a few words in "angle".`;
+
+type RawTitle = { title: string; angle: string };
+
+// Keeps titles that fit (up to 3, no repeats); returns the ones too long.
+function keepTitles(raw: RawTitle[] | undefined, kept: TitlesResult["titles"], seen: Set<string>, input: ListingInput): string[] {
+  const tooLong: string[] = [];
+  for (const t of raw ?? []) {
+    const title = t.title?.trim().replace(/\s+/g, " ").replace(/^["']|["']$/g, "") ?? "";
+    if (!title || title.includes("[") || seen.has(title.toLowerCase()) || statesUnsaid(title, input)) continue;
+    const length = charCount(title);
+    if (length > TITLE_MAX) {
+      tooLong.push(`"${title}" (${length})`);
+      continue;
+    }
+    seen.add(title.toLowerCase());
+    if (kept.length < 3) kept.push({ title, angle: t.angle?.trim() ?? "", length });
+  }
+  return tooLong;
+}
+
+// Titles on their own: a regenerate, or when none from the combined call
+// fit. `first` is what that call returned.
+async function titles(input: ListingInput, current?: CurrentListing, first?: RawTitle[]): Promise<TitlesResult> {
   const kept: TitlesResult["titles"] = [];
   const seen = new Set<string>();
   let feedback = current?.title ? `\n\nThe host has already seen "${current.title}"; give fresh options.` : "";
+  if (first) {
+    const tooLong = keepTitles(first, kept, seen, input);
+    if (kept.length > 0) return { titles: kept };
+    if (tooLong.length) feedback = `\n\nThese were over ${TITLE_MAX} characters and can't be used: ${tooLong.join(", ")}.`;
+  }
 
   // Ask for spares and keep only titles that genuinely fit; if too few do,
   // ask once more, saying which ones were too long.
-  for (let attempt = 0; attempt < 2 && kept.length < 3; attempt++) {
-    const out = await generateJson<{ titles: { title: string; angle: string }[] }>({
+  for (let attempt = 0; attempt < (first ? 1 : 2) && kept.length < 3; attempt++) {
+    const out = await generateJson<{ titles: RawTitle[] }>({
       name: "listing_titles",
       model: AI_MODELS.listingOptimiser,
       system: SYSTEM,
@@ -156,26 +240,10 @@ async function titles(input: ListingInput, current?: CurrentListing): Promise<Ti
       schema: obj({ titles: arr(obj({ title: str, angle: str })) }),
       user: `${listingBlock(input)}
 
-Write 6 Airbnb title options, ranked best first. Hard limit: each title must be ${TITLE_MAX} characters or fewer, counting spaces and punctuation. Aim for 35 to ${TITLE_MAX}.
-- Lead with the strongest real selling point for these guests.
-- ${ANGLES}
-- Signal the property type and, where it helps, the location.
-- No placeholders or square brackets, no emoji, no ALL CAPS, no claims the host didn't make.
-- Give each option a different angle, and describe that angle in a few words in "angle".${feedback}`,
+Write 6 Airbnb title options, ranked best first. ${TITLE_RULES}${feedback}`,
     });
 
-    const tooLong: string[] = [];
-    for (const t of out.titles ?? []) {
-      const title = t.title?.trim().replace(/\s+/g, " ").replace(/^["']|["']$/g, "") ?? "";
-      if (!title || title.includes("[") || seen.has(title.toLowerCase())) continue;
-      const length = charCount(title);
-      if (length > TITLE_MAX) {
-        tooLong.push(`"${title}" (${length})`);
-        continue;
-      }
-      seen.add(title.toLowerCase());
-      if (kept.length < 3) kept.push({ title, angle: t.angle?.trim() ?? "", length });
-    }
+    const tooLong = keepTitles(out.titles, kept, seen, input);
     if (tooLong.length) {
       feedback = `\n\nThese were over ${TITLE_MAX} characters and can't be used: ${tooLong.join(", ")}. Every title must be ${TITLE_MAX} characters or fewer.`;
     }
@@ -217,36 +285,12 @@ This "${label}" text is ${charCount(text)} characters, over Airbnb's ${max}-char
 ${text}
 </text>`,
     });
-    text = tidy(out.text);
+    text = guardFacts(tidy(out.text), input);
   }
   if (charCount(text) > max) {
     throw new SectionCheckError(`The ${label.toLowerCase()} came back over Airbnb's ${max.toLocaleString("en-NZ")}-character limit. Try regenerating.`);
   }
   return text;
-}
-
-// All four fields in one call.
-async function description(input: ListingInput): Promise<Record<ListingField, FieldResult>> {
-  const out = await generateJson<Record<ListingField, string>>({
-    name: "listing_description",
-    model: AI_MODELS.listingOptimiser,
-    system: SYSTEM,
-    temperature: 0.7,
-    schema: obj(Object.fromEntries(LISTING_FIELDS.map((f) => [f, str]))),
-    user: `${listingBlock(input)}
-
-Write the best possible new Airbnb listing for these guests, as the four fields of Airbnb's listing editor. Use only facts from the listing, with [placeholders] for key details that are missing.
-${LISTING_FIELDS.map((f) => `- ${f} (${FIELD_LABELS[f]}): ${FIELD_BRIEFS[f]}`).join("\n")}
-
-Each field should add something the others don't. If the host gave nothing at all for a field, write a short [placeholder] saying what to add there instead of inventing it.`,
-  });
-
-  const result = Object.fromEntries(LISTING_FIELDS.map((f) => [f, { text: tidy(out[f]) }])) as Record<ListingField, FieldResult>;
-  for (const f of LISTING_FIELDS) {
-    if (!result[f].text) throw new SectionCheckError("The description came back incomplete. Try regenerating.");
-  }
-  for (const f of LISTING_FIELDS) result[f].text = await fitField(f, result[f].text, input);
-  return result;
 }
 
 // One field, rewritten with the rest of the new listing in mind.
@@ -264,7 +308,7 @@ ${newListingBlock(current)}
 Rewrite only the "${FIELD_LABELS[id]}" field of the new listing: ${FIELD_BRIEFS[id]}
 Write a fresh version that's noticeably different from the one above, fits with the other fields and doesn't repeat them. Use only facts from <listing>, with [placeholders] for key details that are missing. Return just the new text for this field.`,
   });
-  const text = tidy(out.text);
+  const text = guardFacts(tidy(out.text), input);
   if (!text) throw new SectionCheckError(`The ${FIELD_LABELS[id].toLowerCase()} came back empty. Try regenerating.`);
   return { text: await fitField(id, text, input) };
 }
@@ -280,6 +324,35 @@ function numbersIn(text: string): string[] {
 const hostText = (input: ListingInput) =>
   [input.title, input.description, input.propertyType, input.location, input.suits, ...input.amenities].join("\n");
 
+const POINTS_RULES = `${SELLING_POINTS_MIN} to ${SELLING_POINTS_MAX} short bullets, strongest first, like "5-min walk to the beach" or "Dedicated workspace".
+- Each one must be a fact the host stated in <listing> (their words, ticked amenities, location or property type). Nothing inferred or assumed: no distances, views, room type, privacy or bathroom details the host didn't give.
+- ${SELLING_POINT_MAX} characters or fewer each. A phrase, not a sentence: no full stop, no emoji.
+- No placeholders or square brackets. If the host gave fewer than ${SELLING_POINTS_MIN} real selling points, return only the ones they did give.`;
+
+function cleanPoints(raw: string[] | undefined, input: ListingInput): SellingPointsResult {
+  const allowed = new Set(numbersIn(hostText(input)));
+  const seen = new Set<string>();
+  const points: string[] = [];
+  for (const item of raw ?? []) {
+    const point = (item ?? "")
+      .trim()
+      .replace(/^[-*•]\s*/, "")
+      .replace(/\.$/, "")
+      .replace(/\s+/g, " ");
+    if (!point || point.includes("[") || charCount(point) > SELLING_POINT_MAX || seen.has(point.toLowerCase())) continue;
+    if (statesUnsaid(point, input)) continue;
+    // A number the host never wrote is a guess: drop the point.
+    if (numbersIn(point).some((n) => !allowed.has(n))) continue;
+    seen.add(point.toLowerCase());
+    points.push(point);
+    if (points.length === SELLING_POINTS_MAX) break;
+  }
+  if (points.length === 0) {
+    throw new SectionCheckError("Couldn't find selling points in your details. Add more about the property, then try again.");
+  }
+  return { points };
+}
+
 async function sellingPoints(input: ListingInput, previous?: string[]): Promise<SellingPointsResult> {
   const fresh = previous?.length
     ? `\n\nThe host has already seen these; give a noticeably different set where the details allow:\n${previous.map((p) => `- ${p}`).join("\n")}`
@@ -292,32 +365,42 @@ async function sellingPoints(input: ListingInput, previous?: string[]): Promise<
     schema: obj({ points: arr(str) }),
     user: `${listingBlock(input)}
 
-List this listing's top selling points for these guests: ${SELLING_POINTS_MIN} to ${SELLING_POINTS_MAX} short bullets, strongest first, like "5-min walk to the beach" or "Dedicated workspace".
-- Each one must be a fact the host stated in <listing> (their words, ticked amenities, location or property type). Nothing inferred or assumed: no distances, views, room type, privacy or bathroom details the host didn't give.
-- ${SELLING_POINT_MAX} characters or fewer each. A phrase, not a sentence: no full stop, no emoji.
-- No placeholders or square brackets. If the host gave fewer than ${SELLING_POINTS_MIN} real selling points, return only the ones they did give.${fresh}`,
+List this listing's top selling points for these guests: ${POINTS_RULES}${fresh}`,
   });
+  return cleanPoints(out.points, input);
+}
 
-  const allowed = new Set(numbersIn(hostText(input)));
-  const seen = new Set<string>();
-  const points: string[] = [];
-  for (const raw of out.points ?? []) {
-    const point = (raw ?? "")
-      .trim()
-      .replace(/^[-*•]\s*/, "")
-      .replace(/\.$/, "")
-      .replace(/\s+/g, " ");
-    if (!point || point.includes("[") || charCount(point) > SELLING_POINT_MAX || seen.has(point.toLowerCase())) continue;
-    // A number the host never wrote is a guess: drop the point.
-    if (numbersIn(point).some((n) => !allowed.has(n))) continue;
-    seen.add(point.toLowerCase());
-    points.push(point);
-    if (points.length === SELLING_POINTS_MAX) break;
-  }
-  if (points.length === 0) {
-    throw new SectionCheckError("Couldn't find selling points in your details. Add more about the property, then try again.");
-  }
-  return { points };
+// ---------- The whole new listing in one call ----------
+
+type Generated = { sellingPoints: string[]; titles: RawTitle[] } & Record<ListingField, string>;
+
+// Selling points, title options and all four fields in one request, so a
+// full optimisation is two requests (this and the review), well within the
+// gateway's per-minute limit. Each part is checked on its own afterwards.
+async function generateListing(input: ListingInput): Promise<Generated> {
+  return generateJson<Generated>({
+    name: "listing_all",
+    model: AI_MODELS.listingOptimiser,
+    system: SYSTEM,
+    temperature: 0.7,
+    schema: obj({
+      sellingPoints: arr(str),
+      titles: arr(obj({ title: str, angle: str })),
+      ...Object.fromEntries(LISTING_FIELDS.map((f) => [f, str])),
+    }),
+    user: `${listingBlock(input)}
+
+Write the best possible new Airbnb listing for these guests. Use only facts from the listing, with [placeholders] for key details that are missing.
+
+"sellingPoints": the top selling points: ${POINTS_RULES}
+
+"titles": 6 Airbnb title options, ranked best first. ${TITLE_RULES}
+
+Then the four fields of Airbnb's listing editor:
+${LISTING_FIELDS.map((f) => `- ${f} (${FIELD_LABELS[f]}): ${FIELD_BRIEFS[f]}`).join("\n")}
+
+Each field should add something the others don't. If the host gave nothing at all for a field, write a short [placeholder] saying what to add there instead of inventing it.`,
+  });
 }
 
 // ---------- Review: old vs new ----------
@@ -381,20 +464,38 @@ const rejected = (reason: unknown): PromiseRejectedResult => ({ status: "rejecte
 // A full optimisation. Never throws: each section succeeds or fails on its
 // own, and the review only runs when there's a new listing to review.
 export async function optimiseListing(input: ListingInput): Promise<AllSettled> {
-  const [p, t, d] = await Promise.allSettled([sellingPoints(input), titles(input), description(input)]);
+  let generated: Generated;
+  try {
+    generated = await generateListing(input);
+  } catch (err) {
+    // Nothing to show: every section fails with the same reason.
+    return Object.fromEntries(SECTION_IDS.map((id) => [id, rejected(err)])) as AllSettled;
+  }
+
+  const settle = <T>(fn: () => T | Promise<T>) => Promise.resolve().then(fn).then(fulfilled, rejected);
+  const fieldResult = async (id: ListingField): Promise<FieldResult> => {
+    const text = guardFacts(tidy(generated[id]), input);
+    if (!text) throw new SectionCheckError(`The ${FIELD_LABELS[id].toLowerCase()} came back empty. Try regenerating.`);
+    // Another request only if it's over Airbnb's limit.
+    return { text: await fitField(id, text, input) };
+  };
+  const [p, t, ...fields] = await Promise.all([
+    settle(() => cleanPoints(generated.sellingPoints, input)),
+    // Another request only if none of the titles fit.
+    settle(() => titles(input, undefined, generated.titles)),
+    ...LISTING_FIELDS.map((f) => settle(() => fieldResult(f))),
+  ]);
   const out = {
     sellingPoints: p,
     titles: t,
-    ...Object.fromEntries(
-      LISTING_FIELDS.map((f) => [f, d.status === "fulfilled" ? fulfilled(d.value[f]) : rejected(d.reason)])
-    ),
+    ...Object.fromEntries(LISTING_FIELDS.map((f, i) => [f, fields[i]])),
   } as Omit<AllSettled, "review">;
 
   let r: Settled<"review">;
-  if (t.status === "fulfilled" && d.status === "fulfilled") {
+  if (t.status === "fulfilled" && fields.every((x) => x.status === "fulfilled")) {
     const current = {
       title: t.value.titles[0].title,
-      ...Object.fromEntries(LISTING_FIELDS.map((f) => [f, d.value[f].text])),
+      ...Object.fromEntries(LISTING_FIELDS.map((f, i) => [f, (fields[i] as PromiseFulfilledResult<FieldResult>).value.text])),
     } as CurrentListing;
     r = await review(input, current).then(fulfilled, rejected);
   } else {

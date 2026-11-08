@@ -16,6 +16,7 @@ import {
   Star,
 } from "lucide-react";
 import UpdateListingSteps from "@/components/listing/UpdateListingGuide";
+import { BUSY_MESSAGE, fetchWithBusyRetry, type BusyInfo } from "@/lib/ai/busy";
 import { listingDraftRepository } from "@/lib/listing/draftRepository";
 import { charCount } from "@/lib/listing/text";
 import { groupSelected, isAmenity } from "@/lib/listing/amenities";
@@ -249,8 +250,34 @@ function PropertyListingOptimiser({ property }: { property: SchedulerProperty })
     ...(Object.fromEntries(LISTING_FIELDS.map((f) => [f, fieldText(sections[f])])) as Record<ListingField, string>),
   };
 
+  // Set while the AI service is busy and a request is waiting to retry.
+  const [busy, setBusy] = useState<BusyInfo | null>(null);
+
+  // One request to the optimiser; a busy service is retried with
+  // "Busy, retrying…" showing (lib/ai/busy.ts).
+  const request = async (body: unknown) => {
+    const res = await fetchWithBusyRetry(
+      () =>
+        fetch("/api/listing/optimise", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      setBusy
+    );
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(
+        json?.code === "ai_busy" ? "The AI service is still busy. Please try again in a minute." : json?.error || `Something went wrong (${res.status}).`
+      );
+    }
+    return json.results as Partial<Record<SectionId, SectionOutcome<SectionId>>>;
+  };
+
   // No section: a full optimisation. Otherwise regenerate just that one.
-  const run = async (section?: SectionId) => {
+  // `retryOf` is the new listing to use when a section the server said was
+  // busy is tried again on its own.
+  const run = async (section?: SectionId, retryOf?: { current: CurrentListing; attempt: number }) => {
     const ids: SectionId[] = section ? [section] : ["sellingPoints", "titles", ...LISTING_FIELDS, "review"];
     setError(null);
     // A full optimisation is saved as a new version with what was entered.
@@ -266,21 +293,23 @@ function PropertyListingOptimiser({ property }: { property: SchedulerProperty })
     });
 
     try {
-      const res = await fetch("/api/listing/optimise", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          section ? { input, section, current, previousPoints: dataOf(sections.sellingPoints)?.points ?? [] } : { input }
-        ),
+      const results = await request(
+        section
+          ? { input, section, current: retryOf?.current ?? current, previousPoints: dataOf(sections.sellingPoints)?.points ?? [] }
+          : { input }
+      );
+      // Sections the server couldn't do because the AI was busy stay
+      // loading and are tried again on their own below.
+      const busyIds = ids.filter((id) => {
+        const r = results[id];
+        return r && !r.ok && r.busy && (retryOf?.attempt ?? 0) < 2;
       });
-      const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(json?.error || `Something went wrong (${res.status}).`);
-      const results = json.results as Partial<Record<SectionId, SectionOutcome<SectionId>>>;
       setSections((prev) => {
         const next = { ...prev };
         for (const id of ids) {
           const r = results[id];
           if (r?.ok) next[id] = { status: "done", data: r.data } as never;
+          else if (busyIds.includes(id)) continue;
           else {
             // A failed regenerate keeps the version the host already had.
             const s = prev[id];
@@ -291,13 +320,33 @@ function PropertyListingOptimiser({ property }: { property: SchedulerProperty })
         }
         return next;
       });
-      if (section && !results[section]?.ok) {
+      if (section && !results[section]?.ok && !busyIds.includes(section)) {
         setError(results[section]?.ok === false ? results[section].error : "That section couldn't be regenerated. Try again.");
       }
       if (!section || section === "titles") setTitleChoiceState(0);
       if (!section || section === "review") setReviewStale(false);
       else if (results[section]?.ok) setReviewStale(true);
-      if (ids.some((id) => results[id]?.ok)) persist.current = section ? "update" : "create";
+      // A retried section belongs to the version the full run is creating.
+      if (ids.some((id) => results[id]?.ok)) persist.current = section ? (persist.current === "create" ? "create" : "update") : "create";
+
+      if (busyIds.length > 0) {
+        // The new listing as it now stands, for a retried review.
+        const data = <K extends SectionId>(id: K) => {
+          const r = results[id];
+          return r?.ok ? (r.data as SectionResults[K]) : undefined;
+        };
+        const now: CurrentListing = {
+          title: data("titles")?.titles[0]?.title ?? current.title,
+          ...(Object.fromEntries(
+            LISTING_FIELDS.map((f) => [f, data(f)?.text ?? (retryOf?.current ?? current)[f]])
+          ) as Record<ListingField, string>),
+        };
+        const wait = 20;
+        setBusy({ attempt: (retryOf?.attempt ?? 0) + 1, retryInSeconds: wait });
+        await new Promise((r) => setTimeout(r, wait * 1000));
+        setBusy(null);
+        for (const id of busyIds) await run(id, { current: now, attempt: (retryOf?.attempt ?? 0) + 1 });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
       // Put back whatever was showing before.
@@ -431,8 +480,13 @@ function PropertyListingOptimiser({ property }: { property: SchedulerProperty })
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <button type="submit" disabled={!canRun || running || !canOptimise} className={primaryButton}>
             {running ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-            {running ? "Writing your new listing…" : hasResults ? "Optimise again" : "Optimise listing"}
+            {busy ? BUSY_MESSAGE : running ? "Writing your new listing…" : hasResults ? "Optimise again" : "Optimise listing"}
           </button>
+          {busy && (
+            <span role="status" className="text-xs text-amber-800">
+              The AI service is busy. Trying again in {busy.retryInSeconds}s, nothing&apos;s lost.
+            </span>
+          )}
           {!canRun && <span className="text-xs text-gray-500">Paste at least your title or description.</span>}
           <UsageBadge usage={usage.usage} />
           {usage.usage && !canOptimise && canRegenerate && (

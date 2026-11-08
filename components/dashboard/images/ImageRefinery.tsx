@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { createZip } from "@/lib/images/zip";
+import { BUSY_MESSAGE, fetchWithBusyRetry } from "@/lib/ai/busy";
 import type { SchedulerProperty } from "@/lib/cleaning/types";
 import { photoPath, propertyPhotos, type PhotoVersion, type SavedPhoto } from "@/lib/properties/media";
 import { currentUserId } from "@/lib/supabase/browser";
@@ -401,18 +402,26 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
 
   // ---------- Photo advice ----------
 
+  // The AI service is busy and the advice request is waiting to retry.
+  const [adviceBusy, setAdviceBusy] = useState(false);
+
   const getAdvice = async () => {
     const list = photosRef.current;
     setAdviceState({ state: "working" });
     try {
       const thumbs = await Promise.all(list.map((p) => thumbnail((p.ai ?? p.auto ?? p.original).url)));
-      const res = await fetch("/api/images/advice", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ thumbs }),
-      });
+      const res = await fetchWithBusyRetry(
+        () =>
+          fetch("/api/images/advice", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ thumbs }),
+          }),
+        (info) => setAdviceBusy(!!info)
+      );
       const json = await res.json().catch(() => null);
       if (!res.ok) {
+        if (json?.code === "ai_busy") throw new Error("The AI service is still busy. Try again in a minute.");
         if (json?.code === "gateway_billing" || json?.code === "gateway_missing") {
           setAiNotice(json.error);
           setAdviceState({ state: "idle" });
@@ -545,7 +554,7 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
             </button>
             <button type="button" onClick={getAdvice} disabled={photos.length < 2 || adviceState.state === "working"} className={secondaryButton}>
               {adviceState.state === "working" ? <Loader2 size={15} className="animate-spin" /> : <Lightbulb size={15} />}
-              Get photo advice
+              {adviceBusy ? BUSY_MESSAGE : "Get photo advice"}
             </button>
             <button type="button" onClick={downloadAll} disabled={zipping || autoRunning} className={secondaryButton}>
               {zipping ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}

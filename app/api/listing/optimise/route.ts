@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GatewayBillingError, GatewayNotConfiguredError } from "@/lib/ai/gateway";
+import { GatewayBillingError, GatewayBusyError, GatewayNotConfiguredError } from "@/lib/ai/gateway";
+import { busyResponse } from "@/lib/ai/busyResponse";
 import { SectionCheckError, optimiseListing, regenerateSection } from "@/lib/listing/sections";
 import {
   INPUT_LIMITS,
@@ -105,6 +106,10 @@ export async function POST(req: NextRequest) {
   }
   const billing = failures.find((e) => e instanceof GatewayBillingError);
   if (billing) return NextResponse.json({ error: (billing as Error).message, code: "gateway_billing" }, { status: 503 });
+  // Nothing came back because every model was busy (usage already given
+  // back): the dashboard shows "Busy, retrying…" and sends it again.
+  const busy = failures.find((e) => e instanceof GatewayBusyError);
+  if (busy && failures.length === Object.keys(settled).length) return busyResponse(busy)!;
 
   const results: Partial<Record<SectionId, SectionOutcome<SectionId>>> = {};
   for (const [id, s] of Object.entries(settled) as [SectionId, PromiseSettledResult<unknown>][]) {
@@ -113,10 +118,13 @@ export async function POST(req: NextRequest) {
     } else {
       console.error(`Listing Optimiser "${id}" failed:`, s.reason);
       // Our own checks have friendly messages; gateway/network errors don't.
-      results[id] = {
-        ok: false,
-        error: s.reason instanceof SectionCheckError ? s.reason.message : "This section couldn't be generated. Try regenerating.",
-      };
+      results[id] =
+        s.reason instanceof GatewayBusyError
+          ? { ok: false, error: "The AI service is busy.", busy: true }
+          : {
+              ok: false,
+              error: s.reason instanceof SectionCheckError ? s.reason.message : "This section couldn't be generated. Try regenerating.",
+            };
     }
   }
   return NextResponse.json({ results });

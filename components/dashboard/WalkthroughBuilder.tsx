@@ -9,6 +9,7 @@ import type { SchedulerProperty } from "@/lib/cleaning/types";
 import { formatDateTime } from "@/lib/cleaning/dates";
 import { propertyLabel } from "@/lib/properties/labels";
 import { propertyVideos, signedUrl, type SavedVideo } from "@/lib/properties/media";
+import { BUSY_MESSAGE, fetchWithBusyRetry, type BusyInfo } from "@/lib/ai/busy";
 
 // Mirrors lib/walkthrough/seedance.ts (not imported, to keep server code out
 // of the client bundle).
@@ -83,6 +84,8 @@ function PropertyWalkthroughBuilder({ property }: { property: SchedulerProperty 
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
+  // The photo check is waiting to retry because the AI service is busy.
+  const [checkBusy, setCheckBusy] = useState<BusyInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rejected, setRejected] = useState<Map<number, RejectReason>>(new Map());
   const [order, setOrder] = useState<OrderEntry[]>([]);
@@ -193,10 +196,13 @@ function PropertyWalkthroughBuilder({ property }: { property: SchedulerProperty 
     pollFailures.current = 0;
 
     try {
-      const body = new FormData();
-      photos.forEach((p) => body.append("photos", p.file));
-      body.append("propertyId", propertyId);
-      const res = await fetch("/api/walkthrough/generate", { method: "POST", body });
+      // A FormData body is sent once, so each retry builds a new one.
+      const res = await fetchWithBusyRetry(() => {
+        const body = new FormData();
+        photos.forEach((p) => body.append("photos", p.file));
+        body.append("propertyId", propertyId);
+        return fetch("/api/walkthrough/generate", { method: "POST", body });
+      }, setCheckBusy);
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
@@ -204,6 +210,7 @@ function PropertyWalkthroughBuilder({ property }: { property: SchedulerProperty 
           setRejected(new Map(data.rejectedIndexes.map((i: number) => [i, data.rejectedReason as RejectReason])));
         }
         if (data.code === "usage_limit") refreshUsage();
+        if (data.code === "ai_busy") throw new Error("The photo check is still busy. Please try again in a minute.");
         throw new Error(data.error || "Could not start generation.");
       }
 
@@ -409,7 +416,9 @@ function PropertyWalkthroughBuilder({ property }: { property: SchedulerProperty 
                 <span className="flex items-center gap-2 text-gray-700 font-medium">
                   <Loader2 size={16} className="animate-spin" />
                   {phase === "checking"
-                    ? "Checking photos for people and ordering rooms…"
+                    ? checkBusy
+                      ? BUSY_MESSAGE
+                      : "Checking photos for people and ordering rooms…"
                     : "Generating your walkthrough video…"}
                 </span>
                 {phase === "generating" && <span className="text-gray-500 tabular-nums">~{percent}%</span>}
@@ -422,7 +431,9 @@ function PropertyWalkthroughBuilder({ property }: { property: SchedulerProperty 
               </div>
               <p className="text-xs text-gray-500 mt-2">
                 {phase === "checking"
-                  ? "This takes a few seconds."
+                  ? checkBusy
+                    ? `The AI service is busy. Trying again in ${checkBusy.retryInSeconds}s, nothing's lost.`
+                    : "This takes a few seconds."
                   : "Usually takes 5 to 8 minutes. The percentage is an estimate. You can leave this page and come back."}
               </p>
             </div>

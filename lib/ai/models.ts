@@ -38,3 +38,13 @@ export const AI_MODELS = {
   // tidying; pro removed only people and clutter. About 2 minutes.
   imageTidy: "dola-seedream-5-0-pro-260628",
 } as const;
+
+// Tried in order when a Gateway model above is rate-limited or down
+// (lib/ai/gateway.ts). Each has its own rate limit, takes JSON-schema output
+// and images, and is on the free AI Gateway credit (checked 8 November
+// 2026; gemini-3-flash, gemini-2.5-pro, claude-haiku-4.5, gpt-5.4 and
+// gpt-5.4-mini aren't). Ordered by how well they kept to the Listing
+// Optimiser's honesty rules on the same weak listing: gpt-5 as clean as
+// gpt-5.2; gpt-4.1 nearly; gemini-2.5-flash added a "living area" and
+// "comfortable" the host never mentioned, so it's last.
+export const AI_FALLBACK_MODELS: readonly string[] = ["openai/gpt-5", "openai/gpt-4.1", "google/gemini-2.5-flash"];

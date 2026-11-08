@@ -98,7 +98,10 @@ export type SectionResults = {
 export type CurrentListing = { title: string } & Record<ListingField, string>;
 
 // What the API returns for each requested section.
-export type SectionOutcome<K extends SectionId> = { ok: true; data: SectionResults[K] } | { ok: false; error: string };
+// busy: the AI service was rate-limited; the dashboard retries it on its own.
+export type SectionOutcome<K extends SectionId> =
+  | { ok: true; data: SectionResults[K] }
+  | { ok: false; error: string; busy?: true };
 
 // Limits on what the host can enter, enforced by the API.
 export const INPUT_LIMITS = {

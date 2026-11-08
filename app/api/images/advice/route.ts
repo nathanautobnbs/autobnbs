@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { photoAdvice } from "@/lib/images/ai";
 import { aiSetupError } from "@/lib/images/http";
+import { busyResponse } from "@/lib/ai/busyResponse";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { requireSubscriber } from "@/lib/billing/entitlement";
 
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest) {
   try {
     return NextResponse.json(await photoAdvice(thumbs as string[]));
   } catch (err) {
-    const setup = aiSetupError(err);
+    const setup = busyResponse(err) ?? aiSetupError(err);
     if (setup) return setup;
     console.error("Photo advice failed:", err);
     return NextResponse.json({ error: "Couldn't get photo advice right now. Try again." }, { status: 502 });

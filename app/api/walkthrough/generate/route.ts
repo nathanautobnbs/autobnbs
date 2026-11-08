@@ -12,6 +12,7 @@ import {
 } from "@/lib/walkthrough/seedance";
 import { checkPhotos, orderByRoomType, VisionCheckError, type PhotoCheck } from "@/lib/walkthrough/vision";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+import { busyResponse } from "@/lib/ai/busyResponse";
 import { recordWalkthroughJob, refundUsage, takeUsage, type UsageTicket } from "@/lib/billing/serverUsage";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { requireSubscriber } from "@/lib/billing/entitlement";
@@ -143,6 +144,9 @@ export async function POST(req: NextRequest) {
   try {
     checks = await checkPhotos(photos.map((p) => p.dataUri));
   } catch (err) {
+    // Every model busy: the dashboard retries on its own ("Busy, retrying…").
+    const busy = busyResponse(err);
+    if (busy) return busy;
     // Fail safe: an outage blocks the submission rather than letting
     // unvetted photos through.
     if (err instanceof VisionCheckError) {
