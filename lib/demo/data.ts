@@ -122,7 +122,7 @@ export const DEMO_LISTING_DRAFT: ListingInput = {
   title: "Beach bach close to the sea",
   description:
     "Our bach is a short walk to the beach. It has 3 bedrooms and sleeps 6. There is a kitchen, a deck with a BBQ and a heat pump. Kapiti Island views from the deck. Good for families. Shops and cafes nearby. Parking for 2 cars.",
-  amenities: ["Wifi", "Kitchen", "Washer", "Heating", "Free parking on premises", "BBQ grill", "Patio or balcony", "Beach access"],
+  amenities: ["Wi-Fi", "Kitchen", "Washing machine", "Heating", "Free parking on premises", "BBQ", "Patio or balcony", "Beach access"],
   propertyType: "Bach",
   location: "Paraparaumu Beach, Kāpiti Coast",
   suits: "Families, Couples",
@@ -130,6 +130,9 @@ export const DEMO_LISTING_DRAFT: ListingInput = {
 };
 
 export const DEMO_LISTING_RESULTS: SectionResults = {
+  sellingPoints: {
+    points: ["Short walk to the beach", "Kāpiti Island views from the deck", "Sleeps 6 in 3 bedrooms", "Deck with a BBQ", "Parking for 2 cars"],
+  },
   titles: {
     titles: [
       { title: "Sunny Beach Bach, Kāpiti Island Views, Sleeps 6", angle: "Leads with the view and space for families", length: 46 },

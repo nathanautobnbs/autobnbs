@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronDown, Mail } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
+import UpdateListingSteps from "@/components/listing/UpdateListingGuide";
+import OpenFromHash from "@/components/help/OpenFromHash";
 import { HOST_TOOLS_PLAN, priceWithGst } from "@/lib/billing/plans";
 import { CO_HOST_EMAIL, COMPANY } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Help — AutoBNBs Host Tools",
   description:
-    "Quick answers for Host Tools: adding the AutoBNBs co-host on Airbnb, finding your Airbnb iCal link, usage limits, adding or removing properties and cancelling.",
+    "Quick answers for Host Tools: adding the AutoBNBs co-host on Airbnb, finding your Airbnb iCal link, updating your listing, usage limits, adding or removing properties and cancelling.",
   alternates: { canonical: "https://autobnbs.com/help" },
 };
 
@@ -143,6 +145,11 @@ const faqs: { id: string; q: string; a: React.ReactNode }[] = [
     ),
   },
   {
+    id: "update-listing",
+    q: "How do I update my Airbnb listing with the Listing Optimiser's results?",
+    a: <UpdateListingSteps />,
+  },
+  {
     id: "contact",
     q: "How do I contact you?",
     a: (
@@ -170,9 +177,10 @@ export default function HelpPage() {
       </div>
 
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16 pb-24">
+        <OpenFromHash />
         <div className="glass-card rounded-2xl px-6 sm:px-8">
           {faqs.map((f) => (
-            <details key={f.id} id={f.id} className="group border-b border-gray-100 last:border-0">
+            <details key={f.id} id={f.id} className="group scroll-mt-28 border-b border-gray-100 last:border-0">
               <summary className="flex items-center justify-between gap-4 py-5 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                 <span className="font-display font-semibold text-gray-900 text-base leading-snug">{f.q}</span>
                 <span className="shrink-0 w-7 h-7 rounded-full bg-gold-600 flex items-center justify-center">

@@ -57,6 +57,10 @@ export async function POST(req: NextRequest) {
     title: text(rawCurrent.title, INPUT_LIMITS.title),
     ...Object.fromEntries(LISTING_FIELDS.map((f) => [f, text(rawCurrent[f], INPUT_LIMITS.currentField)])),
   } as CurrentListing;
+  // The selling points on screen, so a regenerate gives a different set.
+  const previousPoints = Array.isArray(body?.previousPoints)
+    ? body.previousPoints.filter((p: unknown): p is string => typeof p === "string").slice(0, 5).map((p: string) => p.slice(0, 100))
+    : [];
 
   const units = section ? 1 : LISTING_SECTIONS_PER_OPTIMISATION;
   let taken;
@@ -71,19 +75,23 @@ export async function POST(req: NextRequest) {
   let settled: Partial<Record<SectionId, PromiseSettledResult<unknown>>>;
   let refund: number;
   if (section) {
-    settled = { [section]: await regenerateSection(section, input, current).then(
+    settled = { [section]: await regenerateSection(section, input, current, previousPoints).then(
       (value) => ({ status: "fulfilled", value }) as const,
       (reason) => ({ status: "rejected", reason }) as const
     ) };
     refund = settled[section]!.status === "rejected" ? 1 : 0;
   } else {
     settled = await optimiseListing(input);
-    // One unit for the title and one per description field (the review is
-    // included). A failed review gives one back, so rescoring is free.
+    // One unit for the title and one per description field (the selling
+    // points and review are included). A failed review or set of selling
+    // points gives one back, so regenerating it is free.
     const failed = (id: SectionId) => settled[id]!.status === "rejected";
     refund = Math.min(
       units,
-      (failed("titles") ? 1 : 0) + (failed("summary") ? LISTING_FIELDS.length : 0) + (failed("review") ? 1 : 0)
+      (failed("titles") ? 1 : 0) +
+        (failed("summary") ? LISTING_FIELDS.length : 0) +
+        (failed("review") ? 1 : 0) +
+        (failed("sellingPoints") ? 1 : 0)
     );
   }
   await refundUsage(taken.ticket, refund);

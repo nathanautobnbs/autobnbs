@@ -30,16 +30,40 @@ export const EMPTY_LISTING_INPUT: ListingInput = {
 export const LISTING_FIELDS = ["summary", "theSpace", "guestAccess", "otherThings"] as const;
 export type ListingField = (typeof LISTING_FIELDS)[number];
 
+// As Airbnb's listing editor (airbnb.co.nz, Listing editor > Description)
+// names them. "Your property" was "The space", and "Other details to
+// note" was "Other things to note".
 export const FIELD_LABELS: Record<ListingField, string> = {
   summary: "Listing description",
-  theSpace: "The space",
+  theSpace: "Your property",
   guestAccess: "Guest access",
-  otherThings: "Other things to note",
+  otherThings: "Other details to note",
 };
+
+// Airbnb's character limits, enforced by the server and counted on screen.
+// Title and Listing description: the editor's own counters (50 and 500).
+// The other three show no counter and took 12,000 characters without
+// complaint in the editor (checked 8 November 2026, not saved); 10,000 is
+// the limit channel managers document for them (OwnerRez: "The Space").
+export const TITLE_MAX = 50;
+export const SUMMARY_MAX = 500;
+export const DETAIL_FIELD_MAX = 10_000;
+export const FIELD_MAX: Record<ListingField, number> = {
+  summary: SUMMARY_MAX,
+  theSpace: DETAIL_FIELD_MAX,
+  guestAccess: DETAIL_FIELD_MAX,
+  otherThings: DETAIL_FIELD_MAX,
+};
+
+// Top selling points: 3 to 5 short bullets drawn only from the host's own
+// details, shown above the new listing.
+export const SELLING_POINTS_MIN = 3;
+export const SELLING_POINTS_MAX = 5;
+export const SELLING_POINT_MAX = 60; // characters per bullet
 
 // Each can be regenerated on its own. A full optimisation makes all of
 // them; "review" scores the old listing against the new one.
-export const SECTION_IDS = ["titles", ...LISTING_FIELDS, "review"] as const;
+export const SECTION_IDS = ["sellingPoints", "titles", ...LISTING_FIELDS, "review"] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 
 export type TitlesResult = {
@@ -48,6 +72,8 @@ export type TitlesResult = {
 };
 
 export type FieldResult = { text: string };
+
+export type SellingPointsResult = { points: string[] };
 
 export type ReviewResult = {
   oldScore: number; // 0-100
@@ -58,6 +84,7 @@ export type ReviewResult = {
 };
 
 export type SectionResults = {
+  sellingPoints: SellingPointsResult;
   titles: TitlesResult;
   summary: FieldResult;
   theSpace: FieldResult;
@@ -72,9 +99,6 @@ export type CurrentListing = { title: string } & Record<ListingField, string>;
 
 // What the API returns for each requested section.
 export type SectionOutcome<K extends SectionId> = { ok: true; data: SectionResults[K] } | { ok: false; error: string };
-
-export const TITLE_MAX = 50;
-export const SUMMARY_MAX = 500;
 
 // Limits on what the host can enter, enforced by the API.
 export const INPUT_LIMITS = {

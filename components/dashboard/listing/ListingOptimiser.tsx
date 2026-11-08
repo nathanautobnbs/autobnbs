@@ -1,17 +1,31 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowRight, Check, ChevronDown, Copy, Info, Loader2, PencilLine, RefreshCw, Sparkles } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  BookOpen,
+  Check,
+  ChevronDown,
+  Copy,
+  Info,
+  Loader2,
+  PencilLine,
+  RefreshCw,
+  Sparkles,
+  Star,
+} from "lucide-react";
+import UpdateListingSteps from "@/components/listing/UpdateListingGuide";
 import { listingDraftRepository } from "@/lib/listing/draftRepository";
 import { charCount } from "@/lib/listing/text";
 import { groupSelected, isAmenity } from "@/lib/listing/amenities";
 import {
   EMPTY_LISTING_INPUT,
   FIELD_LABELS,
+  FIELD_MAX,
   INPUT_LIMITS,
   LISTING_FIELDS,
   PLACEHOLDER_PATTERN,
-  SUMMARY_MAX,
   TITLE_MAX,
   cleanAmenities,
   hasPlaceholder,
@@ -20,6 +34,7 @@ import {
   type ListingField,
   type ListingInput,
   type ReviewResult,
+  type SellingPointsResult,
   type SectionId,
   type SectionOutcome,
   type SectionResults,
@@ -57,6 +72,7 @@ type SectionState<K extends SectionId> =
 type AllSections = { [K in SectionId]: SectionState<K> };
 
 const IDLE: AllSections = {
+  sellingPoints: { status: "idle" },
   titles: { status: "idle" },
   summary: { status: "idle" },
   theSpace: { status: "idle" },
@@ -235,7 +251,7 @@ function PropertyListingOptimiser({ property }: { property: SchedulerProperty })
 
   // No section: a full optimisation. Otherwise regenerate just that one.
   const run = async (section?: SectionId) => {
-    const ids: SectionId[] = section ? [section] : ["titles", ...LISTING_FIELDS, "review"];
+    const ids: SectionId[] = section ? [section] : ["sellingPoints", "titles", ...LISTING_FIELDS, "review"];
     setError(null);
     // A full optimisation is saved as a new version with what was entered.
     if (!section) runInput.current = input;
@@ -253,7 +269,9 @@ function PropertyListingOptimiser({ property }: { property: SchedulerProperty })
       const res = await fetch("/api/listing/optimise", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(section ? { input, section, current } : { input }),
+        body: JSON.stringify(
+          section ? { input, section, current, previousPoints: dataOf(sections.sellingPoints)?.points ?? [] } : { input }
+        ),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error || `Something went wrong (${res.status}).`);
@@ -385,7 +403,7 @@ function PropertyListingOptimiser({ property }: { property: SchedulerProperty })
             <span className={labelClass}>Description</span>
             <span className="text-xs text-gray-500">{charCount(input.description)} characters</span>
           </span>
-          <textarea value={input.description} onChange={(e) => update({ description: e.target.value })} rows={7} maxLength={INPUT_LIMITS.description} placeholder="Paste your full Airbnb description, including The space, Guest access and Other things to note." className={`${inputClass} resize-y`} />
+          <textarea value={input.description} onChange={(e) => update({ description: e.target.value })} rows={7} maxLength={INPUT_LIMITS.description} placeholder="Paste your full Airbnb description, including Your property, Guest access and Other details to note." className={`${inputClass} resize-y`} />
         </label>
 
         <div>
@@ -431,6 +449,7 @@ function PropertyListingOptimiser({ property }: { property: SchedulerProperty })
 
       {hasResults && (
         <>
+          <SellingPoints state={sections.sellingPoints} onRegenerate={() => run("sellingPoints")} busy={regenBusy} />
           <NewListing
             sections={sections}
             current={current}
@@ -442,6 +461,7 @@ function PropertyListingOptimiser({ property }: { property: SchedulerProperty })
             running={running}
           />
           <WhyWeChangedIt state={sections.review} stale={reviewStale} onRegenerate={() => run("review")} busy={regenBusy} />
+          <UpdateGuide />
         </>
       )}
 
@@ -607,7 +627,7 @@ function NewListing({
           onRegenerate={() => onRegenerate(f)}
           busy={regenBusy}
           copyText={current[f]}
-          counter={f === "summary" ? { length: charCount(current[f]), max: SUMMARY_MAX } : undefined}
+          counter={{ length: charCount(current[f]), max: FIELD_MAX[f] }}
           render={(d) => (
             <p className="whitespace-pre-line text-sm text-gray-800 leading-relaxed">
               <Highlighted text={(d as FieldResult).text} />
@@ -657,6 +677,8 @@ function FieldCard<K extends SectionId>({
   copyText,
   counter,
   render,
+  icon,
+  idleText,
 }: {
   label: string;
   state: SectionState<K>;
@@ -665,17 +687,22 @@ function FieldCard<K extends SectionId>({
   copyText: string;
   counter?: { length: number; max: number };
   render: (data: SectionResults[K]) => React.ReactNode;
+  icon?: React.ReactNode;
+  idleText?: string;
 }) {
   const data = dataOf(state);
   const loading = state.status === "loading";
   return (
     <div className="rounded-2xl border border-pink-200 bg-white/70 p-4" aria-busy={loading}>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <p className="text-xs font-display font-semibold text-gray-500 uppercase tracking-widest">{label}</p>
+        <p className="flex items-center gap-1.5 text-xs font-display font-semibold text-gray-500 uppercase tracking-widest">
+          {icon}
+          {label}
+        </p>
         <div className="flex items-center gap-1.5">
           {counter && data && (
             <span className={`text-xs tabular-nums ${counter.length > counter.max ? "text-red-700 font-semibold" : "text-gray-500"}`}>
-              {counter.length}/{counter.max}
+              {counter.length.toLocaleString("en-NZ")}/{counter.max.toLocaleString("en-NZ")}
             </span>
           )}
           {data && !loading && copyText && <CopyButton text={copyText} label={`Copy ${label.toLowerCase()}`} iconOnly />}
@@ -697,6 +724,8 @@ function FieldCard<K extends SectionId>({
         </p>
       ) : data ? (
         <div className={loading ? "opacity-40 pointer-events-none transition-opacity" : "transition-opacity"}>{render(data)}</div>
+      ) : state.status === "idle" && idleText ? (
+        <p className="text-sm text-gray-500">{idleText}</p>
       ) : (
         <div className="space-y-2" aria-label="Loading">
           <div className="h-3.5 rounded-full bg-navy-700 animate-pulse w-3/4" />
@@ -704,6 +733,74 @@ function FieldCard<K extends SectionId>({
         </div>
       )}
     </div>
+  );
+}
+
+// ---------- Top selling points ----------
+
+function SellingPoints({
+  state,
+  onRegenerate,
+  busy,
+}: {
+  state: SectionState<"sellingPoints">;
+  onRegenerate: () => void;
+  busy: boolean;
+}) {
+  const points = (dataOf(state) as SellingPointsResult | undefined)?.points ?? [];
+  return (
+    <section className="glass-card rounded-2xl p-6">
+      <FieldCard
+        label="Top selling points"
+        icon={<Star size={13} className="text-gold-500" />}
+        state={state}
+        onRegenerate={onRegenerate}
+        busy={busy}
+        copyText={points.map((p) => `- ${p}`).join("\n")}
+        idleText="This saved version was made before selling points. Regenerate to get them."
+        render={(d) => (
+          <>
+            <ul className="space-y-1.5">
+              {d.points.map((p) => (
+                <li key={p} className="flex items-start gap-2 text-sm text-gray-900">
+                  <Check size={15} className="shrink-0 mt-0.5 text-emerald-700" />
+                  <span>{p}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-gray-500 mt-3">
+              Only from the details you gave. Lead with these in your photos, title and first line.
+            </p>
+          </>
+        )}
+      />
+    </section>
+  );
+}
+
+// ---------- How to update your Airbnb listing ----------
+
+function UpdateGuide() {
+  return (
+    <details className="group glass-card rounded-2xl">
+      <summary className="flex items-center justify-between gap-3 p-6 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center gap-2">
+          <BookOpen size={18} className="text-gray-700 shrink-0" />
+          <span className={sectionHeading}>How to update your Airbnb listing</span>
+        </span>
+        <ChevronDown size={18} className="shrink-0 text-gray-500 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="px-6 pb-6 -mt-2">
+        <UpdateListingSteps inDashboard />
+        <p className="text-xs text-gray-500 mt-4">
+          Also on the{" "}
+          <a href="/help#update-listing" className="underline text-gray-900">
+            Help page
+          </a>
+          .
+        </p>
+      </div>
+    </details>
   );
 }
 
