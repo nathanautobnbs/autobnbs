@@ -7,8 +7,12 @@ import { publicSupabaseConfig } from "@/lib/supabase/config";
 // /cleaning/chat and the APIs those call) stay public: their signed email
 // links are what authorise them.
 // /subscribe: choosing a plan and paying, once logged in.
-// /admin: signed in here; the pages also check the account is an admin.
-const PROTECTED_PAGES = ["/dashboard", "/subscribe", "/admin"];
+const PROTECTED_PAGES = ["/dashboard", "/subscribe"];
+// /admin: the session is kept fresh here, but logged-out visitors aren't
+// sent to /login: the pages answer 404 to anyone who isn't an admin
+// (ADMIN_EMAILS), so they don't give away that they exist. Admins log in
+// at /login?next=/admin.
+const SESSION_PAGES = ["/admin"];
 const PROTECTED_APIS = [
   "/api/cleaning/ical",
   "/api/cleaning/send",
@@ -37,9 +41,10 @@ export async function middleware(request: NextRequest) {
   const isProtectedApi = matches(pathname, PROTECTED_APIS);
   const isProtectedPage = matches(pathname, PROTECTED_PAGES);
   const isAuthPage = matches(pathname, AUTH_PAGES);
+  const isSessionPage = matches(pathname, SESSION_PAGES);
   // Public pages don't need the session checked here (the Navbar's browser
   // client keeps its own session fresh).
-  if (!isProtectedApi && !isProtectedPage && !isAuthPage) return NextResponse.next();
+  if (!isProtectedApi && !isProtectedPage && !isAuthPage && !isSessionPage) return NextResponse.next();
 
   const config = publicSupabaseConfig();
   if (!config) {

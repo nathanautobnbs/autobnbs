@@ -1,4 +1,5 @@
--- Failed payment emails for Host Tools (lib/billing/paymentReminders.ts).
+-- Billing emails for Host Tools (lib/billing/billingEmails.ts): failed
+-- payments, and cancelling.
 --
 -- Run after billing.sql. Safe to run more than once.
 --
@@ -17,15 +18,21 @@ comment on column public.profiles.payment_due_by is
   'Set while a renewal payment is failing: when Stripe''s retries end and Host Tools access ends with them.';
 
 -- One row per email sent. `ref` is the invoice (failed, final_reminder) or
--- the subscription (ended). The row is written before the email is sent and
+-- the subscription (access_ended), or "<subscription>:<when it was cancelled>"
+-- (cancel_scheduled, resumed). The row is written before the email is sent and
 -- removed if sending fails, so a retried webhook or cron run can't send it twice.
 create table if not exists public.billing_emails (
   ref text not null,
-  kind text not null check (kind in ('payment_failed', 'final_reminder', 'access_ended')),
+  kind text not null,
   user_id uuid not null references public.profiles (id) on delete cascade,
   sent_at timestamptz not null default now(),
   primary key (ref, kind)
 );
+
+-- The cancelling emails, added after the table was first made.
+alter table public.billing_emails drop constraint if exists billing_emails_kind_check;
+alter table public.billing_emails add constraint billing_emails_kind_check
+  check (kind in ('payment_failed', 'final_reminder', 'access_ended', 'cancel_scheduled', 'resumed'));
 
 create index if not exists billing_emails_user_id_idx on public.billing_emails (user_id);
 

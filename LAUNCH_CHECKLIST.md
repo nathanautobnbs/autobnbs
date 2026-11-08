@@ -76,7 +76,7 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 | `HOSPITABLE_API_TOKEN` | Yes | Needs property:read, reservation:read, message:read **and message:write**. |
 | `HOSPITABLE_WEBHOOK_SECRET` | Yes | 24+ characters. Shorter values make the webhook reject everything. |
 | `HOSPITABLE_SEND_MESSAGES` | Yes | `true` for launch (see Blockers). |
-| `ADMIN_EMAILS` | Yes | Comma-separated. Who can open `/admin/hospitable`, and who gets the "remove co-host" emails. |
+| `ADMIN_EMAILS` | Yes | Comma-separated. Who can open `/admin` (subscribers, MRR, every customer's plan) and `/admin/hospitable`, and who gets the "remove co-host" emails. |
 | `NEXT_PUBLIC_GUEST_REPLIES_DEMO` | No | Leave unset or `false`. `true` shows made-up guests. Build-time. |
 
 ---
@@ -92,7 +92,7 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 5. [ ] `supabase/usage.sql`: monthly usage counters
 6. [ ] `supabase/guest_replies.sql`: Hospitable links (now with `needs_unlink_at`) and guest conversations. **Re-run it if you ran it before 26 October.**
 7. [ ] `supabase/property_profiles.sql`: the property switcher, per-property listing history, photos and videos (private `property-media` bucket)
-8. [ ] `supabase/payment_reminders.sql`: the failed payment emails (`billing_emails`) and the "update your card by" date on profiles
+8. [ ] `supabase/payment_reminders.sql`: the billing emails record (`billing_emails`: failed payments, cancelling, resuming, access ended) and the "update your card by" date on profiles. **Re-run it if you ran it before the cancellation emails were added.**
 
 If you ever re-run `cleaning_responses.sql` or `cleaning_messages.sql`, run
 `accounts.sql` again afterwards. Otherwise hosts lose access to their cleaners'
@@ -183,7 +183,7 @@ The middleware (`middleware.ts`) requires a **login** for `/dashboard`, `/subscr
 | `/api/cleaning/responses`, `/api/cleaning/messages/thread`, `/read`, `/unread` | Low: reads the host's own data. |
 | `/api/walkthrough/[id]`, `/api/walkthrough/[id]/video` | Low: only jobs the host already created while subscribed (checks ownership). |
 | `/api/billing/*`, `/api/account/terms`, `/subscribe`, `/subscribe/complete` | Intended: needed before subscribing. |
-| `/admin/hospitable`, `/api/admin/hospitable` | Login plus `ADMIN_EMAILS` check (404 otherwise). |
+| `/admin`, `/admin/hospitable`, `/api/admin/hospitable` | Login plus `ADMIN_EMAILS` check. The pages answer 404 to everyone else, logged in or not (log in at `/login?next=/admin`). |
 
 **Public by design:**
 

@@ -144,7 +144,7 @@ const STATUS_RANK: Record<SubscriptionStatus, number> = {
 // A customer normally has one subscription. If there are more (an old
 // cancelled one, or one whose first payment failed), the live one wins,
 // then the newest.
-function pickSubscription(subscriptions: Stripe.Subscription[]): Stripe.Subscription | null {
+export function pickSubscription(subscriptions: Stripe.Subscription[]): Stripe.Subscription | null {
   return (
     [...subscriptions].sort(
       (a, b) => STATUS_RANK[profileStatus(b.status)] - STATUS_RANK[profileStatus(a.status)] || b.created - a.created
@@ -337,7 +337,9 @@ export async function describeSubscription(sub: Stripe.Subscription): Promise<Su
   const amountOff = coupons
     .filter((c) => c.amount_off && c.currency === price.currency)
     .reduce((sum, c) => sum + (c.amount_off ?? 0), 0);
-  const total = Math.max(0, gross - amountOff);
+  // Percent-off coupons (none today, but one could be added in Stripe).
+  const percentOff = coupons.reduce((sum, c) => sum + (c.percent_off ?? 0), 0);
+  const total = Math.max(0, Math.round((gross - amountOff) * (1 - Math.min(100, percentOff) / 100)));
   const first = priceAmount(price, 1);
   return {
     status: profileStatus(sub.status),

@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { sendFinalReminder, sendPaymentEmails } from "@/lib/billing/paymentReminders";
+import { sendFinalReminder, sendBillingEmails } from "@/lib/billing/billingEmails";
 import { loadPastDueProfiles, loadProfile, syncCustomer } from "@/lib/billing/stripeSync";
 import { siteUrl } from "@/lib/cleaning/http";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
@@ -12,7 +12,7 @@ export const maxDuration = 300;
 
 // Daily (vercel.json crons): for every host whose renewal payment is
 // failing, re-reads their subscription from Stripe and sends the final
-// reminder 3 days before access ends (lib/billing/paymentReminders.ts).
+// reminder 3 days before access ends (lib/billing/billingEmails.ts).
 // It also sends anything a missed webhook didn't: the first "didn't go
 // through" email, or "access ended" if Stripe has since cancelled.
 //
@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
           console.error(`Payment reminders: updating Hospitable links for ${profile.id} failed:`, err)
         );
       }
-      await sendPaymentEmails(profile, synced, base);
+      await sendBillingEmails(profile, synced, base);
       if (synced.payment && (await sendFinalReminder(profile, synced.payment, base))) reminded++;
     } catch (err) {
       console.error(`Payment reminders: ${host.id} failed:`, err);

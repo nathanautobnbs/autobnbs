@@ -1,5 +1,8 @@
-// Server-only: the failed payment emails for Host Tools.
+// Server-only: the billing emails for Host Tools, sent from
+// contact@autobnbs.com after each sync with Stripe (the webhook, and the
+// daily cron for failed payments).
 //
+// Failed payments:
 // 1. payment_failed: the first time a renewal invoice fails. "Update your
 //    card by <date>", the date being Stripe's last retry (see
 //    failedPayment() in stripeSync.ts), the same date the dashboard banner shows.
@@ -7,6 +10,12 @@
 //    by the daily cron (app/api/cron/payment-reminders).
 // 3. access_ended: when Stripe gives up and cancels the subscription for
 //    non-payment (or marks it unpaid, depending on the account's settings).
+//
+// Cancelling (the host's choice, in the Stripe portal):
+// 4. cancel_scheduled: the subscription is set to end at the period end.
+// 5. resumed: they changed their mind before it ended.
+// 6. access_ended: it ended. The same record as the non-payment one (the
+//    subscription's id), so a subscription only ever gets one of the two.
 //
 // Each email is recorded in billing_emails (supabase/payment_reminders.sql)
 // before it's sent, so a webhook Stripe delivers twice, or a cron run that
@@ -19,10 +28,11 @@ import { supabaseRest } from "@/lib/cleaning/supabase";
 import { SUPPORT_INBOX } from "@/lib/support/emails";
 import { formatDueDate, paymentFailedMessage } from "./paymentDates";
 import { updateCardPath } from "./paymentLinks";
-import { profileStatus, type FailedPayment, type Profile } from "./stripeSync";
+import { FOUNDING_OFFER } from "./plans";
+import { describeSubscription, profileStatus, type FailedPayment, type Profile } from "./stripeSync";
 import type { SubscriptionStatus } from "./status";
 
-type Kind = "payment_failed" | "final_reminder" | "access_ended";
+type Kind = "payment_failed" | "final_reminder" | "access_ended" | "cancel_scheduled" | "resumed";
 
 // How long before access ends the final reminder goes.
 export const FINAL_REMINDER_DAYS = 3;
@@ -164,6 +174,67 @@ export function accessEndedEmail(p: Profile, status: SubscriptionStatus, siteUrl
   };
 }
 
+const billingPath = "/dashboard?section=billing";
+
+// The founding member price, as the cancel email words it: "$119/month".
+const perMonth = (dollars: number) =>
+  `${new Intl.NumberFormat("en-NZ", { style: "currency", currency: "NZD" }).format(dollars).replace(/\.00$/, "")}/month`;
+
+export function cancelScheduledEmail(
+  p: Profile,
+  details: { endsOn: string; foundingPrice: number | null },
+  siteUrl: string
+): Email {
+  const ends = formatDueDate(details.endsOn);
+  const founding =
+    details.foundingPrice !== null
+      ? [
+          `As a ${FOUNDING_OFFER.name.toLowerCase()}, you pay ${perMonth(details.foundingPrice)} + GST for your first property for life. If you let your subscription end, you lose that price: subscribing again later is at the standard price.`,
+        ]
+      : [];
+  const lines = [
+    `Your Host Tools subscription is cancelled. You'll keep access until ${ends}.`,
+    ...founding,
+    "Changed your mind? Resume anytime from Billing before then, and nothing changes.",
+  ];
+  const button = { label: "Go to Billing", url: `${siteUrl}${billingPath}` };
+  return {
+    subject: `Your Host Tools subscription ends on ${ends}`,
+    html: layout(p, lines.map(escapeHtml), button),
+    text: textEmail(p, lines, button),
+  };
+}
+
+export function resumedEmail(p: Profile, nextBilling: string | null, siteUrl: string): Email {
+  const lines = [
+    "Your subscription is back on. Thanks for staying with Host Tools.",
+    nextBilling
+      ? `Nothing else changes: your plan renews as usual on ${formatDueDate(nextBilling)}.`
+      : "Nothing else changes: your plan renews as usual.",
+  ];
+  const button = { label: "Go to Billing", url: `${siteUrl}${billingPath}` };
+  return {
+    subject: "Your Host Tools subscription is back on",
+    html: layout(p, lines.map(escapeHtml), button),
+    text: textEmail(p, lines, button),
+  };
+}
+
+// The end of a subscription the host cancelled. "12 months" matches the
+// Privacy Policy (app/privacy, "How long we keep it").
+export function cancelledEndedEmail(p: Profile, siteUrl: string): Email {
+  const lines = [
+    "Your Host Tools access has ended. Thanks for using Host Tools.",
+    "Your account and property details are kept for 12 months in case you come back. Subscribe again any time in that window and everything picks up where you left off.",
+  ];
+  const button = { label: "Subscribe again", url: `${siteUrl}/subscribe` };
+  return {
+    subject: "Your Host Tools access has ended",
+    html: layout(p, lines.map(escapeHtml), button),
+    text: textEmail(p, lines, button),
+  };
+}
+
 // ---------- When they're sent ----------
 
 // Ended for non-payment: Stripe cancelled it after the last retry failed,
@@ -173,9 +244,9 @@ function endedForNonPayment(sub: Stripe.Subscription): boolean {
   return sub.status === "canceled" && sub.cancellation_details?.reason === "payment_failed";
 }
 
-// After every sync (webhook or cron): the "didn't go through" email for a
-// newly failed renewal, and the "access ended" email when it's cancelled.
-export async function sendPaymentEmails(
+// After every sync (webhook or cron): whichever of the emails the
+// subscription's state now calls for. Each goes once.
+export async function sendBillingEmails(
   profile: Profile,
   synced: {
     subscription: Stripe.Subscription | null;
@@ -189,19 +260,64 @@ export async function sendPaymentEmails(
 
   if (synced.payment) {
     await sendOnce(synced.payment.invoiceId, "payment_failed", profile, paymentFailedEmail(profile, synced.payment, siteUrl));
-    return;
   }
 
-  if (endedForNonPayment(sub)) {
+  if (sub.status === "canceled" || sub.status === "unpaid") {
     // Only as it ends: not for a subscription that ended long ago, which a
     // later sync (or the first one after this was released) would see.
     const endedAt = (sub.ended_at ?? sub.canceled_at ?? 0) * 1000;
     const justEnded =
       synced.previousStatus === "past_due" ||
       synced.previousStatus === "active" ||
+      synced.previousStatus === "trialing" ||
       (sub.status === "canceled" && Date.now() - endedAt < 3 * DAY_MS);
-    if (justEnded) await sendOnce(sub.id, "access_ended", profile, accessEndedEmail(profile, profileStatus(sub.status), siteUrl));
+    if (!justEnded) return;
+    const email = endedForNonPayment(sub)
+      ? accessEndedEmail(profile, profileStatus(sub.status), siteUrl)
+      : cancelledEndedEmail(profile, siteUrl);
+    await sendOnce(sub.id, "access_ended", profile, email);
+    return;
   }
+
+  if (!["active", "trialing", "past_due"].includes(sub.status)) return;
+  if (sub.cancel_at_period_end || sub.cancel_at) {
+    // Each cancellation is its own (canceled_at is when it was asked for),
+    // so cancelling again after resuming sends this again. Not for one
+    // asked for days ago (already cancelling when this was released).
+    const askedAt = sub.canceled_at;
+    if (!askedAt || Date.now() - askedAt * 1000 > 3 * DAY_MS) return;
+    const details = await describeSubscription(sub);
+    if (!details.cancelAt) return;
+    await sendOnce(
+      `${sub.id}:${askedAt}`,
+      "cancel_scheduled",
+      profile,
+      cancelScheduledEmail(
+        profile,
+        { endsOn: details.cancelAt, foundingPrice: details.foundingMember ? details.prices.first : null },
+        siteUrl
+      )
+    );
+  } else {
+    // Running and not cancelling: answer any cancellation email this
+    // subscription got that hasn't had its "back on" email yet.
+    const unanswered = await unansweredCancellations(sub.id);
+    if (unanswered.length === 0) return;
+    const details = await describeSubscription(sub);
+    for (const ref of unanswered) {
+      await sendOnce(ref, "resumed", profile, resumedEmail(profile, details.nextBillingDate, siteUrl));
+    }
+  }
+}
+
+async function unansweredCancellations(subscriptionId: string): Promise<string[]> {
+  const like = encodeURIComponent(`${subscriptionId}:*`);
+  const res = await supabaseRest(`billing_emails?ref=like.${like}&kind=in.(cancel_scheduled,resumed)&select=ref,kind`, {
+    method: "GET",
+  });
+  const rows = (await res.json()) as { ref: string; kind: Kind }[];
+  const resumed = new Set(rows.filter((r) => r.kind === "resumed").map((r) => r.ref));
+  return rows.filter((r) => r.kind === "cancel_scheduled" && !resumed.has(r.ref)).map((r) => r.ref);
 }
 
 // The final reminder, from the daily cron: sent once the end is within

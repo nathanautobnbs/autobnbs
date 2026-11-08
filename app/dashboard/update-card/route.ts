@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 const PATH = "/dashboard/update-card";
 
 // The "Update your card" button in the failed payment emails
-// (lib/billing/paymentReminders.ts) and the dashboard banner.
+// (lib/billing/billingEmails.ts) and the dashboard banner.
 //
 // /dashboard/update-card: a Stripe portal link expires within minutes, so
 // the email links here instead. This makes a fresh one and opens the
