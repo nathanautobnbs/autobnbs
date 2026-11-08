@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import LegalPage, { List, Section, Strong, TextLink } from "@/components/legal/LegalPage";
 import { HOST_TOOLS_PLAN } from "@/lib/billing/plans";
-import { COMPANY } from "@/lib/legal";
+import { COMPANY, PRIVACY_LAST_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — AutoBNBs Host Tools",
@@ -27,7 +27,7 @@ const processors: { name: string; purpose: string; data: string }[] = [
   {
     name: "Resend",
     purpose: "Sending emails to you and your cleaners",
-    data: "Email addresses, names, cleaning job details and chat messages",
+    data: "Email addresses, names, cleaning job details, chat messages, and support requests with any screenshots attached",
   },
   {
     name: "Vercel",
@@ -57,6 +57,7 @@ export default function PrivacyPage() {
       eyebrow="Legal"
       title="Privacy Policy"
       current="/privacy"
+      lastUpdated={PRIVACY_LAST_UPDATED}
       intro="How we collect, use, store and protect personal information when you use AutoBNBs Host Tools, in line with the New Zealand Privacy Act 2020."
     >
       <Section title="1. Who we are">
@@ -113,6 +114,12 @@ export default function PrivacyPage() {
           <li>
             <Strong>Messages to us:</Strong> anything you send us through our contact form or by email.
           </li>
+          <li>
+            <Strong>Support requests:</Strong> the subject and message you send with the Contact support form in your
+            dashboard, and any screenshot you attach. Each request also includes your name, email address, phone
+            number, account ID and plan, so we know whose account it is about. We keep a record of when each request
+            was sent and its subject, to limit how many can be sent.
+          </li>
         </List>
       </Section>
 
@@ -133,7 +140,10 @@ export default function PrivacyPage() {
           <li>schedule cleans from your booking dates and email your cleaners;</li>
           <li>generate AI listing text, photo edits, walkthrough videos, photo advice and guest replies;</li>
           <li>track and enforce monthly usage limits;</li>
-          <li>answer your questions and provide support;</li>
+          <li>
+            answer your questions and support requests. We use the messages and screenshots you send us only to help
+            with your request and to fix the problems they report;
+          </li>
           <li>keep the Service secure, prevent misuse and fix problems;</li>
           <li>tell you about changes to the Service, your plan or these policies; and</li>
           <li>meet our legal obligations, such as keeping tax and accounting records.</li>
@@ -163,6 +173,10 @@ export default function PrivacyPage() {
           <li>
             Photos are processed to produce your results. We don&apos;t keep a permanent copy on our servers, though our
             AI providers may keep them briefly under their own terms.
+          </li>
+          <li>
+            Support requests and their screenshots are emailed to our support inbox; screenshots aren&apos;t saved in
+            our database.
           </li>
           <li>
             Some tool data and settings are kept in your own browser&apos;s storage on your device. Clearing your browser
@@ -235,6 +249,11 @@ export default function PrivacyPage() {
           <li>
             We keep billing and transaction records for seven years, as New Zealand tax law requires. Stripe keeps its
             own payment records under its own obligations.
+          </li>
+          <li>
+            We keep support requests, and any screenshots attached, for up to two years after we last reply, so we can
+            look back if the same problem comes up again. Then we delete them. You can ask us to delete them sooner.
+            The record of when each request was sent is deleted with your account.
           </li>
           <li>Technical logs are kept for a short time, usually no more than a few weeks.</li>
         </List>

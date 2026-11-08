@@ -6,7 +6,7 @@ import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
 export const runtime = "nodejs";
 
-// Account settings: "Delete my account". Body: { confirm: "DELETE" }.
+// "Delete my account", from Account settings or /subscribe. Body: { confirm: "DELETE" }.
 // Refused while a subscription is still set to renew.
 export async function POST(req: NextRequest) {
   if (!isSupabaseConfigured()) {
@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof SubscriptionStillActiveError) {
       return NextResponse.json(
         {
-          error: "Your subscription is still set to renew. Cancel it in Billing first, then come back to delete your account.",
+          error: "Your subscription is still set to renew. Cancel it first, then delete your account.",
           code: "subscription_active",
         },
         { status: 409 }

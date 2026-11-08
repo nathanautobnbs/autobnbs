@@ -18,6 +18,10 @@ export const CO_HOST_EMAIL = "autobnbshosttools@gmail.com";
 // Shown as "21 October 2026".
 export const LEGAL_LAST_UPDATED = "2026-10-21";
 
+// The Privacy Policy changed on its own (support requests). A policy
+// update like this one doesn't change TERMS_VERSION, so nobody re-accepts.
+export const PRIVACY_LAST_UPDATED = "2026-11-08";
+
 // The Terms of Service changed on their own (the founding member offer).
 export const TERMS_LAST_UPDATED = "2026-10-25";
 

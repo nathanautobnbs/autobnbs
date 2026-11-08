@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, MailCheck } from "lucide-react";
+import DeleteAccountForm, { DeleteAccountExplainer } from "@/components/account/DeleteAccountForm";
 import PasswordInput from "@/components/auth/PasswordInput";
 import { usePlan } from "@/components/dashboard/PlanContext";
 import { inputClass, labelClass, primaryButton, secondaryButton, sectionHeading } from "@/components/dashboard/cleaning/ui";
@@ -281,60 +282,25 @@ const RENEWING = ["active", "trialing", "past_due", "unpaid"];
 function DeleteCard({ account }: { account: AccountDetails }) {
   const { openBilling } = usePlan();
   const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState("");
-  const [deleting, setDeleting] = useState(false);
-  const [status, setStatus] = useState<Status>(null);
   // The server checks Stripe too; this is so the host knows before trying.
   const mustCancel = RENEWING.includes(account.subscriptionStatus) && !account.cancelAt;
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setStatus(null);
-    if (typed !== "DELETE") return setStatus({ kind: "error", text: "Type DELETE in capitals to confirm." });
-    setDeleting(true);
-    try {
-      const res = await fetch("/api/account/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: typed }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || "Couldn't delete your account.");
-      // The login no longer exists; clear this browser's session and leave.
-      await browserSupabase().auth.signOut({ scope: "local" }).catch(() => {});
-      window.location.assign("/login?deleted=1");
-    } catch (err) {
-      setStatus({ kind: "error", text: errorText(err, "Couldn't delete your account.") });
-      setDeleting(false);
-    }
-  };
+  const goToBilling = (
+    <button type="button" onClick={openBilling} className={secondaryButton}>
+      Go to Billing
+    </button>
+  );
 
   return (
     <Card title="Delete my account">
-      <div className="text-sm text-gray-600 space-y-2">
-        <p>
-          This permanently deletes your login and everything in Host Tools: properties, cleaners, cleaning jobs and
-          messages, house info, AI Guest Replies, listing drafts and usage. It can&apos;t be undone.
-        </p>
-        <p>
-          As our{" "}
-          <a href="/privacy#retention" className="underline text-gray-900">
-            Privacy Policy
-          </a>{" "}
-          explains, we keep billing and transaction records for seven years because New Zealand tax law requires it.
-          Stripe keeps its own payment records.
-        </p>
-      </div>
+      <DeleteAccountExplainer />
 
       {mustCancel ? (
         <div className="mt-4 rounded-xl border border-pink-200 bg-white px-4 py-3 text-sm text-gray-700">
           <p className="font-medium text-gray-900">Cancel your subscription first</p>
-          <p className="mt-1">
+          <p className="mt-1 mb-3">
             Your subscription is still set to renew. Cancel it in Billing, then come back here to delete your account.
           </p>
-          <button type="button" onClick={openBilling} className={`${secondaryButton} mt-3`}>
-            Go to Billing
-          </button>
+          {goToBilling}
         </div>
       ) : !open ? (
         <button
@@ -345,34 +311,7 @@ function DeleteCard({ account }: { account: AccountDetails }) {
           Delete my account
         </button>
       ) : (
-        <form onSubmit={submit} className="mt-4 max-w-md">
-          <label className="block">
-            <span className={labelClass}>
-              Type <span className="font-mono font-semibold text-gray-900">DELETE</span> to confirm
-            </span>
-            <input
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              className={inputClass}
-            />
-          </label>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="submit"
-              disabled={deleting || typed !== "DELETE"}
-              className={`${primaryButton} bg-red-700 hover:bg-red-800`}
-            >
-              {deleting ? "Deleting…" : "Permanently delete my account"}
-            </button>
-            <button type="button" onClick={() => { setOpen(false); setTyped(""); setStatus(null); }} className={secondaryButton}>
-              Cancel
-            </button>
-          </div>
-          <StatusLine status={status} />
-        </form>
+        <DeleteAccountForm onCancel={() => setOpen(false)} blockedAction={goToBilling} />
       )}
     </Card>
   );

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import AnimatedSection from "@/components/ui/AnimatedSection";
+import DeleteAccountSection from "@/components/subscribe/DeleteAccountSection";
 import SubscribeForm from "@/components/subscribe/SubscribeForm";
 import { HOST_TOOLS_PLAN, clampProperties } from "@/lib/billing/plans";
 import { isEntitled } from "@/lib/billing/status";
@@ -18,7 +19,8 @@ export const metadata: Metadata = {
 // After signing up (and whenever a logged-in host has no subscription in
 // good standing): pick the number of properties, then pay with Stripe
 // Checkout. ?properties= preselects a number; ?checkout=cancelled|pending
-// comes back from Checkout.
+// comes back from Checkout. Also where these hosts can delete their
+// account, as the dashboard (Account settings) is closed to them.
 export default async function SubscribePage({
   searchParams,
 }: {
@@ -70,6 +72,11 @@ export default async function SubscribePage({
             email={user.email}
           />
         </AnimatedSection>
+        <div className="mt-16">
+          {/* Anyone who has had a subscription may still have one renewing
+              in Stripe (e.g. unpaid); deleting asks them to cancel it. */}
+          <DeleteAccountSection canCancel={!!profile && profile.subscription_status !== "none"} />
+        </div>
       </div>
     </div>
   );
