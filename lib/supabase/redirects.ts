@@ -1,3 +1,15 @@
+import type { NextRequest } from "next/server";
+
+// The origin the visitor actually used, for redirects from route handlers.
+// req.nextUrl.origin is the address the server is bound to, so a dev server
+// started with -H 0.0.0.0 would send a phone on the LAN to http://0.0.0.0.
+export function requestOrigin(req: NextRequest): string {
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  if (!host) return req.nextUrl.origin;
+  const proto = req.headers.get("x-forwarded-proto")?.split(",")[0].trim() || req.nextUrl.protocol.replace(/:$/, "");
+  return `${proto}://${host}`;
+}
+
 // Where to send someone after logging in. Only same-site paths are
 // allowed, so a crafted ?next= link can't bounce a host to another site.
 export function safeNext(next: string | null | undefined, fallback = "/dashboard"): string {

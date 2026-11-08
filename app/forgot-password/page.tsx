@@ -8,14 +8,16 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function ForgotPasswordPage() {
+export default function ForgotPasswordPage({ searchParams }: { searchParams: { error?: string | string[] } }) {
+  // Set by /auth/callback when a reset link has expired or was already used.
+  const linkError = typeof searchParams.error === "string" ? searchParams.error : "";
   return (
     <AuthShell
       eyebrow="Host Tools"
       title="Forgot Your Password?"
       intro="Enter your email and we'll send you a link to choose a new one."
     >
-      <ForgotPasswordForm />
+      <ForgotPasswordForm initialError={linkError} />
     </AuthShell>
   );
 }

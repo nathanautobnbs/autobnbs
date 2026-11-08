@@ -7,10 +7,10 @@ import { browserSupabase } from "@/lib/supabase/browser";
 import { authCallbackUrl } from "@/lib/supabase/redirects";
 import { inputClass, labelClass, spinner, submitClass } from "./styles";
 
-export default function ForgotPasswordForm() {
+export default function ForgotPasswordForm({ initialError = "" }: { initialError?: string }) {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(initialError);
   const [sent, setSent] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {

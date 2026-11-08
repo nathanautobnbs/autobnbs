@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isEntitled } from "@/lib/billing/status";
 import { profileStatus, syncCustomer } from "@/lib/billing/stripeSync";
 import { isStripeConfigured, stripe } from "@/lib/stripe/server";
+import { requestOrigin } from "@/lib/supabase/redirects";
 import { getSignedInUser } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
 // records the subscription, but it can land a few seconds later, so this
 // syncs from Stripe too and the dashboard opens straight away.
 export async function GET(req: NextRequest) {
-  const to = (path: string) => NextResponse.redirect(new URL(path, req.nextUrl.origin));
+  const to = (path: string) => NextResponse.redirect(new URL(path, requestOrigin(req)));
   const user = await getSignedInUser();
   if (!user) return to("/login?next=/dashboard");
   const sessionId = req.nextUrl.searchParams.get("session_id") ?? "";

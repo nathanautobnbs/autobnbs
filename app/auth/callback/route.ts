@@ -2,7 +2,7 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { recordTermsAcceptance } from "@/lib/accounts/terms";
 import { TERMS_VERSION } from "@/lib/legal";
-import { safeNext } from "@/lib/supabase/redirects";
+import { requestOrigin, safeNext } from "@/lib/supabase/redirects";
 import { serverSupabase } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -15,10 +15,14 @@ const OTP_TYPES: EmailOtpType[] = ["signup", "invite", "magiclink", "recovery", 
 export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;
   const next = safeNext(params.get("next"));
+  const origin = requestOrigin(req);
+  // A reset link that fails goes back to the forgot-password page: someone
+  // who's forgotten their password can't use the log-in form.
+  const isReset = next === "/reset-password" || params.get("type") === "recovery";
   const fail = (message: string) => {
-    const login = new URL("/login", req.nextUrl.origin);
-    login.searchParams.set("error", message);
-    return NextResponse.redirect(login);
+    const to = new URL(isReset ? "/forgot-password" : "/login", origin);
+    to.searchParams.set("error", isReset ? "That reset link has expired or was already used. Send a new one below." : message);
+    return NextResponse.redirect(to);
   };
 
   const providerError = params.get("error_description") || params.get("error");
@@ -57,5 +61,5 @@ export async function GET(req: NextRequest) {
     return fail("Logging in isn't available right now.");
   }
 
-  return NextResponse.redirect(new URL(next, req.nextUrl.origin));
+  return NextResponse.redirect(new URL(next, origin));
 }
