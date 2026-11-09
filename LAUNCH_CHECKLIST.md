@@ -95,6 +95,7 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 7. [ ] `supabase/property_profiles.sql`: the property switcher, per-property listing history, photos and videos (private `property-media` bucket)
 8. [ ] `supabase/payment_reminders.sql`: the billing emails record (`billing_emails`: failed payments, cancelling, resuming, access ended) and the "update your card by" date on profiles. **Re-run it if you ran it before the cancellation emails were added.**
 9. [ ] `supabase/cleaning_reliability.sql`: cleaning settings per property, every clean stored server-side (`cleaning_jobs`, copying in existing bookings' cleans and manual cleans), and the cleaning emails/notices record (`cleaning_notices`). Run after `payment_reminders.sql`. **Re-run it after `accounts.sql` whenever you re-run that** (it replaces `owns_job()`).
+10. [ ] `supabase/image_refinery.sql`: the Image Refinery photo accuracy acknowledgement (`profiles.photo_accuracy_accepted_at`, ticked once and timestamped) and originals that can never be overwritten (only the `auto` and `ai` versions can be replaced). Run after `property_profiles.sql`. **Re-run it whenever you re-run `property_profiles.sql`** (it replaces the "Hosts replace their own photos" storage policy).
 
 If you ever re-run `cleaning_responses.sql` or `cleaning_messages.sql`, run
 `accounts.sql` again afterwards. Otherwise hosts lose access to their cleaners'

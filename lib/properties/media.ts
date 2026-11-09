@@ -24,6 +24,8 @@ export type SavedPhoto = {
   aiTidied: boolean;
   selected: PhotoVersion;
   position: number;
+  // When the row was made (ISO); only set on photos loaded from the database.
+  createdAt?: string;
 };
 
 type PhotoRow = {
@@ -36,9 +38,10 @@ type PhotoRow = {
   ai_tidied: boolean;
   selected: PhotoVersion;
   position: number;
+  created_at: string;
 };
 
-const PHOTO_COLUMNS = "id,property_id,name,original_type,has_auto,has_ai,ai_tidied,selected,position";
+const PHOTO_COLUMNS = "id,property_id,name,original_type,has_auto,has_ai,ai_tidied,selected,position,created_at";
 
 const toPhoto = (r: PhotoRow): SavedPhoto => ({
   id: r.id,
@@ -50,6 +53,7 @@ const toPhoto = (r: PhotoRow): SavedPhoto => ({
   aiTidied: r.ai_tidied,
   selected: r.selected,
   position: r.position,
+  createdAt: r.created_at,
 });
 
 const storage = () => {
@@ -86,8 +90,11 @@ export async function signedUrl(path: string, download?: string): Promise<string
   return data.signedUrl;
 }
 
-async function upload(path: string, body: Blob, contentType: string) {
-  const { error } = await storage().upload(path, body, { contentType, upsert: true, cacheControl: "3600" });
+// Edited versions can be replaced (a redone enhance); the original is
+// uploaded once and never overwritten (the storage policy refuses it too:
+// supabase/image_refinery.sql).
+async function upload(path: string, body: Blob, contentType: string, upsert = true) {
+  const { error } = await storage().upload(path, body, { contentType, upsert, cacheControl: "3600" });
   if (error) {
     console.error("Storage upload failed:", error.message);
     throw new Error(
@@ -131,7 +138,7 @@ export const propertyPhotos = {
       throw new Error("Couldn't save the photo to your account.");
     }
     try {
-      await upload(photoPath(userId, photo.propertyId, photo.id, "original"), file, photo.originalType);
+      await upload(photoPath(userId, photo.propertyId, photo.id, "original"), file, photo.originalType, false);
     } catch (err) {
       await browserSupabase().from("property_photos").delete().eq("user_id", userId).eq("id", photo.id);
       throw err;

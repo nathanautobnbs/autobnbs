@@ -13,6 +13,15 @@ export class MissingApiKeyError extends Error {}
 // The message is safe to show.
 export class BytePlusAccountError extends Error {}
 
+// BytePlus's safety filter refused the photo (or what the model made).
+// Retrying, or another model, gets the same answer.
+export class ContentFilterError extends Error {}
+// The model took too long, or the connection to BytePlus dropped.
+export class AiTimeoutError extends Error {}
+export class AiNetworkError extends Error {}
+
+const CONTENT_FILTER = /SensitiveContent|ContentFilter|Moderation|RiskControl|PolicyViolation|inappropriate/i;
+
 const ACCOUNT_ERRORS = /AuthenticationError|InvalidApiKey|ModelNotOpen|AccessDenied|AccountOverdue|Insufficient|Quota/i;
 
 function accountProblem(status: number, code: string): boolean {
@@ -34,23 +43,36 @@ export async function seedreamEdit(opts: {
   size: string;
   timeoutMs?: number;
 }): Promise<Buffer> {
-  const res = await fetch(`${ARK_BASE_URL}/images/generations`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: arkAuthHeader() },
-    signal: AbortSignal.timeout(opts.timeoutMs ?? 120_000),
-    body: JSON.stringify({
-      model: opts.model,
-      prompt: opts.prompt,
-      image: opts.imageDataUrl,
-      size: opts.size,
-      response_format: "b64_json",
-      watermark: false,
-    }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${ARK_BASE_URL}/images/generations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: arkAuthHeader() },
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 120_000),
+      body: JSON.stringify({
+        model: opts.model,
+        prompt: opts.prompt,
+        image: opts.imageDataUrl,
+        size: opts.size,
+        response_format: "b64_json",
+        watermark: false,
+      }),
+    });
+  } catch (err) {
+    if (err instanceof MissingApiKeyError) throw err;
+    if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+      throw new AiTimeoutError(`${opts.model} took longer than ${Math.round((opts.timeoutMs ?? 120_000) / 1000)}s.`);
+    }
+    throw new AiNetworkError(`Couldn't reach BytePlus: ${err instanceof Error ? err.message : err}`);
+  }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const code = String(data?.error?.code ?? "");
     const detail = `Seedream request failed (${res.status} ${code}): ${data?.error?.message ?? "no details"}`;
+    if (CONTENT_FILTER.test(`${code} ${data?.error?.message ?? ""}`)) {
+      console.warn(detail);
+      throw new ContentFilterError(detail);
+    }
     if (accountProblem(res.status, code)) {
       console.error(detail);
       throw new BytePlusAccountError(
@@ -60,6 +82,10 @@ export async function seedreamEdit(opts: {
     throw new Error(detail);
   }
   const b64 = data?.data?.[0]?.b64_json;
-  if (typeof b64 !== "string") throw new Error(data?.data?.[0]?.error?.message || "Seedream didn't return an edited photo.");
+  if (typeof b64 !== "string") {
+    const itemError = data?.data?.[0]?.error;
+    if (CONTENT_FILTER.test(`${itemError?.code ?? ""} ${itemError?.message ?? ""}`)) throw new ContentFilterError(itemError?.message ?? "Filtered.");
+    throw new Error(itemError?.message || "Seedream didn't return an edited photo.");
+  }
   return Buffer.from(b64, "base64");
 }

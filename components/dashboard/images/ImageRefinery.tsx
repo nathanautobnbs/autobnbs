@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertCircle,
   CloudOff,
@@ -10,11 +11,16 @@ import {
   Lightbulb,
   ListOrdered,
   Loader2,
+  Maximize2,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
   Star,
   Trash2,
   Wand2,
   X,
 } from "lucide-react";
+import { ACCEPT_ATTR, ACCEPTED_LABEL, MAX_FILE_MB, copyForEnhancing, isHeic, prepareFile, rejectReason } from "@/lib/images/browser";
 import { createZip } from "@/lib/images/zip";
 import { BUSY_MESSAGE, fetchWithBusyRetry } from "@/lib/ai/busy";
 import type { SchedulerProperty } from "@/lib/cleaning/types";
@@ -29,16 +35,16 @@ import { ChooseProperty } from "../PropertySwitcher";
 
 // The same cap as the database (supabase/property_profiles.sql).
 const MAX_PHOTOS = 30;
-const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
-const ACCEPTED_EXT = /\.(jpe?g|png|webp)$/i;
 const AUTO_CONCURRENCY = 3;
+// Shown under every enhanced photo.
+const CHECK_LINE = "Check this matches the real space before using it.";
 
 type Version = PhotoVersion;
 // A version of a photo: a signed link to the saved file, or a local object
 // URL with its blob. The blob is fetched when it's needed (enhancing,
 // downloading).
 type Result = { url: string; blob?: Blob };
-type StepStatus = { state: "idle" | "working" | "done" | "error"; error?: string };
+type StepStatus = { state: "idle" | "queued" | "working" | "done" | "error"; error?: string };
 
 type Photo = {
   id: string;
@@ -127,9 +133,17 @@ async function thumbnail(src: string, longEdge = 512): Promise<string> {
 
 async function postPhoto(endpoint: string, file: Blob, name: string, fields: Record<string, string> = {}): Promise<Blob> {
   const form = new FormData();
-  form.append("photo", file, name);
+  form.append("photo", await copyForEnhancing(file), name.replace(/\.[^.]+$/, "") + ".jpg");
   for (const [key, value] of Object.entries(fields)) form.append(key, value);
-  const res = await fetch(endpoint, { method: "POST", body: form });
+  let res: Response;
+  try {
+    res = await fetch(endpoint, { method: "POST", body: form });
+  } catch {
+    const err = new Error("Your connection dropped before the photo came back. Check your internet and try again.");
+    (err as Error & { code?: string }).code = "network";
+    throw err;
+  }
+  if (res.status === 413) throw new Error("This photo is too large to send. Try a smaller copy.");
   if (!res.ok) {
     const json = await res.json().catch(() => null);
     const err = new Error(json?.error || `Something went wrong (${res.status}).`);
@@ -139,28 +153,73 @@ async function postPhoto(endpoint: string, file: Blob, name: string, fields: Rec
   return res.blob();
 }
 
-const typeOf = (file: File): Photo["type"] | null =>
-  (ACCEPTED_TYPES as readonly string[]).includes(file.type)
-    ? (file.type as Photo["type"])
-    : /\.png$/i.test(file.name)
-      ? "image/png"
-      : /\.webp$/i.test(file.name)
-        ? "image/webp"
-        : ACCEPTED_EXT.test(file.name)
-          ? "image/jpeg"
-          : null;
-
 const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
 // Photos are saved per property, so with "All properties" selected the
 // tool asks which one first.
 export default function ImageRefinery({ onAddProperty }: { onAddProperty?: () => void }) {
   const { selected } = usePropertySelection();
+  // The one-time photo accuracy notice, ticked before first use.
+  const [accepted, setAccepted] = useState<"loading" | "no" | "yes" | "error">("loading");
+  useEffect(() => {
+    fetch("/api/images/accept")
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((j) => setAccepted(j.acceptedAt ? "yes" : "no"))
+      .catch(() => setAccepted("error"));
+  }, []);
+
+  if (accepted === "loading") {
+    return (
+      <p className="flex items-center gap-2 text-sm text-gray-500">
+        <Loader2 size={16} className="animate-spin" /> Loading…
+      </p>
+    );
+  }
+  if (accepted !== "yes") return <AccuracyNotice failedToLoad={accepted === "error"} onAccepted={() => setAccepted("yes")} />;
   if (!selected) return <ChooseProperty tool="Image Refinery" onAddProperty={onAddProperty} />;
-  return <PropertyImageRefinery key={selected.id} property={selected} />;
+  return <PropertyImageRefinery key={selected.id} property={selected} onAccuracyRequired={() => setAccepted("no")} />;
 }
 
-function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
+// Shown once, before the first use: the host ticks it and it's recorded on
+// their account with the time (like agreeing to the terms).
+function AccuracyNotice({ failedToLoad, onAccepted }: { failedToLoad: boolean; onAccepted: () => void }) {
+  const [ticked, setTicked] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(failedToLoad ? "Couldn't check whether you've seen this before. Tick it to continue." : null);
+  const accept = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/images/accept", { method: "POST" });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "Couldn't save that. Please try again.");
+      onAccepted();
+    } catch (err) {
+      setError(errorText(err, "Couldn't save that. Please try again."));
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="glass-card rounded-2xl p-6 max-w-2xl">
+      <h3 className={`${sectionHeading} flex items-center gap-2`}>
+        <ShieldCheck size={20} /> Before you enhance photos
+      </h3>
+      <p className="mt-3 text-sm text-gray-800 leading-relaxed">
+        Edited photos must accurately show the property. Airbnb requires listing photos to represent the space truthfully.
+        Don&apos;t use edits that hide damage or add features that aren&apos;t there.
+      </p>
+      <label className="mt-4 flex items-start gap-2.5 text-sm text-gray-900 cursor-pointer select-none">
+        <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} className="mt-0.5 w-4 h-4 accent-gray-900" />
+        <span>I understand, and I&apos;ll check every edited photo matches the real space before I use it.</span>
+      </label>
+      {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
+      <button type="button" onClick={accept} disabled={!ticked || saving} className={`${primaryButton} mt-4`}>
+        {saving ? <Loader2 size={16} className="animate-spin" /> : null} Continue
+      </button>
+    </div>
+  );
+}
+
+function PropertyImageRefinery({ property, onAccuracyRequired }: { property: SchedulerProperty; onAccuracyRequired: () => void }) {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -174,6 +233,14 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
   const [zipping, setZipping] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  // "AI enhance all": the confirmation (how many it uses, how many are
+  // left), then the queue's progress.
+  const [confirmAiAll, setConfirmAiAll] = useState(false);
+  const [aiQueue, setAiQueue] = useState<{ total: number; finished: number } | null>(null);
+  const stopQueue = useRef(false);
+  // The photo open full size.
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [converting, setConverting] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const photosRef = useRef(photos);
   photosRef.current = photos;
@@ -188,6 +255,16 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
         const userId = await currentUserId();
         const pathOf = (p: SavedPhoto, v: Version) => photoPath(userId, p.propertyId, p.id, v);
         if (cancelled) return;
+        // A row whose original never reached storage (the upload, and then
+        // removing the row, both failed, e.g. the connection dropped) is
+        // removed once it's clearly not still uploading, so it doesn't count
+        // towards the photo limit.
+        const stale = Date.now() - 15 * 60 * 1000;
+        for (const p of saved) {
+          if (!urls[pathOf(p, "original")] && p.createdAt && Date.parse(p.createdAt) < stale) {
+            propertyPhotos.remove(p).catch(() => undefined);
+          }
+        }
         setPhotos((current) => [
           ...saved
             // A row whose original never made it to storage is skipped.
@@ -244,28 +321,66 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
   const saveFailed = (id: string, err: unknown) =>
     patch(id, { saveError: errorText(err, "Couldn't save this change to your account.") });
 
+  // A photo whose first save failed (e.g. the connection dropped): save it again.
+  const retrySave = async (id: string) => {
+    const index = photosRef.current.findIndex((p) => p.id === id);
+    const p = photosRef.current[index];
+    if (!p || p.saved !== "error" || !p.original.blob) return;
+    patch(id, { saved: "saving", saveError: undefined });
+    try {
+      await propertyPhotos.create(
+        { id: p.id, propertyId: property.id, name: p.name, originalType: p.type, position: index },
+        p.original.blob
+      );
+      patch(id, { saved: "saved" });
+    } catch (err) {
+      patch(id, { saved: "error", saveError: errorText(err, "Couldn't save this photo to your account.") });
+    }
+  };
+
   const persistOrder = (list: Photo[]) => {
     const ids = list.filter((p) => p.saved === "saved").map((p) => p.id);
     propertyPhotos.reorder(ids).catch((err) => setNotice(errorText(err, "Couldn't save the photo order.")));
   };
 
-  const addFiles = (files: FileList | File[]) => {
+  // Checks every file before anything is uploaded (type and size), converts
+  // HEIC to JPEG in the browser, then saves them one after another so they
+  // keep their order.
+  const addFiles = async (files: FileList | File[]) => {
     const all = Array.from(files);
-    const valid = all.filter((f) => typeOf(f));
+    const rejected = all.map((f) => rejectReason(f)).filter((r): r is string => !!r);
+    const valid = all.filter((f) => !rejectReason(f));
     const room = MAX_PHOTOS - photosRef.current.length;
-    const added = valid.slice(0, Math.max(0, room));
+    const chosen = valid.slice(0, Math.max(0, room));
     const messages: string[] = [];
-    if (valid.length < all.length) messages.push(`${all.length - valid.length} file(s) skipped: only JPG, PNG and WebP photos are supported.`);
-    if (valid.length > added.length) messages.push(`A property can have up to ${MAX_PHOTOS} photos, so ${valid.length - added.length} weren't added.`);
+    if (rejected.length) messages.push(`Not added: ${rejected.join("; ")}.`);
+    if (valid.length > chosen.length) messages.push(`A property can have up to ${MAX_PHOTOS} photos, so ${valid.length - chosen.length} weren't added.`);
     setNotice(messages.join(" ") || null);
-    if (added.length === 0) return;
+    if (chosen.length === 0) return;
+
+    const heic = chosen.filter(isHeic).length;
+    if (heic) setConverting(heic);
+    const prepared: { file: File; blob: Blob; type: Photo["type"] }[] = [];
+    for (const file of chosen) {
+      try {
+        const { blob, type } = await prepareFile(file);
+        prepared.push({ file, blob, type });
+      } catch (err) {
+        messages.push(errorText(err, `${file.name} couldn't be read.`));
+      } finally {
+        if (isHeic(file)) setConverting((n) => Math.max(0, n - 1));
+      }
+    }
+    setNotice(messages.join(" ") || null);
+    if (prepared.length === 0) return;
+
     const start = photosRef.current.length;
-    const fresh = added.map(
-      (file): Photo => ({
+    const fresh = prepared.map(
+      ({ file, blob, type }): Photo => ({
         id: crypto.randomUUID(),
         name: file.name,
-        type: typeOf(file)!,
-        original: { url: URL.createObjectURL(file), blob: file },
+        type,
+        original: { url: URL.createObjectURL(blob), blob },
         autoStatus: { state: "idle" },
         aiStatus: { state: "idle" },
         tidy: false,
@@ -275,21 +390,18 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
     );
     setPhotos((list) => [...list, ...fresh]);
     setAdvice(null); // the old advice no longer covers every photo
-    // Saved one after another, so they keep their order.
-    (async () => {
-      for (let i = 0; i < fresh.length; i++) {
-        const p = fresh[i];
-        try {
-          await propertyPhotos.create(
-            { id: p.id, propertyId: property.id, name: p.name, originalType: p.type, position: start + i },
-            p.original.blob!
-          );
-          patch(p.id, { saved: "saved" });
-        } catch (err) {
-          patch(p.id, { saved: "error", saveError: errorText(err, "Couldn't save this photo to your account.") });
-        }
+    for (let i = 0; i < fresh.length; i++) {
+      const p = fresh[i];
+      try {
+        await propertyPhotos.create(
+          { id: p.id, propertyId: property.id, name: p.name, originalType: p.type, position: start + i },
+          p.original.blob!
+        );
+        patch(p.id, { saved: "saved" });
+      } catch (err) {
+        patch(p.id, { saved: "error", saveError: errorText(err, "Couldn't save this photo to your account.") });
       }
-    })();
+    }
   };
 
   const removePhoto = async (id: string) => {
@@ -349,7 +461,8 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
           .catch((err) => saveFailed(photo.id, err));
       }
     } catch (err) {
-      patch(photo.id, { autoStatus: { state: "error", error: errorText(err, "Couldn't enhance.") } });
+      if ((err as Error & { code?: string }).code === "accuracy_required") return onAccuracyRequired();
+      patch(photo.id, { autoStatus: { state: "error", error: errorText(err, "Couldn't enhance this photo. Please try again.") } });
     }
   };
 
@@ -368,7 +481,8 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
 
   // ---------- AI enhance (optional, per photo) ----------
 
-  const aiEnhance = async (photo: Photo) => {
+  // Returns false when the queue should stop (limit reached, account problem).
+  const aiEnhance = async (photo: Photo): Promise<boolean> => {
     const tidied = photo.tidy;
     patch(photo.id, { aiStatus: { state: "working" } });
     try {
@@ -384,20 +498,54 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
           .saveVersion({ id: photo.id, propertyId: property.id }, "ai", blob, tidied)
           .catch((err) => saveFailed(photo.id, err));
       }
+      return true;
     } catch (err) {
       const code = (err as Error & { code?: string }).code;
-      const message = errorText(err, "AI enhance failed.");
+      const message = errorText(err, "AI enhance didn't work. Please try again.");
+      if (code === "accuracy_required") {
+        onAccuracyRequired();
+        return false;
+      }
       // Account problems and the monthly limit affect every photo, so say
       // it once at the top.
       if (code === "byteplus_account" || code === "byteplus_missing" || code === "usage_limit") {
         setAiNotice(message);
         patch(photo.id, { aiStatus: { state: "idle" } });
-      } else {
-        patch(photo.id, { aiStatus: { state: "error", error: message } });
+        return false;
       }
+      patch(photo.id, { aiStatus: { state: "error", error: message } });
+      return true;
     } finally {
       aiUsage.refresh();
     }
+  };
+
+  // ---------- AI enhance all (a queue, one photo at a time) ----------
+
+  const aiCandidates = () => photosRef.current.filter((p) => !p.ai && p.aiStatus.state !== "working");
+  const aiLeft = aiUsage.usage ? Math.max(0, Math.floor(aiUsage.usage.remaining)) : null;
+
+  const aiEnhanceAll = async () => {
+    setConfirmAiAll(false);
+    const left = aiLeft ?? Infinity;
+    const queue = aiCandidates().slice(0, left === Infinity ? undefined : left);
+    if (queue.length === 0) return;
+    stopQueue.current = false;
+    for (const p of queue) patch(p.id, { aiStatus: { state: "queued" } });
+    setAiQueue({ total: queue.length, finished: 0 });
+    for (let i = 0; i < queue.length; i++) {
+      const current = photosRef.current.find((p) => p.id === queue[i].id);
+      if (!current || stopQueue.current) break;
+      const keepGoing = await aiEnhance(current);
+      setAiQueue({ total: queue.length, finished: i + 1 });
+      if (!keepGoing) break;
+    }
+    // Anything not reached goes back to how it was.
+    for (const p of queue) {
+      const now = photosRef.current.find((x) => x.id === p.id);
+      if (now?.aiStatus.state === "queued") patch(p.id, { aiStatus: { state: "idle" } });
+    }
+    setAiQueue(null);
   };
 
   // ---------- Photo advice ----------
@@ -503,7 +651,7 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
           <div>
             <h3 className={sectionHeading}>Listing photos</h3>
             <p className="text-xs text-gray-500 mt-0.5">
-              {propertyLabel(property)} · {photos.length}/{MAX_PHOTOS} photos · JPG, PNG or WebP · saved to this property
+              {propertyLabel(property)} · {photos.length}/{MAX_PHOTOS} photos · saved to this property
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -511,7 +659,7 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
               ref={fileInput}
               type="file"
               multiple
-              accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+              accept={ACCEPT_ATTR}
               className="sr-only"
               onChange={(e) => {
                 if (e.target.files) addFiles(e.target.files);
@@ -552,6 +700,15 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
                   ? "All photos enhanced"
                   : `Auto enhance all (${photos.length - done})`}
             </button>
+            <button
+              type="button"
+              onClick={() => (aiQueue ? (stopQueue.current = true) : setConfirmAiAll(true))}
+              disabled={!aiQueue && (aiCandidates().length === 0 || aiUsage.limitReached)}
+              className={secondaryButton}
+            >
+              {aiQueue ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+              {aiQueue ? `AI enhancing ${Math.min(aiQueue.finished + 1, aiQueue.total)}/${aiQueue.total}… (stop after this one)` : `AI enhance all (${aiCandidates().length})`}
+            </button>
             <button type="button" onClick={getAdvice} disabled={photos.length < 2 || adviceState.state === "working"} className={secondaryButton}>
               {adviceState.state === "working" ? <Loader2 size={15} className="animate-spin" /> : <Lightbulb size={15} />}
               {adviceBusy ? BUSY_MESSAGE : "Get photo advice"}
@@ -562,6 +719,38 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
             </button>
             <span className="text-xs text-gray-500 w-full sm:w-auto sm:ml-1">Auto enhance is free and doesn&apos;t use AI.</span>
             <UsageBadge usage={aiUsage.usage} className="w-full" />
+          </div>
+        )}
+
+        {confirmAiAll && (
+          <div className="mt-4 rounded-xl bg-gold-600/40 border border-pink-200 p-4 text-sm text-gray-800">
+            {(() => {
+              const n = aiCandidates().length;
+              const left = aiLeft;
+              const runs = left === null ? n : Math.min(n, left);
+              const tidy = aiCandidates().slice(0, runs).filter((p) => p.tidy).length;
+              return (
+                <>
+                  <p>
+                    This will AI enhance <strong>{runs}</strong> photo{runs === 1 ? "" : "s"}, one at a time
+                    {tidy ? ` (${tidy} with Tidy up, about 2 minutes each)` : ""}, using {runs} of your AI enhances.
+                    {left !== null && <> You have <strong>{left}</strong> left this month.</>}
+                  </p>
+                  {left !== null && n > left && (
+                    <p className="mt-1 text-red-700">Only the first {left} will be enhanced. The rest stay as they are.</p>
+                  )}
+                  <p className="mt-1 text-gray-600">A photo that fails doesn&apos;t use one. {CHECK_LINE}</p>
+                  <div className="mt-3 flex gap-2">
+                    <button type="button" onClick={aiEnhanceAll} disabled={runs === 0} className={primaryButton}>
+                      <Sparkles size={15} /> Start ({runs})
+                    </button>
+                    <button type="button" onClick={() => setConfirmAiAll(false)} className={secondaryButton}>
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         )}
 
@@ -579,8 +768,21 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
               <ImagePlus size={28} className="mx-auto mb-2 text-gray-400" />
               <span className="block text-sm font-semibold text-gray-900">Drop up to {MAX_PHOTOS} listing photos here</span>
               <span className="block text-xs text-gray-500 mt-1">or click to browse. They&apos;re saved to this property.</span>
+              <span className="block text-xs text-gray-500 mt-1">
+                {ACCEPTED_LABEL} · up to {MAX_FILE_MB} MB each
+              </span>
             </button>
           )
+        )}
+        {photos.length > 0 && (
+          <p className="mt-2 text-xs text-gray-500">
+            {ACCEPTED_LABEL} · up to {MAX_FILE_MB} MB each · several at once
+          </p>
+        )}
+        {converting > 0 && (
+          <p className="mt-3 flex items-center gap-2 text-sm text-gray-600">
+            <Loader2 size={15} className="animate-spin" /> Converting {converting} HEIC photo{converting === 1 ? "" : "s"}…
+          </p>
         )}
         {loadError && <p className="mt-3 text-sm text-red-700">{loadError}</p>}
         {notice && <p className="mt-3 text-sm text-red-700">{notice}</p>}
@@ -643,17 +845,24 @@ function PropertyImageRefinery({ property }: { property: SchedulerProperty }) {
               isCover={advice ? advice.coverId === photo.id : index === 0}
               onSelect={(v) => selectVersion(photo, v)}
               onAutoEnhance={() => autoEnhanceOne(photo)}
-              onAiEnhance={() => aiEnhance(photo)}
+              onAiEnhance={() => void aiEnhance(photo)}
+              onView={() => setViewing(photo.id)}
               onTidyChange={(tidy) => patch(photo.id, { tidy })}
               aiLimitReached={aiUsage.limitReached}
               onRemove={() => removePhoto(photo.id)}
+              onRetrySave={() => void retrySave(photo.id)}
               onDownload={() => downloadOne(photo)}
               onMakeCover={index > 0 ? () => makeCover(photo.id) : undefined}
-              busy={autoRunning}
+              busy={autoRunning || !!aiQueue}
             />
           ))}
         </ul>
       )}
+
+      {(() => {
+        const photo = viewing ? photos.find((p) => p.id === viewing) : undefined;
+        return photo ? <FullSize photo={photo} onClose={() => setViewing(null)} /> : null;
+      })()}
     </div>
   );
 }
@@ -667,11 +876,14 @@ function PhotoCard({
   onAiEnhance,
   onTidyChange,
   onRemove,
+  onRetrySave,
   onDownload,
   onMakeCover,
+  onView,
   busy,
   aiLimitReached,
 }: {
+  onView: () => void;
   photo: Photo;
   index: number;
   isCover: boolean;
@@ -680,6 +892,7 @@ function PhotoCard({
   onAiEnhance: () => void;
   onTidyChange: (tidy: boolean) => void;
   onRemove: () => void;
+  onRetrySave: () => void;
   onDownload: () => void;
   onMakeCover?: () => void;
   busy: boolean;
@@ -688,7 +901,9 @@ function PhotoCard({
   const versions: Version[] = ["original", ...(photo.auto ? (["auto"] as const) : []), ...(photo.ai ? (["ai"] as const) : [])];
   const after = photo.selected === "ai" ? photo.ai : photo.selected === "auto" ? photo.auto : undefined;
   const working = photo.autoStatus.state === "working" || photo.aiStatus.state === "working";
-  const error = photo.aiStatus.error ?? photo.autoStatus.error;
+  const queued = photo.aiStatus.state === "queued";
+  const aiError = photo.aiStatus.state === "error" ? photo.aiStatus.error : undefined;
+  const autoError = photo.autoStatus.state === "error" ? photo.autoStatus.error : undefined;
 
   return (
     <li className="glass-card rounded-2xl overflow-hidden flex flex-col">
@@ -704,6 +919,19 @@ function PhotoCard({
         <span className="absolute bottom-2 left-2 w-7 h-7 rounded-full bg-gray-900 text-white text-xs font-bold flex items-center justify-center pointer-events-none">
           {index + 1}
         </span>
+        <button
+          type="button"
+          onClick={onView}
+          aria-label={`View ${photo.name} full size`}
+          className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-gray-900/70 hover:bg-gray-900 text-white text-[11px] font-display font-semibold px-2.5 py-1"
+        >
+          <Maximize2 size={11} /> Full size
+        </button>
+        {queued && !working && (
+          <span className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-gray-900/70 text-white text-[11px] font-display font-semibold px-2.5 py-1 pointer-events-none">
+            Waiting in queue
+          </span>
+        )}
         {isCover && (
           <span className="absolute bottom-2 left-11 inline-flex items-center gap-1 rounded-full bg-amber-400 text-gray-900 text-[11px] font-display font-bold px-2.5 py-1 pointer-events-none">
             <Star size={11} /> Cover
@@ -734,7 +962,12 @@ function PhotoCard({
         )}
         {photo.saveError && (
           <p className="flex items-start gap-1.5 text-xs text-red-700">
-            <CloudOff size={13} className="shrink-0 mt-px" /> {photo.saveError}
+            <CloudOff size={13} className="shrink-0 mt-px" /> <span className="flex-1">{photo.saveError}</span>
+            {photo.saved === "error" && (
+              <button type="button" onClick={onRetrySave} className={`${smallButton} shrink-0 bg-red-600 text-white hover:bg-red-700`}>
+                <RotateCcw size={12} /> Try again
+              </button>
+            )}
           </p>
         )}
 
@@ -766,15 +999,26 @@ function PhotoCard({
             className="mt-px accent-gray-900"
           />
           <span>
-            <span className="font-semibold text-gray-900">Tidy up</span> with AI enhance: removes people and loose clutter
-            (blankets, clothes, bags, bottles, cables). Check the result before using it.
+            <span className="font-semibold text-gray-900">Tidy up</span> with AI enhance: removes people and loose, movable clutter
+            (personal items, bags, cords, dishes, laundry, rubbish). It never hides damage or wear. Check the result before using it.
           </span>
         </label>
 
-        {error && (
-          <p className="flex items-start gap-1.5 text-xs text-red-700">
-            <AlertCircle size={13} className="shrink-0 mt-px" /> {error}
-          </p>
+        {after && <p className="text-xs text-gray-600">{CHECK_LINE}</p>}
+
+        {(aiError || autoError) && (
+          <div className="flex items-start gap-1.5 text-xs text-red-700">
+            <AlertCircle size={13} className="shrink-0 mt-px" />
+            <span className="flex-1">{aiError ?? autoError}</span>
+            <button
+              type="button"
+              onClick={aiError ? onAiEnhance : onAutoEnhance}
+              disabled={working || busy || (!!aiError && aiLimitReached)}
+              className={`${smallButton} shrink-0 bg-red-600 text-white hover:bg-red-700`}
+            >
+              <RotateCcw size={12} /> Try again
+            </button>
+          </div>
         )}
 
         <div className="mt-auto flex flex-wrap gap-2">
@@ -786,7 +1030,7 @@ function PhotoCard({
           <button
             type="button"
             onClick={onAiEnhance}
-            disabled={working || aiLimitReached}
+            disabled={working || queued || busy || aiLimitReached}
             title={aiLimitReached ? "You've used all your AI enhances this month." : undefined}
             className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}>
             <Wand2 size={13} /> {photo.ai ? "Redo AI enhance" : "AI enhance"}
@@ -802,5 +1046,59 @@ function PhotoCard({
         </div>
       </div>
     </li>
+  );
+}
+
+// One photo full size, with a toggle between the original and the version
+// chosen on its card.
+function FullSize({ photo, onClose }: { photo: Photo; onClose: () => void }) {
+  const edited = photo.selected !== "original" ? resultFor(photo, photo.selected) : undefined;
+  const [show, setShow] = useState<"edited" | "original">(edited ? "edited" : "original");
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    // The page behind doesn't scroll while the photo is open.
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [onClose]);
+  const src = show === "edited" && edited ? edited.url : photo.original.url;
+  // On <body>, so nothing on the page (the site header) can sit above it.
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={`${photo.name}, full size`} className="fixed inset-0 z-[100] bg-gray-950 flex flex-col">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 text-white">
+        <p className="text-sm font-semibold truncate">{photo.name}</p>
+        <div className="flex items-center gap-2">
+          {edited && (
+            <div className="inline-flex rounded-full bg-white/10 p-1" role="radiogroup" aria-label="Version to view">
+              {(["original", "edited"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={show === v}
+                  onClick={() => setShow(v)}
+                  className={`px-3 py-1 rounded-full text-xs font-display font-semibold ${show === v ? "bg-white text-gray-900" : "text-white/80 hover:text-white"}`}
+                >
+                  {v === "original" ? "Original" : versionLabel(photo, photo.selected)}
+                </button>
+              ))}
+            </div>
+          )}
+          <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-white/10">
+            <X size={20} />
+          </button>
+        </div>
+      </div>
+      <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-2">
+        {/* eslint-disable-next-line @next/next/no-img-element -- object URL or signed storage link */}
+        <img src={src} alt={`${photo.name}, ${show}`} className="max-w-full max-h-full object-contain" />
+      </div>
+      {edited && <p className="px-4 pb-4 text-center text-xs text-white/70">{CHECK_LINE}</p>}
+    </div>,
+    document.body
   );
 }

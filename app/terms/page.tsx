@@ -232,9 +232,9 @@ export default function TermsPage() {
         <p>
           <Strong>Photos must accurately represent your property.</Strong> Airbnb requires listing photos to show the
           property as it really is. Don&apos;t use AI enhance or Tidy up to add things that aren&apos;t there, remove
-          permanent features or damage, change the view, or otherwise make a space look different from what guests
+          permanent features or damage, change the view, make a room look larger, or otherwise make a space look different from what guests
           will find. Use the results to improve lighting, clarity and presentation, and compare every edited photo with
-          the original before you use it.
+          the original before you use it. You are responsible for making sure your listing photos accurately show the property.
         </p>
         <p>
           AI output is provided as-is. We don&apos;t promise that it will be accurate, complete, original or suitable

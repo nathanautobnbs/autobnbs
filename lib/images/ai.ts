@@ -3,55 +3,56 @@
 // Gateway.
 
 import sharp from "sharp";
-import { BytePlusAccountError, MissingApiKeyError, seedreamEdit } from "@/lib/ai/byteplus";
+import { BytePlusAccountError, ContentFilterError, MissingApiKeyError, seedreamEdit } from "@/lib/ai/byteplus";
 import { generateJson, type ContentPart } from "@/lib/ai/gateway";
 import { AI_MODELS } from "@/lib/ai/models";
 import { MAX_LONG_EDGE, toDataUrl } from "./enhance";
 
 // Accuracy is non-negotiable: Airbnb requires photos to reflect the real
-// property. The model gives the photo a professional real estate look and,
-// only when the host asks to tidy up, removes temporary clutter and people.
+// property. AI enhance changes lighting, colour, sharpness and white balance
+// only; Tidy up also removes loose, movable clutter. Every prompt carries
+// HONESTY_RULES, and nothing else in a prompt may ask for more.
+
+// Applies to every edit, word for word.
+export const HONESTY_RULES = `Honesty rules (these override everything else):
+- Keep the room's layout, walls, windows, flooring, fixtures, furniture, views and size exactly as they are.
+- Do not remove or hide permanent damage, stains, cracks, wear or marks on walls, floors, ceilings, benchtops or fixtures. Keep every scuff, chip, stain and worn patch exactly as visible as it is in the original.
+- Do not add objects, furniture, decor or features that aren't there.
+- Do not change the view out the windows, or what is reflected in them.
+- Do not turn on lights that are off, or add glows, light beams, sunlight or light sources that aren't in the original.
+- Do not make rooms look larger: no wider lens, no stretching, no moving walls or the camera.
+- Do not change any sign, label or piece of text.`;
+
 const EDIT_LOOK = `You are a professional real estate photo editor retouching a photo of a real property for its Airbnb listing. The edited photo must show exactly the same place, as it really is.
 
-Edit it to a professional real estate photography standard:
-- Bright, evenly exposed HDR-style lighting: lift the shadows and dark corners, recover blown highlights, no dark patches or harsh contrast.
-- Crisp, clean white balance with slightly warm tones: whites look white, and wood, stone and fabrics keep their true colours.
-- Natural, vibrant colour: richer but realistic, never oversaturated.
-- Sharper detail and clarity, with gentle noise reduction.
-- Straight verticals: walls, door frames, cabinets and window frames vertical, and the horizon level.
-- Window pull: where a window is blown out to white, bring back the real outside view from the photo and balance it with the room. Never invent a view: if the window is dark (at night) or the view can't be seen, leave it as it is.
-The result should look clearly brighter, cleaner and more inviting than the original, like a professionally shot listing photo, while staying realistic.`;
-
-const KEEP_RULES = `- Do NOT change any sign, label or piece of text: keep it letter for letter.
-- Do NOT change the view through windows, the sky, the landscape, the weather or the time of day.
-- Do NOT change walls, floors, ceilings, materials, finishes or the colour of any surface beyond correcting white balance.
-- Do NOT change the room layout, architecture, room size or camera position.
-- Do NOT add virtual staging, extra lights, turn on lights that are off, or add fires, screen content, reflections or decorations.
-- Do NOT change the framing or aspect ratio, except the minimal crop needed to straighten lines.`;
+Adjust only lighting, colour, sharpness and white balance:
+- Lighting: even, natural exposure. Lift shadows and dark corners and recover bright highlights, without harsh contrast.
+- White balance: whites look white, and wood, stone and fabrics keep their true colours.
+- Colour: natural and slightly richer, never oversaturated.
+- Sharpness: crisper detail with gentle noise reduction.
+Nothing else may change: same framing, same objects, same surfaces in the same condition.`;
 
 export const EDIT_INSTRUCTIONS = `${EDIT_LOOK}
 
-Strictly forbidden:
-- Do NOT add, remove, move, replace, resize or restyle any object, furniture, decor, fixture, appliance, plant, artwork, person, animal or text.
-${KEEP_RULES}
+${HONESTY_RULES}
+- Do not add, remove, move, replace, resize or restyle anything at all.
+- Do not add fires, screen content, reflections or decorations.
 
-When in doubt, change less. The result must look like the same photograph, professionally edited. Return only the edited photo.`;
+When in doubt, change less. The result must look like the same photograph with better light and colour. Return only the edited photo.`;
 
 export const TIDY_INSTRUCTIONS = `${EDIT_LOOK}
 
-Also tidy up the room:
-- Remove every person.
-- Remove temporary clutter: blankets and throws left lying around, clothes, shoes, bags, bottles, cans, cups and dishes left out, food packaging, boxes, cables and chargers, phones, papers, toys and other loose personal items.
-- Fill each removed area with what is naturally behind it (the continuing sofa, chair, bench top, floor or wall), matching the surrounding material and lighting exactly. Never put anything new there: no cushions, throws, decor or objects.
+Also tidy up, removing only loose, movable clutter:
+- personal items (phones, wallets, keys, toiletries, papers, toys, clothes and shoes), bags, cords and chargers, dishes, cups and bottles left out, laundry, and rubbish or food packaging;
+- any people.
+Fill each removed area with what is naturally behind it (the same sofa, bench top, floor or wall), matching the surrounding material, condition and lighting exactly, including any marks or wear on it. Never put anything new there.
 
-Keep exactly as they are, in the same place: all furniture (sofas, chairs, stools, tables, beds), all appliances including bench-top ones (coffee machines, kettles, toasters, microwaves), fixtures and fittings (lights, heat pumps, taps, switches, power points), built-in features, and decor that belongs to the property: artwork, cushions and pillows, rugs and mats, plants, vases and flowers, fruit bowls, platters, boards, chopping boards and ornaments. Keep walls, floors, ceilings, windows and views. Keep every sign and piece of text letter for letter. If you are unsure whether something is clutter or part of the property, keep it.
+Keep everything else exactly where it is: furniture, appliances (including bench-top ones), fixtures and fittings, built-in features, and the property's own decor and soft furnishings (artwork, cushions, throws and blankets on furniture, rugs, plants, vases, bowls, boards and ornaments). If you are unsure whether something is clutter or part of the property, keep it.
 
-Strictly forbidden:
-- Apart from removing the people and clutter above, do NOT add, remove, move, replace, resize or restyle any object, furniture, decor, fixture, appliance, plant, artwork, animal or text.
-- The lighting, colour and clarity edits above still apply in full.
-${KEEP_RULES}
+${HONESTY_RULES}
+- Apart from removing the clutter and people above, do not add, remove, move, replace, resize or restyle anything.
 
-The result must look like the same photograph of the same room, professionally edited and tidied. Return only the edited photo.`;
+The result must look like the same photograph of the same room, with better light and the loose clutter gone. Return only the edited photo.`;
 
 export class AiEditRejectedError extends Error {}
 
@@ -81,7 +82,7 @@ async function editPhoto(imageDataUrl: string, size: string, tidy: boolean): Pro
   try {
     return await edit(AI_MODELS.imageEdit, FLASH_TIMEOUT_MS);
   } catch (err) {
-    if (err instanceof BytePlusAccountError || err instanceof MissingApiKeyError) throw err;
+    if (err instanceof BytePlusAccountError || err instanceof MissingApiKeyError || err instanceof ContentFilterError) throw err;
     console.warn(`AI enhance: ${AI_MODELS.imageEdit} failed, trying ${AI_MODELS.imageEditFallback}:`, err);
     return edit(AI_MODELS.imageEditFallback, PRO_TIMEOUT_MS);
   }

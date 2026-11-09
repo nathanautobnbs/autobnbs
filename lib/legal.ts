@@ -22,8 +22,9 @@ export const LEGAL_LAST_UPDATED = "2026-10-21";
 // update like this one doesn't change TERMS_VERSION, so nobody re-accepts.
 export const PRIVACY_LAST_UPDATED = "2026-11-08";
 
-// The Terms of Service changed on their own (the founding member offer).
-export const TERMS_LAST_UPDATED = "2026-10-25";
+// The Terms of Service changed on their own (photo accuracy wording in
+// section 11: a clarification, so TERMS_VERSION stays the same).
+export const TERMS_LAST_UPDATED = "2026-11-09";
 
 // The Terms and Privacy Policy a host agrees to at sign-up, saved on their
 // profile (terms_version) with the time they agreed. Change it when those
