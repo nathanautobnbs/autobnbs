@@ -15,18 +15,21 @@ import {
   Send,
   Sparkles,
   Trash2,
+  UserPlus,
   X,
+  Zap,
 } from "lucide-react";
 import type {
   Cleaner,
   CleanerResponse,
   CleaningJob,
-  JobStatus,
   ManualJob,
   SchedulerProperty,
   Stay,
   UnreadSummary,
 } from "@/lib/cleaning/types";
+import { conflictsFor } from "@/lib/cleaning/jobs";
+import { formatDuration } from "./PropertySettings";
 import {
   addDays,
   daysBetween,
@@ -41,26 +44,42 @@ import {
 } from "@/lib/cleaning/dates";
 import ManualJobForm from "./ManualJobForm";
 import { useCleanerResponses } from "./useCleanerResponses";
-import { iconButton, secondaryButton, smallButton, sectionHeading } from "./ui";
+import { iconButton, inputClass, secondaryButton, smallButton, sectionHeading } from "./ui";
 
 const UPCOMING_DAYS = 30;
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export type SendState = { status: "sending" | "error"; error?: string };
 
+export type JobPatch = {
+  date?: string;
+  time?: string | null;
+  durationMinutes?: number | null;
+  cleanerId?: string | null;
+  note?: string;
+};
+
 type JobActions = {
   properties: Record<string, SchedulerProperty>;
   cleaners: Record<string, Cleaner>;
-  statuses: Record<string, JobStatus>;
   responses: Record<string, CleanerResponse>; // latest cleaner response by job id
   unread: Record<string, UnreadSummary>; // unread cleaner messages by job id
   onMessage: (job: CleaningJob) => void; // opens the chat
   send: Record<string, SendState>;
   hostReady: boolean; // host details filled in, so jobs can be sent
+  // Same cleaner, same time, another property: by job id.
+  conflicts: Record<string, CleaningJob[]>;
+  // Jobs whose booking overlaps another stay (a likely double booking).
+  doubleBooked: Set<string>;
+  allJobs: CleaningJob[];
+  // The job whose editor is open (from an alert), if any.
+  editingJobId: string | null;
+  setEditingJobId: (id: string | null) => void;
   onToggleDone: (job: CleaningJob) => void;
   onSend: (job: CleaningJob) => void;
-  onEdit: (job: CleaningJob) => void;
-  onDelete: (job: CleaningJob) => Promise<void>;
+  onSendTo: (job: CleaningJob, cleanerId: string) => void; // the backup cleaner
+  onCancel: (job: CleaningJob) => Promise<void>;
+  onUpdate: (job: CleaningJob, patch: JobPatch) => Promise<void>;
 };
 
 function turnoverLabel(job: CleaningJob): string {
@@ -72,22 +91,18 @@ function turnoverLabel(job: CleaningJob): string {
 export default function JobsPanel({
   jobs,
   stays,
-  manualJobs,
   onSaveManual,
-  onDeleteManual,
   onSaveAndSendManual,
   ...actions
 }: {
   jobs: CleaningJob[];
   stays: Stay[];
-  manualJobs: ManualJob[];
   onSaveManual: (job: ManualJob) => Promise<void>;
-  onDeleteManual: (id: string) => Promise<void>;
   onSaveAndSendManual: (job: ManualJob) => Promise<boolean>;
-} & Omit<JobActions, "onEdit" | "onDelete" | "responses">) {
+} & Omit<JobActions, "responses" | "allJobs">) {
   const [view, setView] = useState<"list" | "calendar">("list");
-  // null = closed, "new" = scheduling, otherwise the job being edited.
-  const [editing, setEditing] = useState<ManualJob | "new" | null>(null);
+  // null = closed, "new" = scheduling a clean.
+  const [editing, setEditing] = useState<"new" | null>(null);
   const formAnchor = useRef<HTMLDivElement>(null);
   const today = todayISO();
   const propertyList = Object.values(actions.properties);
@@ -96,7 +111,8 @@ export default function JobsPanel({
     const until = addDays(today, UPCOMING_DAYS);
     return jobs.filter((j) => j.date >= today && j.date <= until);
   }, [jobs, today]);
-  const sameDayCount = upcoming.filter((j) => j.sameDay).length;
+  const live = upcoming.filter((j) => j.status === "scheduled");
+  const sameDayCount = live.filter((j) => j.sameDay).length;
 
   // The calendar's month lives here so the panel knows which jobs are on screen.
   const [cursor, setCursor] = useState(() => {
@@ -108,28 +124,16 @@ export default function JobsPanel({
   const visibleSentIds = useMemo(() => {
     const monthPrefix = monthStart(cursor.year, cursor.month).slice(0, 7);
     const visible = view === "list" ? upcoming : jobs.filter((j) => j.date.startsWith(monthPrefix));
-    return visible.filter((j) => actions.statuses[j.id]?.sentAt).map((j) => j.id);
-  }, [view, upcoming, jobs, cursor, actions.statuses]);
+    return visible.filter((j) => j.sentAt).map((j) => j.id);
+  }, [view, upcoming, jobs, cursor]);
   const { responses, notConfigured } = useCleanerResponses(visibleSentIds);
 
-  const openForm = (target: ManualJob | "new") => {
+  const openForm = (target: "new") => {
     setEditing(target);
     requestAnimationFrame(() => formAnchor.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
   };
 
-  const rowActions: JobActions = {
-    ...actions,
-    responses,
-    onEdit: (job) => {
-      const manual = manualJobs.find((m) => m.id === job.manualJobId);
-      if (manual) openForm(manual);
-    },
-    onDelete: async (job) => {
-      if (!job.manualJobId) return;
-      if (editing !== "new" && editing?.id === job.manualJobId) setEditing(null);
-      await onDeleteManual(job.manualJobId);
-    },
-  };
+  const rowActions: JobActions = { ...actions, responses, allJobs: jobs };
 
   return (
     <div className="glass-card rounded-2xl p-6">
@@ -137,7 +141,7 @@ export default function JobsPanel({
         <div>
           <h3 className={sectionHeading}>Cleaning jobs</h3>
           <p className="text-xs text-gray-500 mt-0.5">
-            {upcoming.length} in the next {UPCOMING_DAYS} days
+            {live.length} in the next {UPCOMING_DAYS} days
             {sameDayCount > 0 && <span className="text-red-700 font-semibold"> · {sameDayCount} same-day</span>}
           </p>
           {notConfigured && (
@@ -177,8 +181,8 @@ export default function JobsPanel({
       <div ref={formAnchor} className="scroll-mt-28">
         {editing && (
           <ManualJobForm
-            key={editing === "new" ? "new" : editing.id}
-            initial={editing === "new" ? null : editing}
+            key="new"
+            initial={null}
             properties={propertyList}
             cleaners={Object.values(actions.cleaners)}
             hostReady={actions.hostReady}
@@ -216,73 +220,136 @@ export default function JobsPanel({
 
 const tagClass = "text-[10px] font-display font-bold uppercase tracking-wide px-2 py-0.5 rounded-full";
 
+function confirmTag(job: CleaningJob): { label: string; className: string; icon: React.ReactNode } | null {
+  switch (job.confirmStatus) {
+    case "confirmed":
+      return { label: "Confirmed", className: "bg-emerald-600 text-white", icon: <Check size={10} /> };
+    case "declined":
+      return { label: "Can't make it", className: "bg-red-600 text-white", icon: <X size={10} /> };
+    case "no_response":
+      return { label: "No response", className: "bg-red-600 text-white", icon: <AlertTriangle size={10} /> };
+    case "sent":
+      return { label: "Waiting to confirm", className: "bg-amber-100 text-amber-900", icon: <Send size={10} /> };
+    default:
+      return null;
+  }
+}
+
+const CANCEL_REASON: Record<string, string> = {
+  booking_cancelled: "Booking cancelled on Airbnb",
+  host: "Cancelled by you",
+  merged: "Replaced by the booking's clean that day",
+};
+
+const whenRange = (job: CleaningJob) =>
+  `${formatDate(job.date)}, ${formatTime(job.time)} to ${formatTime(job.endTime)}`;
+
 function JobRow({
   job,
   properties,
   cleaners,
-  statuses,
   send,
   hostReady,
   responses,
   unread,
+  conflicts,
+  doubleBooked,
+  allJobs,
+  editingJobId,
+  setEditingJobId,
   onMessage,
   onToggleDone,
   onSend,
-  onEdit,
-  onDelete,
+  onSendTo,
+  onCancel,
+  onUpdate,
 }: { job: CleaningJob } & JobActions) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const property = properties[job.propertyId];
   const cleaner = job.cleanerId ? cleaners[job.cleanerId] : undefined;
-  const status = statuses[job.id];
   const sending = send[job.id];
-  const done = status?.done ?? false;
-  const response = responses[job.id];
+  const done = job.done;
+  const cancelled = job.status === "cancelled";
+  // The cleaner's answer to the latest send (not an older one, e.g. from
+  // a cleaner who declined before it went to the backup).
+  const latest = responses[job.id];
+  const response = latest && (!job.sentAt || Date.parse(latest.respondedAt) >= Date.parse(job.sentAt)) ? latest : undefined;
   const unreadCount = unread[job.id]?.count ?? 0;
   const manual = job.source === "manual";
-  const noCleanerHint = manual
-    ? "Edit this clean to assign a cleaner"
-    : "Assign a default cleaner to this property first";
+  const tag = confirmTag(job);
+  const clashes = conflicts[job.id] ?? [];
+  const backup =
+    property?.backupCleanerId && property.backupCleanerId !== job.sentCleanerId ? cleaners[property.backupCleanerId] : undefined;
+  const needsBackup = job.confirmStatus === "declined" || job.confirmStatus === "no_response";
+  const editing = editingJobId === job.id;
+  const noCleanerHint = manual ? "Edit this clean to assign a cleaner" : "Assign a cleaner (edit this clean, or set the property's default)";
+  const danger = !cancelled && !done && (job.sameDay || !job.fits || needsBackup);
 
   return (
     <div
-      className={`rounded-xl border px-4 py-3.5 transition-opacity ${
-        job.sameDay && !done ? "bg-red-50 border-red-200" : "bg-white border-pink-200"
-      } ${done ? "opacity-60" : ""}`}
+      id={`job-${job.id}`}
+      className={`rounded-xl border px-4 py-3.5 transition-opacity scroll-mt-28 ${
+        danger ? "bg-red-50 border-red-200" : "bg-white border-pink-200"
+      } ${done || cancelled ? "opacity-60" : ""}`}
     >
       <div className="flex flex-col lg:flex-row lg:items-center gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className={`font-semibold text-sm text-gray-900 ${done ? "line-through" : ""}`}>{property?.name}</p>
-            {job.sameDay && (
+            <p className={`font-semibold text-sm text-gray-900 ${done || cancelled ? "line-through" : ""}`}>{property?.name}</p>
+            {cancelled && <span className={`${tagClass} bg-gray-900 text-white`}>Cancelled</span>}
+            {!cancelled && job.urgent && (
+              <span className={`${tagClass} inline-flex items-center gap-1 bg-amber-500 text-white`}>
+                <Zap size={10} /> Last-minute
+              </span>
+            )}
+            {!cancelled && job.sameDay && (
               <span className={`${tagClass} inline-flex items-center gap-1 bg-red-600 text-white`}>
                 <AlertTriangle size={10} /> Same-day turnover
               </span>
             )}
+            {!cancelled && !job.fits && (
+              <span className={`${tagClass} inline-flex items-center gap-1 bg-red-600 text-white`}>
+                <AlertTriangle size={10} /> Won&apos;t finish before check-in
+              </span>
+            )}
+            {!cancelled && doubleBooked.has(job.id) && (
+              <span className={`${tagClass} inline-flex items-center gap-1 bg-red-600 text-white`}>
+                <AlertTriangle size={10} /> Possible double booking
+              </span>
+            )}
+            {!cancelled && clashes.length > 0 && (
+              <span className={`${tagClass} inline-flex items-center gap-1 bg-amber-100 text-amber-900`}>
+                <AlertTriangle size={10} /> Cleaner double-booked
+              </span>
+            )}
             {done && <span className={`${tagClass} bg-gray-900 text-white`}>Done</span>}
-            {response && (
+            {!cancelled && tag && (
               <span
-                className={`${tagClass} inline-flex items-center gap-1 ${
-                  response.action === "confirm" ? "bg-emerald-600 text-white" : "bg-red-600 text-white"
-                }`}
-                title={`${response.cleanerName}, ${formatDateTime(response.respondedAt)}`}
+                className={`${tagClass} inline-flex items-center gap-1 ${tag.className}`}
+                title={job.respondedAt ? `Answered ${formatDateTime(job.respondedAt)}` : undefined}
               >
-                {response.action === "confirm" ? <Check size={10} /> : <X size={10} />}
-                {response.action === "confirm" ? "Confirmed" : "Can't make it"}
+                {tag.icon}
+                {tag.label}
               </span>
             )}
           </div>
           <dl className="mt-1.5 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1 text-xs">
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <dt className="text-gray-500">Clean</dt>
               <dd className="text-gray-900 font-medium">
                 {formatDate(job.date)}
-                {job.time && `, ${formatTime(job.time)}`}
+                <span className="block">
+                  {formatTime(job.time)} to {formatTime(job.endTime)}
+                  <span className="text-gray-500"> ({formatDuration(job.durationMinutes)})</span>
+                </span>
               </dd>
             </div>
             <div>
-              <dt className="text-gray-500">Next check-in</dt>
-              <dd className="text-gray-900 font-medium">{job.nextCheckIn ? formatDate(job.nextCheckIn) : "None booked"}</dd>
+              <dt className="text-gray-500">Must be done by</dt>
+              <dd className={`font-medium ${!job.fits ? "text-red-700" : "text-gray-900"}`}>
+                {job.mustBeDoneBy ? formatDateTime(job.mustBeDoneBy) : "No next booking"}
+              </dd>
             </div>
             <div>
               <dt className="text-gray-500">Turnover window</dt>
@@ -290,11 +357,18 @@ function JobRow({
             </div>
             <div>
               <dt className="text-gray-500">Cleaner</dt>
-              <dd className={cleaner ? "text-gray-900 font-medium" : "text-gray-400"}>{cleaner?.name ?? "Not assigned"}</dd>
+              <dd className={cleaner ? "text-gray-900 font-medium" : "text-red-700 font-medium"}>{cleaner?.name ?? "Not assigned"}</dd>
             </div>
           </dl>
           {job.note && <p className="mt-1.5 text-xs text-gray-700">Note: {job.note}</p>}
-          {response && (
+          {cancelled && job.cancelledReason && <p className="mt-1.5 text-xs text-gray-600">{CANCEL_REASON[job.cancelledReason]}</p>}
+          {!cancelled && clashes.length > 0 && cleaner && (
+            <p className="mt-1.5 text-xs text-amber-900">
+              {cleaner.name} is also booked at{" "}
+              {clashes.map((c) => `${properties[c.propertyId]?.name ?? "another property"} (${formatTime(c.time)} to ${formatTime(c.endTime)})`).join(", ")}.
+            </p>
+          )}
+          {response && !cancelled && (
             <p
               className={`mt-1.5 text-xs whitespace-pre-line ${
                 response.action === "confirm" ? "text-emerald-800" : "text-red-800"
@@ -309,92 +383,257 @@ function JobRow({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-          <button
-            onClick={() => onToggleDone(job)}
-            className={`${smallButton} ${
-              done ? "bg-gray-900/8 text-gray-700 hover:bg-gray-900/15" : "bg-gray-900 text-white hover:bg-gray-800"
-            }`}
-          >
-            <Check size={13} /> {done ? "Undo" : "Mark done"}
-          </button>
-          <button
-            onClick={() => onSend(job)}
-            disabled={!cleaner || !property?.address || !hostReady || sending?.status === "sending"}
-            title={
-              !cleaner
-                ? noCleanerHint
-                : !property?.address
-                  ? "Add this property's street address first"
-                  : !hostReady
-                    ? "Add your details under Your details first"
-                    : `Email ${cleaner.email}`
-            }
-            className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}
-          >
-            {sending?.status === "sending" ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
-            {status?.sentAt ? "Resend" : "Send to cleaner"}
-          </button>
-          <button
-            onClick={() => onMessage(job)}
-            disabled={!cleaner || !hostReady}
-            title={
-              !cleaner ? noCleanerHint : !hostReady ? "Add your details under Your details first" : `Chat with ${cleaner.name}`
-            }
-            className={`${smallButton} relative bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}
-          >
-            <MessageCircle size={13} /> Message
-            {unreadCount > 0 && (
-              <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-white">
-                {unreadCount > 99 ? "99+" : unreadCount}
-                <span className="sr-only"> unread {unreadCount === 1 ? "message" : "messages"}</span>
-              </span>
+        {!cancelled && (
+          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+            {needsBackup && backup && (
+              <button
+                onClick={() => onSendTo(job, backup.id)}
+                disabled={!hostReady || sending?.status === "sending"}
+                className={`${smallButton} bg-red-600 text-white hover:bg-red-700`}
+              >
+                <UserPlus size={13} /> Send to backup ({backup.name})
+              </button>
             )}
-          </button>
-          {manual &&
-            (confirmDelete ? (
+            <button
+              onClick={() => onToggleDone(job)}
+              className={`${smallButton} ${
+                done ? "bg-gray-900/8 text-gray-700 hover:bg-gray-900/15" : "bg-gray-900 text-white hover:bg-gray-800"
+              }`}
+            >
+              <Check size={13} /> {done ? "Undo" : "Mark done"}
+            </button>
+            <button
+              onClick={() => onSend(job)}
+              disabled={!cleaner || !property?.address || !hostReady || sending?.status === "sending"}
+              title={
+                !cleaner
+                  ? noCleanerHint
+                  : !property?.address
+                    ? "Add this property's street address first"
+                    : !hostReady
+                      ? "Add your details under Your details first"
+                      : `Email ${cleaner.email}`
+              }
+              className={`${smallButton} bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}
+            >
+              {sending?.status === "sending" ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+              {job.sentAt && job.sentCleanerId === job.cleanerId ? "Resend" : "Send to cleaner"}
+            </button>
+            <button
+              onClick={() => onMessage(job)}
+              disabled={!cleaner || !hostReady}
+              title={
+                !cleaner ? noCleanerHint : !hostReady ? "Add your details under Your details first" : `Chat with ${cleaner.name}`
+              }
+              className={`${smallButton} relative bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}
+            >
+              <MessageCircle size={13} /> Message
+              {unreadCount > 0 && (
+                <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-white">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                  <span className="sr-only"> unread {unreadCount === 1 ? "message" : "messages"}</span>
+                </span>
+              )}
+            </button>
+            {confirmCancel ? (
               <>
                 <button
-                  onClick={() => onDelete(job).catch(() => setConfirmDelete(false))}
+                  onClick={async () => {
+                    setCancelling(true);
+                    await onCancel(job).catch(() => {});
+                    setCancelling(false);
+                    setConfirmCancel(false);
+                  }}
+                  disabled={cancelling}
                   className={`${smallButton} bg-red-600 text-white hover:bg-red-700`}
                 >
-                  Delete
+                  {cancelling ? <Loader2 size={13} className="animate-spin" /> : null}
+                  Cancel clean{job.sentAt ? " and tell the cleaner" : ""}
                 </button>
-                <button onClick={() => setConfirmDelete(false)} className={`${smallButton} text-gray-600 hover:bg-gold-600`}>
+                <button onClick={() => setConfirmCancel(false)} className={`${smallButton} text-gray-600 hover:bg-gold-600`}>
                   Keep
                 </button>
               </>
             ) : (
               <span className="flex">
-                <button onClick={() => onEdit(job)} className={iconButton} aria-label="Edit this clean">
+                <button onClick={() => setEditingJobId(editing ? null : job.id)} className={iconButton} aria-label="Edit this clean">
                   <Pencil size={14} />
                 </button>
-                <button onClick={() => setConfirmDelete(true)} className={iconButton} aria-label="Delete this clean">
+                <button onClick={() => setConfirmCancel(true)} className={iconButton} aria-label="Cancel this clean">
                   <Trash2 size={14} />
                 </button>
               </span>
-            ))}
-        </div>
+            )}
+          </div>
+        )}
       </div>
 
-      {sending?.status === "error" ? (
+      {editing && !cancelled && (
+        <JobEditor
+          job={job}
+          property={property}
+          cleaners={cleaners}
+          allJobs={allJobs}
+          properties={properties}
+          onSave={async (patch) => {
+            await onUpdate(job, patch);
+            setEditingJobId(null);
+          }}
+          onClose={() => setEditingJobId(null)}
+        />
+      )}
+
+      {cancelled ? null : sending?.status === "error" ? (
         <p className="mt-2 flex items-start gap-1.5 text-xs text-red-700">
           <AlertTriangle size={13} className="shrink-0 mt-px" /> {sending.error}
         </p>
-      ) : status?.sentAt ? (
+      ) : job.sentAt ? (
         <p className="mt-2 text-xs text-gray-500">
-          Sent to {cleaner?.name ?? "cleaner"}{" "}
-          {formatDateTime(status.sentAt)}
+          Sent to {(job.sentCleanerId && cleaners[job.sentCleanerId]?.name) || "cleaner"} {formatDateTime(job.sentAt)}
+          {job.reminderSentAt && `, reminded ${formatDateTime(job.reminderSentAt)}`}
         </p>
       ) : null}
       {/* Why sending is blocked, shown even if the job was sent before. */}
-      {!cleaner ? (
+      {cancelled ? null : !cleaner ? (
         <p className="mt-2 text-xs text-gray-500">{noCleanerHint} to send the job.</p>
       ) : !property?.address ? (
         <p className="mt-2 text-xs text-gray-500">Add this property&apos;s street address to send the job.</p>
       ) : !hostReady ? (
         <p className="mt-2 text-xs text-gray-500">Add your name, email and phone under Your details to send the job.</p>
       ) : null}
+    </div>
+  );
+}
+
+const DURATION_OPTIONS = [60, 90, 120, 150, 180, 210, 240, 300, 360, 480];
+
+// Edits one clean: start time and duration (kept through calendar syncs),
+// cleaner and note, and the date of a clean the host added. Warns if the
+// cleaner is already booked elsewhere at that time.
+function JobEditor({
+  job,
+  property,
+  properties,
+  cleaners,
+  allJobs,
+  onSave,
+  onClose,
+}: {
+  job: CleaningJob;
+  property: SchedulerProperty | undefined;
+  properties: Record<string, SchedulerProperty>;
+  cleaners: Record<string, Cleaner>;
+  allJobs: CleaningJob[];
+  onSave: (patch: JobPatch) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [date, setDate] = useState(job.date);
+  const [time, setTime] = useState(job.time);
+  const [duration, setDuration] = useState(job.durationMinutes);
+  // "" = the property's default cleaner (booking cleans).
+  const [cleanerId, setCleanerId] = useState(job.cleanerOverridden ? (job.cleanerId ?? "") : job.source === "manual" ? (job.cleanerId ?? "") : "");
+  const [note, setNote] = useState(job.note);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const manual = job.source === "manual";
+
+  const effectiveCleaner = cleanerId || (manual ? null : (property?.defaultCleanerId ?? null));
+  // The job as it would be, for the clash check.
+  const startMs = job.startMs + (Date.parse(`${date}T${time}:00Z`) - Date.parse(`${job.date}T${job.time}:00Z`));
+  const preview = { ...job, date, time, startMs, endMs: startMs + duration * 60_000 };
+  const clashes = effectiveCleaner ? conflictsFor(preview, effectiveCleaner, allJobs) : [];
+  const fits = !job.mustBeDoneBy || preview.endMs <= Date.parse(job.mustBeDoneBy) || date !== job.date;
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const patch: JobPatch = {};
+      if (manual && date !== job.date) patch.date = date;
+      if (time !== job.time) patch.time = time === property?.checkoutTime && !manual ? null : time;
+      if (duration !== job.durationMinutes) patch.durationMinutes = duration === property?.cleanDurationMinutes ? null : duration;
+      const newCleaner = cleanerId || null;
+      const oldCleaner = job.cleanerOverridden || manual ? job.cleanerId : null;
+      if (newCleaner !== oldCleaner) patch.cleanerId = newCleaner;
+      if (note.trim() !== job.note) patch.note = note.trim();
+      if (Object.keys(patch).length === 0) return onClose();
+      await onSave(patch);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save the clean.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="mt-3 rounded-xl bg-gold-600/40 border border-pink-200 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+      {manual && (
+        <label className="block">
+          <span className="block text-gray-600 mb-1">Date</span>
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+        </label>
+      )}
+      <label className="block">
+        <span className="block text-gray-600 mb-1">Start time</span>
+        <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={inputClass} />
+      </label>
+      <label className="block">
+        <span className="block text-gray-600 mb-1">How long</span>
+        <select value={duration} onChange={(e) => setDuration(Number(e.target.value))} className={inputClass}>
+          {Array.from(new Set([...DURATION_OPTIONS, duration]))
+            .sort((a, b) => a - b)
+            .map((m) => (
+              <option key={m} value={m}>
+                {formatDuration(m)}
+              </option>
+            ))}
+        </select>
+      </label>
+      <label className="block">
+        <span className="block text-gray-600 mb-1">Cleaner</span>
+        <select value={cleanerId} onChange={(e) => setCleanerId(e.target.value)} className={inputClass}>
+          <option value="">
+            {manual
+              ? "Not assigned"
+              : `Property default${property?.defaultCleanerId && cleaners[property.defaultCleanerId] ? ` (${cleaners[property.defaultCleanerId].name})` : " (none)"}`}
+          </option>
+          {Object.values(cleaners).map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="block sm:col-span-2">
+        <span className="block text-gray-600 mb-1">Note for the cleaner (optional)</span>
+        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className={inputClass} />
+      </label>
+      {clashes.length > 0 && effectiveCleaner && (
+        <p className="sm:col-span-2 flex items-start gap-1.5 text-amber-900">
+          <AlertTriangle size={13} className="shrink-0 mt-px" />
+          {cleaners[effectiveCleaner]?.name} is already booked at{" "}
+          {clashes.map((c) => `${properties[c.propertyId]?.name ?? "another property"} ${whenRange(c)}`).join("; ")}.
+        </p>
+      )}
+      {!fits && (
+        <p className="sm:col-span-2 flex items-start gap-1.5 text-red-700">
+          <AlertTriangle size={13} className="shrink-0 mt-px" /> This won&apos;t finish before the next check-in ({formatDateTime(job.mustBeDoneBy!)}).
+        </p>
+      )}
+      {job.sentAt && job.confirmStatus !== "declined" && (
+        <p className="sm:col-span-2 text-gray-600">
+          This clean was sent. A new time goes to the cleaner to confirm again; a new cleaner gets the job, and the old one is told.
+        </p>
+      )}
+      {error && <p className="sm:col-span-2 text-red-700">{error}</p>}
+      <div className="sm:col-span-2 flex gap-2">
+        <button onClick={save} disabled={saving} className={`${smallButton} bg-gray-900 text-white hover:bg-gray-800`}>
+          {saving ? <Loader2 size={13} className="animate-spin" /> : null} Save
+        </button>
+        <button onClick={onClose} className={`${smallButton} text-gray-600 hover:bg-gold-600`}>
+          Close
+        </button>
+      </div>
     </div>
   );
 }
@@ -541,7 +780,7 @@ function MonthCalendar({
                       </span>
                       {lanes > 0 && <span className="shrink-0" style={{ height: lanes * LANE_PX - 4 }} />}
                       {dayJobs.slice(0, 2).map((job) => {
-                        const done = actions.statuses[job.id]?.done;
+                        const done = job.done || job.status === "cancelled";
                         return (
                           <span
                             key={job.id}
@@ -553,7 +792,7 @@ function MonthCalendar({
                                   : "bg-gray-900 text-white"
                             }`}
                           >
-                            {job.time && `${formatTime(job.time)} `}
+                            {`${formatTime(job.time)} `}
                             {actions.properties[job.propertyId]?.name}
                           </span>
                         );

@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, HelpCircle, Loader2, MessageCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, BellRing, HelpCircle, Info, Loader2, MessageCircle, X } from "lucide-react";
 import { cleaningRepository as repo } from "@/lib/cleaning/repository";
-import { buildJobs, buildStays, manualJobId } from "@/lib/cleaning/jobs";
+import { cleaningJobAction, dismissCleaningNotice } from "@/lib/cleaning/supabaseRepository";
+import { buildStays, cleanerConflicts, cleaningAlerts, overlappingStays, type CleaningAlert } from "@/lib/cleaning/jobs";
 import { saveProperty as savePropertyRow, syncPropertyCalendar } from "@/lib/cleaning/properties";
 import type { Cleaner, CleaningData, CleaningJob, ManualJob, SchedulerProperty } from "@/lib/cleaning/types";
-import JobsPanel, { type SendState } from "./JobsPanel";
+import JobsPanel, { type JobPatch, type SendState } from "./JobsPanel";
 import PropertySettings, { type SyncState } from "./PropertySettings";
 import CleanersManager from "./CleanersManager";
 import HostDetailsCard, { isHostComplete } from "./HostDetailsCard";
@@ -26,6 +27,8 @@ export default function CleaningScheduler() {
   const [pendingSend, setPendingSend] = useState<{ cleaner: Cleaner; resolve: (send: boolean) => void } | null>(null);
   // The job whose chat panel is open.
   const [chatJobId, setChatJobId] = useState<string | null>(null);
+  // The job whose editor is open.
+  const [editingJobId, setEditingJobId] = useState<string | null>(null);
   const { unread } = useUnreadMessages();
   const { propertyLimit, openBilling } = usePlan();
   // The property switcher: one property's cleans, or all of them.
@@ -42,9 +45,9 @@ export default function CleaningScheduler() {
     }
   }, []);
 
-  // Wraps every write so a storage failure shows up instead of vanishing.
+  // Wraps every write so a failure shows up instead of vanishing.
   const mutate = useCallback(
-    async (write: () => Promise<void>) => {
+    async (write: () => Promise<unknown>) => {
       try {
         await write();
         setError(null);
@@ -81,7 +84,8 @@ export default function CleaningScheduler() {
     refresh();
   }, [refresh]);
 
-  // Auto-sync every linked property once, as soon as saved data is loaded.
+  // Sync every linked property once when the scheduler opens (the hourly
+  // sync runs anyway; this catches anything since).
   const autoSynced = useRef(false);
   useEffect(() => {
     if (!data || autoSynced.current) return;
@@ -93,62 +97,29 @@ export default function CleaningScheduler() {
     mutate(() => savePropertyRow(property, data?.properties.find((p) => p.id === property.id)));
 
   const toggleDone = (job: CleaningJob) => {
-    const current = data?.statuses[job.id];
-    mutate(() =>
-      repo.saveJobStatus({ ...current, jobId: job.id, done: !current?.done, sentAt: current?.sentAt ?? null })
-    ).catch(() => {});
+    mutate(() => repo.saveJobStatus({ jobId: job.id, done: !job.done, sentAt: job.sentAt })).catch(() => {});
   };
 
-  const askToSend = (cleaner: Cleaner) =>
-    new Promise<boolean>((resolve) => setPendingSend({ cleaner, resolve }));
+  const askToSend = (cleaner: Cleaner) => new Promise<boolean>((resolve) => setPendingSend({ cleaner, resolve }));
 
-  const answerSend = (send: boolean) => {
-    pendingSend?.resolve(send);
+  const answerSend = (yes: boolean) => {
+    pendingSend?.resolve(yes);
     setPendingSend(null);
   };
 
-  // Reads fresh data from the repository rather than render state, so a
-  // job saved a moment earlier (Send to cleaner in the form) is current.
-  const sendToCleaner = async (job: CleaningJob) => {
-    const current = await repo.load();
-    const property = current.properties.find((p) => p.id === job.propertyId);
-    const cleaner = current.cleaners.find((c) => c.id === job.cleanerId);
-    const host = current.host;
-    if (!property?.address || !cleaner || !isHostComplete(host)) return;
-
+  // Emails the job (to its cleaner, or `cleanerId`): the server builds the
+  // email from the saved job and records it as sent.
+  const sendToCleaner = async (job: CleaningJob, cleanerId?: string) => {
     setSend((s) => ({ ...s, [job.id]: { status: "sending" } }));
     try {
-      const res = await fetch("/api/cleaning/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          jobId: job.id,
-          cleanerName: cleaner.name,
-          cleanerEmail: cleaner.email,
-          propertyName: property.name,
-          propertyAddress: property.address,
-          propertyNotes: property.notes,
-          kind: job.source,
-          date: job.date,
-          time: job.time,
-          jobNote: job.note,
-          nextCheckIn: job.nextCheckIn,
-          host,
-        }),
-      });
-      const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(json?.error || `Sending failed (${res.status}).`);
-
-      const status = current.statuses[job.id];
-      await mutate(() =>
-        repo.saveJobStatus({ ...status, jobId: job.id, done: status?.done ?? false, sentAt: new Date().toISOString() })
-      );
+      await mutate(() => cleaningJobAction({ action: "send", jobId: job.id, cleanerId }));
       setSend((s) => {
         const next = { ...s };
         delete next[job.id];
         return next;
       });
     } catch (err) {
+      setError(null);
       setSend((s) => ({
         ...s,
         [job.id]: { status: "error", error: err instanceof Error ? err.message : "Sending failed." },
@@ -159,51 +130,104 @@ export default function CleaningScheduler() {
   };
 
   // "Send to cleaner" on an existing job: confirm, then send.
-  const requestSend = async (job: CleaningJob) => {
-    const cleaner = data?.cleaners.find((c) => c.id === job.cleanerId);
+  const requestSend = async (job: CleaningJob, cleanerId?: string) => {
+    const cleaner = data?.cleaners.find((c) => c.id === (cleanerId ?? job.cleanerId));
     if (!cleaner || !(await askToSend(cleaner))) return;
-    await sendToCleaner(job);
+    await sendToCleaner(job, cleaner.id);
   };
 
-  // "Send to cleaner" in the manual clean form: confirm, save, then send.
-  // Resolves false if the host cancelled (the form stays open). A send
-  // failure after saving shows on the job's row, like any other send.
+  // "Send to cleaner" in the new clean form: confirm, then save and send.
+  // Resolves false if the host cancelled (the form stays open).
   const saveAndSendManual = async (manual: ManualJob): Promise<boolean> => {
     const cleaner = data?.cleaners.find((c) => c.id === manual.cleanerId);
     if (!cleaner || !(await askToSend(cleaner))) return false;
-    await mutate(() => repo.saveManualJob(manual));
-    const fresh = await repo.load();
-    const job = buildJobs(fresh.properties, fresh.bookings, fresh.manualJobs).find(
-      (j) => j.id === manualJobId(manual.id)
+    await mutate(() =>
+      cleaningJobAction({
+        action: "create",
+        id: manual.id,
+        propertyId: manual.propertyId,
+        date: manual.date,
+        time: manual.time,
+        cleanerId: manual.cleanerId,
+        note: manual.note,
+        send: true,
+      })
     );
-    if (job) await sendToCleaner(job);
+    emailUsage.refresh();
     return true;
   };
+
+  const updateJob = (job: CleaningJob, patch: JobPatch) =>
+    mutate(() => cleaningJobAction({ action: "update", jobId: job.id, ...patch })).finally(() => emailUsage.refresh());
+
+  const cancelJob = (job: CleaningJob) => mutate(() => cleaningJobAction({ action: "cancel", jobId: job.id }));
 
   // Only the selected property's, unless "All properties" is selected.
   const shownProperties = useMemo(
     () => (data?.properties ?? []).filter((p) => !selectedId || p.id === selectedId),
     [data, selectedId]
   );
-  const jobs = useMemo(
-    () => (data ? buildJobs(shownProperties, data.bookings, data.manualJobs.filter((j) => shownProperties.some((p) => p.id === j.propertyId))) : []),
-    [data, shownProperties]
-  );
+  const shownIds = useMemo(() => new Set(shownProperties.map((p) => p.id)), [shownProperties]);
+  const jobs = useMemo(() => (data?.jobs ?? []).filter((j) => shownIds.has(j.propertyId)), [data, shownIds]);
   const stays = useMemo(() => (data ? buildStays(shownProperties, data.bookings) : []), [data, shownProperties]);
+  // Same cleaner booked at two properties at once (across every property,
+  // so a clash with one not on screen still shows).
+  const conflicts = useMemo(() => cleanerConflicts(data?.jobs ?? []), [data]);
+  // Cleans whose booking overlaps another stay.
+  const doubleBooked = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of shownProperties) {
+      const uids = new Set(overlappingStays(data?.bookings[p.id] ?? []).flat().map((b) => b.uid));
+      for (const j of jobs) if (j.propertyId === p.id && j.bookingUid && uids.has(j.bookingUid)) ids.add(j.id);
+    }
+    return ids;
+  }, [data, shownProperties, jobs]);
+
+  const alerts = useMemo(
+    () =>
+      data
+        ? cleaningAlerts({ jobs, properties: shownProperties, cleaners: data.cleaners, bookings: data.bookings })
+        : [],
+    [data, jobs, shownProperties]
+  );
+  const notices = useMemo(
+    () => (data?.notices ?? []).filter((n) => !n.propertyId || shownIds.has(n.propertyId)),
+    [data, shownIds]
+  );
+
+  // From an alert email's "Send to backup cleaner" button
+  // (/dashboard?section=cleaning&backup=<job>): offer it straight away.
+  const backupHandled = useRef(false);
+  useEffect(() => {
+    if (!data || backupHandled.current) return;
+    backupHandled.current = true;
+    const key = new URLSearchParams(window.location.search).get("backup");
+    if (!key) return;
+    window.history.replaceState(null, "", "/dashboard?section=cleaning");
+    const job = data.jobs.find((j) => j.id === key && j.status === "scheduled");
+    const property = job && data.properties.find((p) => p.id === job.propertyId);
+    if (job && property?.backupCleanerId) requestSend(job, property.backupCleanerId);
+    // Runs once, when the schedule first loads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  const actOnAlert = (alert: CleaningAlert) => {
+    const job = alert.jobKey ? jobs.find((j) => j.id === alert.jobKey) : undefined;
+    if (!job) return;
+    const property = data?.properties.find((p) => p.id === job.propertyId);
+    if (alert.action === "backup" && property?.backupCleanerId) return requestSend(job, property.backupCleanerId);
+    if (alert.action === "send") return requestSend(job);
+    // Assign: open the clean's editor.
+    setEditingJobId(job.id);
+    requestAnimationFrame(() => document.getElementById(`job-${job.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  };
+
   // Remember that a job has a chat, so the dashboard keeps checking it for
   // replies even if the job was never sent with "Send to cleaner".
   const recordChat = (job: CleaningJob) => {
-    mutate(async () => {
-      const { statuses } = await repo.load();
-      const status = statuses[job.id];
-      await repo.saveJobStatus({
-        ...status,
-        jobId: job.id,
-        done: status?.done ?? false,
-        sentAt: status?.sentAt ?? null,
-        chatAt: new Date().toISOString(),
-      });
-    }).catch(() => {});
+    mutate(() => repo.saveJobStatus({ jobId: job.id, done: job.done, sentAt: job.sentAt, chatAt: new Date().toISOString() })).catch(
+      () => {}
+    );
   };
 
   // The newest unread message across all jobs, for the banner.
@@ -270,6 +294,16 @@ export default function CleaningScheduler() {
         </div>
       )}
 
+      <CleaningAlerts
+        alerts={alerts}
+        notices={notices}
+        cleaners={lookups.cleaners}
+        properties={data.properties}
+        jobs={jobs}
+        onAct={actOnAlert}
+        onDismiss={(id) => mutate(() => dismissCleaningNotice(id)).catch(() => {})}
+      />
+
       <ICalHelp />
 
       {error && (
@@ -282,17 +316,21 @@ export default function CleaningScheduler() {
       <JobsPanel
         jobs={jobs}
         stays={stays}
-        manualJobs={data.manualJobs}
         onSaveManual={(job) => mutate(() => repo.saveManualJob(job))}
         onSaveAndSendManual={saveAndSendManual}
         hostReady={isHostComplete(data.host)}
-        onDeleteManual={(id) => mutate(() => repo.deleteManualJob(id))}
         properties={lookups.properties}
         cleaners={lookups.cleaners}
-        statuses={data.statuses}
         send={send}
+        conflicts={conflicts}
+        doubleBooked={doubleBooked}
+        editingJobId={editingJobId}
+        setEditingJobId={setEditingJobId}
         onToggleDone={toggleDone}
-        onSend={requestSend}
+        onSend={(job) => requestSend(job)}
+        onSendTo={(job, cleanerId) => requestSend(job, cleanerId)}
+        onCancel={cancelJob}
+        onUpdate={updateJob}
         unread={unread}
         onMessage={(job) => setChatJobId(job.id)}
       />
@@ -349,6 +387,87 @@ export default function CleaningScheduler() {
   );
 }
 
+// Everything about upcoming cleans that needs the host: problems worked
+// out from the schedule (unconfirmed, declined, no cleaner, won't fit,
+// double bookings, cleaner clashes), then notices from the calendar sync
+// (cancelled, moved...), which stay until dismissed.
+function CleaningAlerts({
+  alerts,
+  notices,
+  cleaners,
+  properties,
+  jobs,
+  onAct,
+  onDismiss,
+}: {
+  alerts: CleaningAlert[];
+  notices: CleaningData["notices"];
+  cleaners: Record<string, Cleaner>;
+  properties: SchedulerProperty[];
+  jobs: CleaningJob[];
+  onAct: (alert: CleaningAlert) => void;
+  onDismiss: (id: number) => void;
+}) {
+  if (alerts.length === 0 && notices.length === 0) return null;
+  const actionLabel = (a: CleaningAlert) => {
+    if (a.action === "backup") {
+      const job = jobs.find((j) => j.id === a.jobKey);
+      const backup = properties.find((p) => p.id === job?.propertyId)?.backupCleanerId;
+      return `Send to backup${backup && cleaners[backup] ? ` (${cleaners[backup].name})` : ""}`;
+    }
+    if (a.action === "send") return "Send now";
+    if (a.action === "assign") return "Assign a cleaner";
+    return null;
+  };
+  return (
+    <section aria-label="Cleaning alerts" className="space-y-2">
+      {alerts.map((a) => {
+        const label = actionLabel(a);
+        const danger = a.severity === "danger";
+        return (
+          <div
+            key={a.key}
+            role={danger ? "alert" : "status"}
+            className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2.5 text-sm ${
+              danger ? "bg-red-50 border-red-200 text-red-900" : "bg-amber-50 border-amber-200 text-amber-900"
+            }`}
+          >
+            {danger ? <AlertTriangle size={16} className="shrink-0" /> : <BellRing size={16} className="shrink-0" />}
+            <p className="flex-1">{a.message}</p>
+            {label && (
+              <button
+                onClick={() => onAct(a)}
+                className={`self-start sm:self-auto shrink-0 font-display font-semibold text-xs px-3.5 py-2 rounded-full ${
+                  danger ? "bg-red-600 text-white hover:bg-red-700" : "bg-gray-900 text-white hover:bg-gray-800"
+                }`}
+              >
+                {label}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      {notices.map((n) => (
+        <div
+          key={n.id}
+          role="status"
+          className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 flex items-start gap-2.5 text-sm text-sky-950"
+        >
+          <Info size={16} className="shrink-0 mt-0.5" />
+          <p className="flex-1">{n.message}</p>
+          <button
+            onClick={() => onDismiss(n.id)}
+            className="-m-2 p-2 shrink-0 text-sky-700 hover:text-sky-950"
+            aria-label="Dismiss"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function ICalHelp() {
   return (
     <details className="group rounded-2xl bg-gold-600 border border-pink-200 px-6 py-4">
@@ -371,7 +490,8 @@ export function ICalHelp() {
           </li>
         </ol>
         <p className="text-xs text-gray-600">
-          Paste it into the property below. Treat it like a password: anyone with the link can see your booked dates.
+          Paste it into the property below. We check it every hour and keep your cleans up to date. Treat it like a
+          password: anyone with the link can see your booked dates.
         </p>
       </div>
     </details>

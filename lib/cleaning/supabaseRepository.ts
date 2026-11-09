@@ -3,80 +3,113 @@
 import { syncProfileFromHostDetails } from "@/lib/accounts/details";
 import { browserSupabase, check, currentUserId, selectAll } from "@/lib/supabase/browser";
 import { deletePropertyMedia } from "@/lib/properties/media";
-import { manualJobId } from "./jobs";
+import { JOB_COLUMNS, manualJobId, manualJobsOf, toCleaningJob, type JobRow } from "./jobs";
+import { PROPERTY_COLUMNS, PROPERTY_COLUMNS_BASIC, toProperty, type PropertyRow } from "./propertyRow";
 import type { CleaningRepository } from "./repository";
-import type { Booking, Cleaner, HostDetails, JobStatus, ManualJob, SchedulerProperty } from "./types";
+import type { Booking, Cleaner, CleaningNotice, HostDetails, JobStatus, SchedulerProperty } from "./types";
 
 // The Cleaning Scheduler's data in the signed-in host's Supabase tables
-// (see supabase/accounts.sql). RLS limits every query to the host's own
-// rows; each one also filters by user_id so it never relies on that alone.
-
-type PropertyRow = {
-  id: string;
-  name: string;
-  ical_url: string;
-  address: string;
-  notes: string;
-  area: string;
-  property_type: string;
-  default_cleaner_id: string | null;
-  last_synced_at: string | null;
-};
-
-const PROPERTY_COLUMNS = "id,name,ical_url,address,notes,area,property_type,default_cleaner_id,last_synced_at";
+// (supabase/accounts.sql and cleaning_reliability.sql). RLS limits every
+// query to the host's own rows; each one also filters by user_id so it never
+// relies on that alone. Cleans (cleaning_jobs) are read here but changed
+// through /api/cleaning/jobs and /api/cleaning/sync, which keep the cleaner
+// and host informed; marking one done is the only direct write.
 
 type CleanerRow = { id: string; name: string; email: string; phone: string };
 
 type BookingRow = { property_id: string; uid: string; start_date: string; end_date: string; kind: Booking["kind"] };
 
-type ManualJobRow = {
-  id: string;
-  property_id: string;
-  date: string;
-  time: string | null;
-  cleaner_id: string | null;
-  note: string;
-};
+type NoticeRow = { id: number; kind: string; property_id: string | null; message: string; created_at: string; job: { job_key: string } | null };
 
-type StatusRow = { job_id: string; done: boolean; sent_at: string | null; chat_at: string | null };
-
-const toStatus = (r: StatusRow): JobStatus => ({ jobId: r.job_id, done: r.done, sentAt: r.sent_at, chatAt: r.chat_at });
-
-async function loadStatuses(userId: string): Promise<Record<string, JobStatus>> {
-  const rows = await selectAll<StatusRow>(
-    (from, to) =>
-      browserSupabase()
-        .from("job_statuses")
-        .select("job_id,done,sent_at,chat_at")
-        .eq("user_id", userId)
-        .order("job_id")
-        .range(from, to),
-    "load job statuses"
-  );
-  return Object.fromEntries(rows.map((r) => [r.job_id, toStatus(r)]));
+// Properties, with the cleaning settings if cleaning_reliability.sql has run.
+async function selectProperties(userId: string): Promise<SchedulerProperty[]> {
+  const db = browserSupabase();
+  const query = (columns: string) =>
+    selectAll<PropertyRow>(
+      (from, to) => db.from("properties").select(columns).eq("user_id", userId).order("created_at").order("id").range(from, to),
+      "load your properties"
+    );
+  try {
+    return (await query(PROPERTY_COLUMNS)).map(toProperty);
+  } catch (err) {
+    if (!/column|does not exist/i.test(String(err))) throw err;
+    return (await query(PROPERTY_COLUMNS_BASIC)).map(toProperty);
+  }
 }
 
-const toProperty = (p: PropertyRow): SchedulerProperty => ({
-  id: p.id,
-  name: p.name,
-  icalUrl: p.ical_url,
-  address: p.address,
-  notes: p.notes,
-  area: p.area ?? "",
-  propertyType: p.property_type ?? "",
-  defaultCleanerId: p.default_cleaner_id,
-  lastSyncedAt: p.last_synced_at,
-});
+// Every clean, or none before cleaning_reliability.sql has run.
+async function selectJobs(userId: string): Promise<JobRow[]> {
+  try {
+    return await selectAll<JobRow>(
+      (from, to) =>
+        browserSupabase().from("cleaning_jobs").select(JOB_COLUMNS).eq("user_id", userId).order("date").order("created_at").range(from, to),
+      "load your cleaning jobs"
+    );
+  } catch (err) {
+    if (/cleaning_jobs|does not exist|schema cache/i.test(String(err))) return [];
+    throw err;
+  }
+}
+
+const statusesOf = (rows: JobRow[]): Record<string, JobStatus> =>
+  Object.fromEntries(
+    rows.map((r) => [r.job_key, { jobId: r.job_key, done: r.done, sentAt: r.sent_at, chatAt: r.chat_at } satisfies JobStatus])
+  );
+
+async function loadStatuses(userId: string): Promise<Record<string, JobStatus>> {
+  return statusesOf(await selectJobs(userId));
+}
+
+async function loadNotices(userId: string): Promise<CleaningNotice[]> {
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const result = await browserSupabase()
+    .from("cleaning_notices")
+    .select("id,kind,property_id,message,created_at,job:cleaning_jobs(job_key)")
+    .eq("user_id", userId)
+    .eq("show_on_dashboard", true)
+    .is("dismissed_at", null)
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (result.error) return [];
+  return ((result.data ?? []) as unknown as NoticeRow[]).map((n) => ({
+    id: n.id,
+    kind: n.kind,
+    jobKey: n.job?.job_key ?? null,
+    propertyId: n.property_id,
+    message: n.message,
+    createdAt: n.created_at,
+  }));
+}
+
+// A host action on a clean (create, update, cancel, send).
+export async function cleaningJobAction(body: Record<string, unknown>): Promise<{ jobId?: string; sentAt?: string }> {
+  const res = await fetch("/api/cleaning/jobs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = new Error(json?.error || `That didn't work (${res.status}).`) as Error & { status?: number; code?: string };
+    err.status = res.status;
+    err.code = json?.code;
+    throw err;
+  }
+  return json ?? {};
+}
+
+export async function dismissCleaningNotice(id: number): Promise<void> {
+  const userId = await currentUserId();
+  check(
+    await browserSupabase().from("cleaning_notices").update({ dismissed_at: new Date().toISOString() }).eq("user_id", userId).eq("id", id),
+    "dismiss the notice"
+  );
+}
 
 // Just the properties, oldest first: for the dashboard's property switcher.
 export async function loadPropertyList(): Promise<SchedulerProperty[]> {
-  const userId = await currentUserId();
-  const rows = await selectAll<PropertyRow>(
-    (from, to) =>
-      browserSupabase().from("properties").select(PROPERTY_COLUMNS).eq("user_id", userId).order("created_at").order("id").range(from, to),
-    "load your properties"
-  );
-  return rows.map(toProperty);
+  return selectProperties(await currentUserId());
 }
 
 export const supabaseCleaningRepository: CleaningRepository = {
@@ -84,24 +117,14 @@ export const supabaseCleaningRepository: CleaningRepository = {
     const userId = await currentUserId();
     const db = browserSupabase();
 
-    const [host, properties, cleaners, bookings, manualJobs, statuses] = await Promise.all([
+    const [host, properties, cleaners, bookings, rows, notices] = await Promise.all([
       db
         .from("host_details")
         .select("name,email,phone")
         .eq("user_id", userId)
         .maybeSingle()
         .then((r) => check(r, "load your details") as HostDetails | null),
-      selectAll<PropertyRow>(
-        (from, to) =>
-          db
-            .from("properties")
-            .select(PROPERTY_COLUMNS)
-            .eq("user_id", userId)
-            .order("created_at")
-            .order("id")
-            .range(from, to),
-        "load your properties"
-      ),
+      selectProperties(userId),
       selectAll<CleanerRow>(
         (from, to) =>
           db.from("cleaners").select("id,name,email,phone").eq("user_id", userId).order("created_at").order("id").range(from, to),
@@ -118,18 +141,8 @@ export const supabaseCleaningRepository: CleaningRepository = {
             .range(from, to),
         "load your bookings"
       ),
-      selectAll<ManualJobRow>(
-        (from, to) =>
-          db
-            .from("manual_jobs")
-            .select("id,property_id,date,time,cleaner_id,note")
-            .eq("user_id", userId)
-            .order("created_at")
-            .order("id")
-            .range(from, to),
-        "load your cleaning jobs"
-      ),
-      loadStatuses(userId),
+      selectJobs(userId),
+      loadNotices(userId),
     ]);
 
     const byProperty: Record<string, Booking[]> = {};
@@ -137,22 +150,17 @@ export const supabaseCleaningRepository: CleaningRepository = {
       (byProperty[b.property_id] ??= []).push({ uid: b.uid, start: b.start_date, end: b.end_date, kind: b.kind });
     }
 
+    const byId = Object.fromEntries(properties.map((p) => [p.id, p]));
+    const jobs = rows.flatMap((r) => (byId[r.property_id] ? [toCleaningJob(r, byId[r.property_id])] : []));
     return {
       host,
-      properties: properties.map(toProperty),
+      properties,
       cleaners: cleaners.map((c): Cleaner => ({ id: c.id, name: c.name, email: c.email, phone: c.phone })),
       bookings: byProperty,
-      manualJobs: manualJobs.map(
-        (j): ManualJob => ({
-          id: j.id,
-          propertyId: j.property_id,
-          date: j.date,
-          time: j.time,
-          cleanerId: j.cleaner_id,
-          note: j.note,
-        })
-      ),
-      statuses,
+      jobs,
+      manualJobs: manualJobsOf(jobs),
+      statuses: statusesOf(rows),
+      notices,
     };
   },
 
@@ -185,6 +193,12 @@ export const supabaseCleaningRepository: CleaningRepository = {
       property_type: property.propertyType,
       default_cleaner_id: property.defaultCleanerId,
       last_synced_at: property.lastSyncedAt,
+      checkout_time: property.checkoutTime,
+      checkin_time: property.checkinTime,
+      clean_duration_minutes: property.cleanDurationMinutes,
+      backup_cleaner_id: property.backupCleanerId,
+      booking_mode: property.bookingMode,
+      confirm_within_hours: property.confirmWithinHours,
     });
     // The database refuses a property beyond the plan (supabase/billing.sql);
     // its message says how many the plan covers.
@@ -251,45 +265,29 @@ export const supabaseCleaningRepository: CleaningRepository = {
   },
 
   async saveManualJob(job) {
-    const userId = await currentUserId();
-    check(
-      await browserSupabase().from("manual_jobs").upsert({
-        id: job.id,
-        user_id: userId,
-        property_id: job.propertyId,
-        date: job.date,
-        time: job.time,
-        cleaner_id: job.cleanerId,
-        note: job.note,
-      }),
-      "save the cleaning job"
-    );
+    const fields = { date: job.date, time: job.time, cleanerId: job.cleanerId, note: job.note };
+    try {
+      await cleaningJobAction({ action: "update", jobId: manualJobId(job.id), ...fields });
+    } catch (err) {
+      if ((err as { status?: number }).status !== 404) throw err;
+      await cleaningJobAction({ action: "create", id: job.id, propertyId: job.propertyId, ...fields });
+    }
   },
 
   async deleteManualJob(id) {
-    const userId = await currentUserId();
-    const db = browserSupabase();
-    check(await db.from("job_statuses").delete().eq("user_id", userId).eq("job_id", manualJobId(id)), "delete the cleaning job");
-    check(await db.from("manual_jobs").delete().eq("user_id", userId).eq("id", id), "delete the cleaning job");
+    await cleaningJobAction({ action: "cancel", jobId: manualJobId(id) });
   },
 
+  // Done and "has a chat" are the only things the host changes directly.
   async saveJobStatus(status) {
     const userId = await currentUserId();
-    check(
-      await browserSupabase()
-        .from("job_statuses")
-        .upsert(
-          {
-            user_id: userId,
-            job_id: status.jobId,
-            done: status.done,
-            sent_at: status.sentAt,
-            // Left out when unknown, so an upsert never clears it.
-            ...(status.chatAt !== undefined && { chat_at: status.chatAt }),
-          },
-          { onConflict: "user_id,job_id" }
-        ),
-      "save the job"
-    );
+    const values = { done: status.done, ...(status.chatAt !== undefined && { chat_at: status.chatAt }) };
+    const result = await browserSupabase()
+      .from("cleaning_jobs")
+      .update(values)
+      .eq("user_id", userId)
+      .eq("job_key", status.jobId)
+      .select("id");
+    check(result, "save the job");
   },
 };

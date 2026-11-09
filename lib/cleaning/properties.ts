@@ -13,18 +13,21 @@ export async function saveProperty(property: SchedulerProperty, previous: Schedu
   await repo.saveProperty(property);
 }
 
-// Fetches the property's Airbnb calendar and replaces its saved bookings.
-// Throws with a message to show the host.
+// "Sync now": the server fetches the property's Airbnb calendar, saves its
+// bookings and updates its cleans (the same as the hourly sync). Throws
+// with a message to show the host.
 export async function syncPropertyCalendar(property: SchedulerProperty): Promise<void> {
-  const res = await fetch("/api/cleaning/ical", {
+  const res = await fetch("/api/cleaning/sync", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url: property.icalUrl }),
+    body: JSON.stringify({ propertyId: property.id }),
   });
   const json = await res.json().catch(() => null);
   if (!res.ok) throw new Error(json?.error || `Sync failed (${res.status}).`);
-  await repo.replaceBookings(property.id, json.bookings as Booking[]);
-  await repo.markPropertySynced(property.id, new Date().toISOString());
+  const result = (json?.syncs as { propertyId: string; ok: boolean; error?: string }[] | undefined)?.find(
+    (s) => s.propertyId === property.id
+  );
+  if (result && !result.ok) throw new Error(result.error || "Sync failed.");
 }
 
 // The next guest check-in on or after `today`, from the synced bookings.

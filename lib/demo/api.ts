@@ -109,9 +109,14 @@ export async function demoApi(url: URL, init?: RequestInit): Promise<Response> {
     const property = DEMO_PROPERTIES.find((p) => icalUrlFor(p.id) === body?.url);
     return property ? json({ bookings: demoBookings(property.id, true) }) : json({ error: "Calendar not found." }, 404);
   }
-  if (path === "/api/cleaning/send") {
+  if (path === "/api/cleaning/send" || path === "/api/cleaning/jobs") {
+    // The demo can't email anyone; the change itself isn't kept.
     await wait(700);
-    return json({ sent: true });
+    return json({ sent: true, jobId: body?.jobId });
+  }
+  if (path === "/api/cleaning/sync") {
+    await wait(DELAY.sync);
+    return json({ syncs: [] });
   }
   if (path === "/api/cleaning/responses") return json({ responses: cleanerResponses(body?.jobIds ?? []) });
   if (path === "/api/cleaning/messages/unread") return json({ unread: {} });

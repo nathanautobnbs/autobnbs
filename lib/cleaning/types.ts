@@ -1,6 +1,7 @@
-// Shapes mirror the Supabase tables (supabase/accounts.sql): properties,
-// cleaners, bookings (per property), manual_jobs and job_statuses. IDs are
-// UUIDs made in the browser, so pre-accounts localStorage data imports as-is.
+// Shapes mirror the Supabase tables (supabase/accounts.sql and
+// cleaning_reliability.sql): properties, cleaners, bookings (per property)
+// and cleaning_jobs. IDs are UUIDs made in the browser, so pre-accounts
+// localStorage data imports as-is.
 
 // Plain calendar dates ("YYYY-MM-DD") — Airbnb's iCal feed is all-day
 // values with no time or zone, so there's nothing to convert.
@@ -19,7 +20,30 @@ export type SchedulerProperty = {
   propertyType: string;
   defaultCleanerId: string | null;
   lastSyncedAt: string | null; // ISO timestamp
+  // Cleaning settings (supabase/cleaning_reliability.sql).
+  checkoutTime: string; // "HH:MM", when cleans start by default
+  checkinTime: string; // "HH:MM", when the next guests arrive
+  cleanDurationMinutes: number;
+  backupCleanerId: string | null;
+  // Automatic: new cleans are emailed to the cleaner straight away.
+  // Manual: the host reviews and sends each one.
+  bookingMode: "manual" | "automatic";
+  // How long a cleaner has to confirm before they're reminded.
+  confirmWithinHours: number;
+  lastSyncError: string | null;
 };
+
+// The cleaning settings with their defaults, for properties saved before
+// they existed (and the pre-accounts browser data).
+export const DEFAULT_PROPERTY_SETTINGS = {
+  checkoutTime: "10:00",
+  checkinTime: "15:00",
+  cleanDurationMinutes: 180,
+  backupCleanerId: null,
+  bookingMode: "manual",
+  confirmWithinHours: 12,
+  lastSyncError: null,
+} as const satisfies Partial<SchedulerProperty>;
 
 export type Cleaner = {
   id: string;
@@ -61,22 +85,60 @@ export type ManualJob = {
   note: string;
 };
 
-// Derived on every render from bookings (iCal jobs) and manual jobs —
-// only its status is stored.
+export type ConfirmStatus = "sent" | "confirmed" | "declined" | "no_response";
+
+// One clean, stored server-side (cleaning_jobs) and kept up to date by the
+// calendar sync. Times are worked out with the property's settings.
 export type CleaningJob = {
-  // `${propertyId}:${checkout}` for iCal jobs (stable across syncs),
-  // `manual:${manualJobId}` for manual ones.
+  // The job's key: "<propertyId>:<date first created for>" for a booking
+  // clean (unchanged if the booking moves), "manual:<uuid>" for one the
+  // host added. Used in cleaner links, responses and messages.
   id: string;
+  rowId: string; // cleaning_jobs.id
   source: "ical" | "manual";
-  manualJobId: string | null;
+  manualJobId: string | null; // the uuid in "manual:<uuid>"
+  bookingUid: string | null;
   propertyId: string;
-  date: ISODate; // the checkout date for iCal jobs
-  time: string | null;
-  cleanerId: string | null; // the property's default for iCal jobs
+  date: ISODate; // the checkout date for booking cleans
+  time: string; // start time, "HH:MM" (the job's own, else checkout time)
+  durationMinutes: number;
+  endTime: string; // "HH:MM"
+  // Set by the host on this job (survive resyncs).
+  timeOverridden: boolean;
+  durationOverridden: boolean;
+  // The job's own cleaner, else the property's default.
+  cleanerId: string | null;
+  cleanerOverridden: boolean;
   note: string;
   nextCheckIn: ISODate | null;
+  // When the next guests arrive (check-in date and time), as an instant.
+  mustBeDoneBy: string | null; // ISO timestamp
+  // False: the clean can't finish before the next check-in.
+  fits: boolean;
   turnoverDays: number | null;
-  sameDay: boolean; // checkout and next check-in on the same day (iCal only)
+  sameDay: boolean; // checkout and next check-in on the same day
+  status: "scheduled" | "cancelled";
+  cancelledReason: "booking_cancelled" | "host" | "merged" | null;
+  urgent: boolean;
+  done: boolean;
+  sentAt: string | null;
+  sentCleanerId: string | null;
+  confirmStatus: ConfirmStatus | null;
+  respondedAt: string | null;
+  reminderSentAt: string | null;
+  startMs: number;
+  endMs: number;
+};
+
+// A notice on the host's dashboard (cleaning_notices): a clean cancelled
+// or moved by a calendar change, a likely double booking, a failed sync...
+export type CleaningNotice = {
+  id: number;
+  kind: string;
+  jobKey: string | null;
+  propertyId: string | null;
+  message: string;
+  createdAt: string;
 };
 
 // A cleaner's answer to a job email, stored server-side in Supabase
@@ -127,6 +189,8 @@ export type CleaningData = {
   properties: SchedulerProperty[];
   cleaners: Cleaner[];
   bookings: Record<string, Booking[]>; // by property id
-  manualJobs: ManualJob[];
+  jobs: CleaningJob[]; // every clean, including cancelled ones
+  manualJobs: ManualJob[]; // the manual cleans, for the edit form
   statuses: Record<string, JobStatus>; // by job id
+  notices: CleaningNotice[];
 };

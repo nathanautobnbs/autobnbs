@@ -246,6 +246,35 @@ export function demoTables(): Tables {
       { id: "demo-deep-clean", user_id, property_id: "demo-cottage", date: addDays(today, 11), time: "10:00", cleaner_id: "demo-lucy", note: "Deep clean before summer: windows, oven and deck.", created_at: "2026-01-01T00:00:00Z" },
     ],
     job_statuses: statuses,
+    // The cleans themselves (cleaning_jobs), one per checkout plus the deep clean.
+    cleaning_jobs: [
+      ...DEMO_PROPERTIES.flatMap((p) => {
+        const reserved = demoBookings(p.id, false).filter((b) => b.kind === "reserved");
+        return reserved
+          .filter((b, i, all) => all.findIndex((o) => o.end === b.end) === i)
+          .map((b) => {
+            const key = `${p.id}:${b.end}`;
+            const status = statuses.find((s) => s.job_id === key);
+            const next = reserved.filter((n) => n.uid !== b.uid && n.start >= b.end).map((n) => n.start).sort()[0] ?? null;
+            return {
+              id: `job-${key}`, user_id, job_key: key, source: "ical", booking_uid: b.uid, property_id: p.id, date: b.end,
+              start_time: null, duration_minutes: null, cleaner_id: null, note: "", next_check_in: next, status: "scheduled",
+              cancelled_reason: null, cancelled_at: null, urgent: false, done: status?.done ?? false, sent_at: status?.sent_at ?? null,
+              sent_cleaner_id: status?.sent_at ? p.cleaner : null, sent_date: status?.sent_at ? b.end : null, sent_start_time: null,
+              confirm_status: status?.sent_at ? (status.done ? "confirmed" : "sent") : null, responded_at: null, reminder_sent_at: null,
+              chat_at: null, created_at: "2026-01-01T00:00:00Z",
+            };
+          });
+      }),
+      {
+        id: "job-demo-deep-clean", user_id, job_key: "manual:demo-deep-clean", source: "manual", booking_uid: null, property_id: "demo-cottage",
+        date: addDays(today, 11), start_time: "10:00", duration_minutes: 300, cleaner_id: "demo-lucy",
+        note: "Deep clean before summer: windows, oven and deck.", next_check_in: null, status: "scheduled", cancelled_reason: null,
+        cancelled_at: null, urgent: false, done: false, sent_at: null, sent_cleaner_id: null, sent_date: null, sent_start_time: null,
+        confirm_status: null, responded_at: null, reminder_sent_at: null, chat_at: null, created_at: "2026-01-01T00:00:00Z",
+      },
+    ],
+    cleaning_notices: [],
     house_info: DEMO_PROPERTIES.map((p) => ({ user_id, property_id: p.id, ...EMPTY_INFO, ...HOUSE_INFO[p.id], updated_at: at(-3) })),
     ai_settings: [
       { user_id, property_id: "demo-bach", auto_reply: true, approve_first: false, tone: "friendly", quiet_hours_enabled: true, quiet_hours_from: "22:00", quiet_hours_to: "07:00" },

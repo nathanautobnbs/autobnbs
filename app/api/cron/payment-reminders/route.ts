@@ -1,8 +1,8 @@
-import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { sendFinalReminder, sendBillingEmails } from "@/lib/billing/billingEmails";
 import { loadPastDueProfiles, loadProfile, syncCustomer } from "@/lib/billing/stripeSync";
 import { siteUrl } from "@/lib/cleaning/http";
+import { isCronRequest } from "@/lib/cron";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { updateLinksForSubscription } from "@/lib/guest-replies/hospitable/unlink";
 
@@ -18,20 +18,12 @@ export const maxDuration = 300;
 //
 // Vercel calls it with "Authorization: Bearer $CRON_SECRET". Public
 // otherwise (not in the middleware's protected list); the secret is the check.
-function authorised(req: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
-  const given = Buffer.from(req.headers.get("authorization") ?? "");
-  const expected = Buffer.from(`Bearer ${secret}`);
-  return given.length === expected.length && timingSafeEqual(given, expected);
-}
-
 export async function GET(req: NextRequest) {
   if (!process.env.CRON_SECRET || !process.env.STRIPE_SECRET_KEY || !isSupabaseConfigured()) {
     console.error("Payment reminders: CRON_SECRET, STRIPE_SECRET_KEY or the Supabase keys are missing.");
     return NextResponse.json({ error: "Not configured." }, { status: 503 });
   }
-  if (!authorised(req)) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
+  if (!isCronRequest(req)) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
 
   const base = siteUrl(req);
   const hosts = await loadPastDueProfiles();

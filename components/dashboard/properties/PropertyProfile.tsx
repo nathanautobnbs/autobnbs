@@ -20,7 +20,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cleaningRepository } from "@/lib/cleaning/repository";
-import { buildJobs } from "@/lib/cleaning/jobs";
 import { syncPropertyCalendar } from "@/lib/cleaning/properties";
 import { formatDate, formatDateTime, formatTime, todayISO } from "@/lib/cleaning/dates";
 import type { Cleaner, CleaningJob, SchedulerProperty } from "@/lib/cleaning/types";
@@ -86,12 +85,8 @@ export default function PropertyProfile({
   const cleans = useLoad<Cleans>(async () => {
     const data = await cleaningRepository.load();
     const today = todayISO();
-    const jobs = buildJobs(
-      data.properties.filter((p) => p.id === id),
-      data.bookings,
-      data.manualJobs.filter((j) => j.propertyId === id)
-    )
-      .filter((j) => j.date >= today)
+    const jobs = data.jobs
+      .filter((j) => j.propertyId === id && j.status === "scheduled" && j.date >= today)
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, UPCOMING_CLEANS);
     return { jobs, cleaners: Object.fromEntries(data.cleaners.map((c) => [c.id, c])) };

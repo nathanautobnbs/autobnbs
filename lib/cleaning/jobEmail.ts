@@ -128,6 +128,12 @@ export type JobEmailInput = {
   host: HostContact;
   confirmUrl: string;
   declineUrl: string;
+  // "new" (default), a reminder to confirm, or the clean moved/changed
+  // (previousWhen is what it was).
+  variant?: "new" | "reminder" | "moved";
+  previousWhen?: string;
+  endTime?: string | null; // "HH:MM", when the clean should be finished
+  mustBeDoneBy?: string | null; // "Sat 19 Dec, 3:00 pm": the next check-in
 };
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || "there";
@@ -136,10 +142,17 @@ function whenText(job: Pick<JobEmailInput, "date" | "time">): string {
   return job.time ? `${formatDate(job.date)} at ${formatTime(job.time)}` : formatDate(job.date);
 }
 
+const VARIANT = {
+  new: { label: "New cleaning job", intro: (j: JobEmailInput) => `here are the details for your next clean at ${j.propertyName}. Please let ${firstName(j.host.name)} know if you can make it.` },
+  reminder: { label: "Reminder: please confirm", intro: (j: JobEmailInput) => `you haven't confirmed this clean at ${j.propertyName} yet. Please let ${firstName(j.host.name)} know if you can make it.` },
+  moved: { label: "This clean has moved", intro: (j: JobEmailInput) => `this clean at ${j.propertyName} has moved${j.previousWhen ? ` (it was ${j.previousWhen})` : ""}. Please confirm the new time with ${firstName(j.host.name)}.` },
+};
+
 export function buildJobEmail(job: JobEmailInput): string {
   const manual = job.kind === "manual";
   const sameDay = !manual && job.nextCheckIn === job.date;
   const when = whenText(job);
+  const variant = VARIANT[job.variant ?? "new"];
 
   const rows = [
     detailRow("Property", escapeHtml(job.propertyName), true),
@@ -149,7 +162,11 @@ export function buildJobEmail(job: JobEmailInput): string {
           `${escapeHtml(job.address)}<div style="padding-top:10px;">${button(mapsUrl(job.address), "Open in Google Maps", "small")}</div>`
         )
       : "",
-    detailRow(manual ? "Date and time" : "Checkout clean", escapeHtml(job.time ? when : `${when}, any time`)),
+    detailRow(
+      manual ? "Date and time" : "Checkout clean",
+      escapeHtml(job.time ? `${when}${job.endTime ? ` to ${formatTime(job.endTime)}` : ""}` : `${when}, any time`)
+    ),
+    job.mustBeDoneBy ? detailRow("Must be done by", `${escapeHtml(job.mustBeDoneBy)}<span style="color:${MUTED};"> &middot; next guests arrive</span>`) : "",
     job.jobNote ? detailRow("About this clean", escapeHtml(job.jobNote)) : "",
     job.notes ? detailRow("Notes from your host", multiline(job.notes)) : "",
     detailRow(
@@ -165,9 +182,9 @@ export function buildJobEmail(job: JobEmailInput): string {
   const content = `
         <tr>
           <td style="padding:0 4px;">
-            <div style="font-size:13px;line-height:18px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:${MUTED};">New cleaning job</div>
+            <div style="font-size:13px;line-height:18px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:${job.variant && job.variant !== "new" ? "#991B1B" : MUTED};">${variant.label}</div>
             <h1 style="margin:8px 0 0;font-size:28px;line-height:34px;font-weight:700;color:${INK};">${escapeHtml(when)}</h1>
-            <p style="margin:12px 0 0;font-size:16px;line-height:24px;color:#374151;">Hi ${escapeHtml(firstName(job.cleanerName))}, here are the details for your next clean at ${escapeHtml(job.propertyName)}. Please let ${escapeHtml(firstName(job.host.name))} know if you can make it.</p>
+            <p style="margin:12px 0 0;font-size:16px;line-height:24px;color:#374151;">Hi ${escapeHtml(firstName(job.cleanerName))}, ${escapeHtml(variant.intro(job))}</p>
           </td>
         </tr>
         ${
@@ -206,20 +223,22 @@ export function buildJobEmail(job: JobEmailInput): string {
           </td>
         </tr>`;
 
-  return emailShell(`${when} at ${job.propertyName}. Tap to confirm or let your host know.`, content);
+  return emailShell(`${variant.label}: ${when} at ${job.propertyName}. Tap to confirm or let your host know.`, content);
 }
 
 export function buildJobEmailText(job: JobEmailInput): string {
   const manual = job.kind === "manual";
+  const variant = VARIANT[job.variant ?? "new"];
   const lines = [
-    `New cleaning job: ${whenText(job)}`,
+    `${variant.label}: ${whenText(job)}`,
     "",
-    `Hi ${firstName(job.cleanerName)}, here are the details for your next clean.`,
+    `Hi ${firstName(job.cleanerName)}, ${variant.intro(job)}`,
     "",
     !manual && job.nextCheckIn === job.date ? "SAME-DAY TURNOVER: new guests check in the same day.\n" : "",
     `Property: ${job.propertyName}`,
     job.address ? `Address: ${job.address}\nMap: ${mapsUrl(job.address)}` : "",
-    `When: ${whenText(job)}${job.time ? "" : ", any time"}`,
+    `When: ${whenText(job)}${job.time ? (job.endTime ? ` to ${formatTime(job.endTime)}` : "") : ", any time"}`,
+    job.mustBeDoneBy ? `Must be done by: ${job.mustBeDoneBy} (next guests arrive)` : "",
     job.jobNote ? `About this clean: ${job.jobNote}` : "",
     job.notes ? `Notes from your host:\n${job.notes}` : "",
     `Next check-in: ${
@@ -238,6 +257,134 @@ export function buildJobEmailText(job: JobEmailInput): string {
     `Reply to this email to reach ${firstName(job.host.name)} directly.`,
   ];
   return lines.filter((l, i) => l !== "" || lines[i - 1] !== "").join("\n");
+}
+
+// ---------- Notices to the cleaner (cancelled, no longer theirs) ----------
+
+export type CleanerNoticeInput = {
+  kind: "cancelled" | "reassigned";
+  cleanerName: string;
+  propertyName: string;
+  address: string;
+  date: string;
+  time: string | null;
+  host: HostContact;
+};
+
+export function cleanerNoticeSubject(n: CleanerNoticeInput): string {
+  return n.kind === "cancelled"
+    ? `Cancelled: cleaning job at ${n.propertyName}, ${whenText(n)}`
+    : `No longer needed: cleaning job at ${n.propertyName}, ${whenText(n)}`;
+}
+
+export function buildCleanerNoticeEmail(n: CleanerNoticeInput): string {
+  const when = whenText(n);
+  const headline = n.kind === "cancelled" ? "This clean is cancelled" : "You're no longer needed for this clean";
+  const body =
+    n.kind === "cancelled"
+      ? `the clean below has been cancelled, so you don't need to go. Sorry for any trouble.`
+      : `${firstName(n.host.name)} has arranged someone else for the clean below, so you don't need to go.`;
+  const content = `
+        <tr>
+          <td style="padding:0 4px;">
+            <div style="display:inline-block;padding:4px 10px;background-color:#FEF2F2;border:1px solid #FECACA;border-radius:999px;font-size:13px;line-height:18px;font-weight:600;color:#991B1B;">${n.kind === "cancelled" ? "Cancelled" : "Not needed"}</div>
+            <h1 style="margin:12px 0 0;font-size:26px;line-height:32px;font-weight:700;color:${INK};">${headline}</h1>
+            <p style="margin:12px 0 0;font-size:16px;line-height:24px;color:#374151;">Hi ${escapeHtml(firstName(n.cleanerName))}, ${escapeHtml(body)}</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px 0 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${TINT};border:1px solid ${LINE};border-radius:14px;">
+              <tr>
+                <td style="padding:22px 20px;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    ${detailRow("Property", escapeHtml(n.propertyName), true)}
+                    ${n.address ? detailRow("Address", escapeHtml(n.address)) : ""}
+                    ${detailRow("Was", `<span style="text-decoration:line-through;">${escapeHtml(when)}</span>`)}
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        ${hostBlock(n.host, "Your host")}`;
+  return emailShell(cleanerNoticeSubject(n), content);
+}
+
+export function buildCleanerNoticeText(n: CleanerNoticeInput): string {
+  return [
+    n.kind === "cancelled" ? "This clean is cancelled." : "You're no longer needed for this clean.",
+    "",
+    `Hi ${firstName(n.cleanerName)}, ${n.kind === "cancelled" ? "the clean below has been cancelled, so you don't need to go." : `${firstName(n.host.name)} has arranged someone else, so you don't need to go.`}`,
+    "",
+    `Property: ${n.propertyName}`,
+    n.address ? `Address: ${n.address}` : "",
+    `Was: ${whenText(n)}`,
+    "",
+    `Your host: ${n.host.name}, ${n.host.phone}, ${n.host.email}`,
+  ]
+    .filter((l, i, all) => l !== "" || all[i - 1] !== "")
+    .join("\n");
+}
+
+// ---------- Alerts to the host ----------
+
+export type HostAlertInput = {
+  hostName: string;
+  tone: "danger" | "info";
+  badge: string; // "Not confirmed", "Cancelled"...
+  headline: string; // "Aroha hasn't confirmed Saturday's clean at Te Aro Studio"
+  body: string;
+  details: [string, string][]; // label, value
+  buttons: { label: string; url: string }[]; // the first is the main one
+};
+
+export function buildHostAlertEmail(a: HostAlertInput): string {
+  const accent =
+    a.tone === "danger"
+      ? { bg: "#FEF2F2", border: "#FECACA", fg: "#991B1B" }
+      : { bg: "#EFF6FF", border: "#BFDBFE", fg: "#1E40AF" };
+  const content = `
+        <tr>
+          <td style="padding:0 4px;">
+            <div style="display:inline-block;padding:4px 10px;background-color:${accent.bg};border:1px solid ${accent.border};border-radius:999px;font-size:13px;line-height:18px;font-weight:600;color:${accent.fg};">${escapeHtml(a.badge)}</div>
+            <h1 style="margin:12px 0 0;font-size:24px;line-height:30px;font-weight:700;color:${INK};">${escapeHtml(a.headline)}</h1>
+            <p style="margin:12px 0 0;font-size:16px;line-height:24px;color:#374151;">Hi ${escapeHtml(firstName(a.hostName))}, ${escapeHtml(a.body)}</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px 0 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${TINT};border:1px solid ${LINE};border-radius:14px;">
+              <tr>
+                <td style="padding:22px 20px;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    ${a.details.map(([label, value], i) => detailRow(escapeHtml(label), escapeHtml(value), i === 0)).join("")}
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px 4px 0;">
+            ${a.buttons
+              .map((b, i) => button(b.url, b.label, i === 0 ? "primary" : "secondary"))
+              .join('<div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>')}
+          </td>
+        </tr>`;
+  return emailShell(a.headline, content);
+}
+
+export function buildHostAlertText(a: HostAlertInput): string {
+  return [
+    a.headline,
+    "",
+    `Hi ${firstName(a.hostName)}, ${a.body}`,
+    "",
+    ...a.details.map(([label, value]) => `${label}: ${value}`),
+    "",
+    ...a.buttons.map((b) => `${b.label}: ${b.url}`),
+  ].join("\n");
 }
 
 // ---------- Cleaner's response, emailed to the host ----------

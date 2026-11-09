@@ -1,6 +1,6 @@
 import { manualJobId } from "./jobs";
 import { supabaseCleaningRepository } from "./supabaseRepository";
-import type { Booking, Cleaner, CleaningData, HostDetails, JobStatus, ManualJob, SchedulerProperty } from "./types";
+import { DEFAULT_PROPERTY_SETTINGS, type Booking, type Cleaner, type CleaningData, type HostDetails, type JobStatus, type ManualJob, type SchedulerProperty } from "./types";
 
 // Everything the scheduler reads or writes goes through this interface.
 // Methods are async and table-shaped: the Supabase implementation (the
@@ -20,8 +20,9 @@ export interface CleaningRepository {
   // (ON DELETE SET NULL).
   deleteCleaner(id: string): Promise<void>;
   replaceBookings(propertyId: string, bookings: Booking[]): Promise<void>;
+  // Adds or edits a clean the host schedules (through /api/cleaning/jobs).
   saveManualJob(job: ManualJob): Promise<void>;
-  // Cascades to the job's status.
+  // Cancels it (emailing the cleaner if it was sent).
   deleteManualJob(id: string): Promise<void>;
   saveJobStatus(status: JobStatus): Promise<void>;
 }
@@ -78,11 +79,15 @@ export const localStorageRepository: CleaningRepository = {
     return {
       host: read<HostDetails | null>(KEYS.host, null),
       // Properties saved before address/notes existed get empty defaults.
-      properties: read<SchedulerProperty[]>(KEYS.properties, []).map((p) => ({ ...p, address: p.address ?? "", notes: p.notes ?? "", area: p.area ?? "", propertyType: p.propertyType ?? "" })),
+      properties: read<SchedulerProperty[]>(KEYS.properties, []).map((p) => ({ ...DEFAULT_PROPERTY_SETTINGS, ...p, address: p.address ?? "", notes: p.notes ?? "", area: p.area ?? "", propertyType: p.propertyType ?? "" })),
       cleaners: read<Cleaner[]>(KEYS.cleaners, []),
       bookings: read<Record<string, Booking[]>>(KEYS.bookings, {}),
+      // Cleans are stored server-side now; this browser data is only read
+      // to import its manual cleans and bookings.
+      jobs: [],
       manualJobs: read<ManualJob[]>(KEYS.manualJobs, []),
       statuses: read<Record<string, JobStatus>>(KEYS.statuses, {}),
+      notices: [],
     };
   },
 

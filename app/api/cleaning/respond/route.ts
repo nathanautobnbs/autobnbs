@@ -10,6 +10,8 @@ import {
 import { LinkSecretMissingError, verifyResponseToken, type ResponsePayload } from "@/lib/cleaning/responseToken";
 import { isSupabaseConfigured, saveCleaningResponse } from "@/lib/cleaning/responsesStore";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+import { siteUrl } from "@/lib/cleaning/http";
+import { checkResponse, recordResponse, type ResponseCheck } from "@/lib/cleaning/server/engine";
 
 export const runtime = "nodejs";
 
@@ -66,6 +68,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ sent: true, alreadySent: true });
   }
 
+  // The clean as it stands now: a link for a clean that's since been
+  // cancelled, moved or given to someone else can't confirm it.
+  let check: ResponseCheck = { ok: "legacy" };
+  if (isSupabaseConfigured()) {
+    try {
+      check = await checkResponse(p.jobId, { date: p.date, time: p.time, cleanerEmail: p.cleanerEmail });
+    } catch (err) {
+      console.error("Checking the clean for a cleaner response failed:", err);
+    }
+  }
+  if (check.ok === false) return NextResponse.json({ error: check.error }, { status: check.status });
+
   const response = {
     action: p.action,
     // Optional for both: "anything to know" on a confirm, the reason on a decline.
@@ -82,7 +96,20 @@ export async function POST(req: NextRequest) {
   // Record it for the dashboard and email the host, independently: if one
   // channel fails the other still gets through, and the cleaner only sees
   // an error when both do.
-  const [saved, emailed] = await Promise.all([saveResponse(p.jobId, response), emailHost(p, response)]);
+  // A decline on a tracked clean alerts the host (with the backup cleaner
+  // option) instead of the plain response email.
+  const tracked = check.ok === true ? check.row : null;
+  const [saved, emailed] = await Promise.all([
+    saveResponse(p.jobId, response),
+    tracked
+      ? recordResponse(tracked, p.action, response.message, siteUrl(req))
+          .then((r) => (p.action === "decline" ? r.hostAlerted || true : emailHost(p, response)))
+          .catch((err) => {
+            console.error("Recording the cleaner's answer failed:", err);
+            return emailHost(p, response);
+          })
+      : emailHost(p, response),
+  ]);
   if (!saved && !emailed) {
     return NextResponse.json({ error: "Your reply couldn't be sent. Please try again shortly." }, { status: 502 });
   }
