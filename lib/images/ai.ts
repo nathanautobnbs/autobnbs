@@ -20,16 +20,25 @@ export const HONESTY_RULES = `Honesty rules (these override everything else):
 - Do not add objects, furniture, decor or features that aren't there.
 - Do not change the view out the windows, or what is reflected in them.
 - Do not turn on lights that are off, or add glows, light beams, sunlight or light sources that aren't in the original.
+- Keep the time of day. A night-time or low-light photo must still look like night: dark sky, dark windows, and no daylight anywhere.
 - Do not make rooms look larger: no wider lens, no stretching, no moving walls or the camera.
 - Do not change any sign, label or piece of text.`;
 
 const EDIT_LOOK = `You are a professional real estate photo editor retouching a photo of a real property for its Airbnb listing. The edited photo must show exactly the same place, as it really is.
 
 Adjust only lighting, colour, sharpness and white balance:
-- Lighting: even, natural exposure. Lift shadows and dark corners and recover bright highlights, without harsh contrast.
+- Lighting: even, natural exposure (for night-time photos, see below). Lift shadows and dark corners and recover bright highlights, without harsh contrast.
 - White balance: whites look white, and wood, stone and fabrics keep their true colours.
 - Colour: natural and slightly richer, never oversaturated.
 - Sharpness: crisper detail with gentle noise reduction.
+
+Night-time or low-light photos (dark windows or sky outside, or a room lit only by its own lamps):
+- Keep it looking like night. The sky and the window glass stay exactly as dark as in the original, and reflections in the glass no brighter; never lighten them or show daylight through them.
+- Brighten modestly: the whole photo only a little brighter than the original, never bright and even like a daytime shot.
+- The room can be a little brighter and clearer, with stronger noise reduction. Keep the warm, lamp-lit mood and natural falloff: the room is lit by its own lights, not evenly bright like a daytime shot.
+- Only fittings that are glowing in the original may glow. Every downlight, pendant, lamp or fitting that is unlit in the original stays exactly as unlit: no glow, beams, flare or starburst on or around it. Lights that are on stay on, as bright as in the original or a little brighter.
+- Corners and areas the lights don't reach can be lifted a little but stay darker than the lit areas.
+
 Nothing else may change: same framing, same objects, same surfaces in the same condition.`;
 
 export const EDIT_INSTRUCTIONS = `${EDIT_LOOK}
@@ -55,6 +64,37 @@ ${HONESTY_RULES}
 The result must look like the same photograph of the same room, with better light and the loose clutter gone. Return only the edited photo.`;
 
 export class AiEditRejectedError extends Error {}
+
+// How alike two photos' layouts are, from -1 to 1: a correlation of small,
+// blurred greyscale copies, each normalised so brightness and contrast
+// changes don't count. Genuine edits of the same photo (including Tidy up
+// and night-time brightening) scored 0.85 to 1 in testing; different rooms
+// scored 0.23 or less, and an edit where the model invented a whole new room
+// scored -0.37.
+const SCENE_W = 48;
+const SCENE_H = 36;
+const MIN_SCENE_MATCH = 0.6;
+
+async function layout(image: Buffer): Promise<Float64Array> {
+  const raw = await sharp(image).rotate().resize(SCENE_W, SCENE_H, { fit: "fill" }).greyscale().blur(1).raw().toBuffer();
+  const v = Float64Array.from(raw);
+  const mean = v.reduce((s, x) => s + x, 0) / v.length;
+  let sq = 0;
+  for (let i = 0; i < v.length; i++) {
+    v[i] -= mean;
+    sq += v[i] * v[i];
+  }
+  const sd = Math.sqrt(sq / v.length) || 1;
+  for (let i = 0; i < v.length; i++) v[i] /= sd;
+  return v;
+}
+
+export async function sceneMatch(a: Buffer, b: Buffer): Promise<number> {
+  const [x, y] = await Promise.all([layout(a), layout(b)]);
+  let sum = 0;
+  for (let i = 0; i < x.length; i++) sum += x[i] * y[i];
+  return sum / x.length;
+}
 
 // Seedream works at a fixed pixel count; asking for the photo's own aspect
 // ratio at about this size keeps the framing (1536x1152 was tested).
@@ -103,6 +143,14 @@ export async function aiEnhance(input: Buffer, opts: { tidy?: boolean } = {}): P
   if (Math.abs(editedRatio - sourceRatio) / sourceRatio > 0.05) {
     throw new AiEditRejectedError(
       "The AI changed the photo's framing, so the result was discarded to keep your photo accurate. Try again or use Auto enhance."
+    );
+  }
+  // Same shape but a different picture: the model replaced the room.
+  const match = await sceneMatch(input, edited);
+  if (match < MIN_SCENE_MATCH) {
+    console.warn(`AI enhance: result discarded, scene match ${match.toFixed(2)}`);
+    throw new AiEditRejectedError(
+      "The AI changed too much of the photo, so the result was discarded to keep your photo accurate. Try again or use Auto enhance."
     );
   }
 
