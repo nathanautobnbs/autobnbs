@@ -48,6 +48,24 @@ export async function prepareFile(file: File): Promise<{ blob: Blob; type: Store
 const SEND_LIMIT_BYTES = 3.5 * 1024 * 1024;
 const SEND_LONG_EDGE = 2400;
 
+// A JPEG copy at most `longEdge` px on its long side (the Walkthrough
+// Builder sends all its photos in one request).
+export async function jpegCopy(blob: Blob, longEdge: number, quality: number): Promise<Blob> {
+  const bitmap = await createImageBitmap(blob, { imageOrientation: "from-image" });
+  try {
+    const scale = Math.min(1, longEdge / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (!out) throw new Error("This photo couldn't be read.");
+    return out;
+  } finally {
+    bitmap.close();
+  }
+}
+
 export async function copyForEnhancing(blob: Blob): Promise<Blob> {
   const bitmap = await createImageBitmap(blob, { imageOrientation: "from-image" });
   try {

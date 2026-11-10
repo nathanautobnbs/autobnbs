@@ -1,6 +1,8 @@
 // Ported from surveyor's lib/vision.ts. One vision call for all the photos
 // that answers both "is there a person in it?" and "which room is it?", via
-// Vercel AI Gateway. The model is set in lib/ai/models.ts.
+// Vercel AI Gateway. The model is set in lib/ai/models.ts. The video plays
+// the photos in the host's order; the room type is only a suggestion
+// (orderByRoomType), not used to reorder them.
 import { GatewayBusyError, GatewayNotConfiguredError, generateJson, type ContentPart } from "@/lib/ai/gateway";
 import { AI_MODELS } from "@/lib/ai/models";
 

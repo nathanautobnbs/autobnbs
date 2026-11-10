@@ -40,6 +40,30 @@ export async function uploadMedia(path: string, body: ArrayBuffer, contentType: 
   });
 }
 
+export async function downloadMedia(path: string): Promise<Buffer> {
+  const res = await storage(`object/authenticated/${MEDIA_BUCKET}/${encodePath(path)}`, { method: "GET", timeoutMs: 60_000 });
+  return Buffer.from(await res.arrayBuffer());
+}
+
+// The file as a response to pass on (for a <video>), with any Range header.
+export async function streamMedia(path: string, range: string | null): Promise<Response> {
+  return storage(`object/authenticated/${MEDIA_BUCKET}/${encodePath(path)}`, {
+    method: "GET",
+    headers: range ? { Range: range } : undefined,
+    timeoutMs: 60_000,
+  });
+}
+
+export async function deleteMediaFiles(paths: string[]): Promise<void> {
+  for (let i = 0; i < paths.length; i += 100) {
+    await storage(`object/${MEDIA_BUCKET}`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prefixes: paths.slice(i, i + 100) }),
+    });
+  }
+}
+
 // Every file under a folder, however deep.
 async function listFiles(prefix: string): Promise<string[]> {
   const files: string[] = [];

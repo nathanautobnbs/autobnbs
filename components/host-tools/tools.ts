@@ -105,8 +105,8 @@ export const MARKETING_TOOLS: MarketingTool[] = [
     },
     short: "Your photos turned into a smooth video tour.",
     benefit:
-      "Turn your listing photos into a smooth, drone-style video walkthrough, ready for your own booking site, YouTube or social media. No camera crew, no editing.",
-    points: ["Built from the photos you already have", "Widescreen video, no editing needed", `${plan.walkthroughVideosPerMonth} videos a month`],
+      "Turn your listing photos into a short video tour, each room a gently moving clip, ready for your own booking site, YouTube or social media. No camera crew, no editing.",
+    points: ["Built from the photos you already have", "One clip per room, no editing needed", `${plan.walkthroughVideosPerMonth} videos a month`],
     screenshot: shot("walkthrough-builder", 1600, 655, "Walkthrough Builder ordering four listing photos by room while it generates the video"),
   },
   {

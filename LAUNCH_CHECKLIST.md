@@ -64,7 +64,7 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 | `GST_NUMBER` | Yes | Shown on every invoice. Billing stays off without it. |
 | `STRIPE_PORTAL_CONFIGURATION_ID` | Recommended | Printed by the setup script. Without it Stripe uses the account's default portal, which may not cancel at period end as the Refunds page promises. |
 | `STRIPE_RETRY_WINDOW_DAYS` | Recommended | Days Stripe retries a failed renewal (Revenue recovery > Retries, "within N days/weeks"). The failed payment emails and dashboard banner say "update your card by" Stripe's last retry, worked out from this; Stripe doesn't expose it through the API. Default 14 (8 retries within 2 weeks). Change it if the retry setting changes. |
-| `CRON_SECRET` | Yes | Long random string. Vercel sends it to the crons in `vercel.json`: `/api/cron/payment-reminders` (daily: the final reminder 3 days before access ends) and `/api/cron/cleaning` (hourly: syncs every host's Airbnb calendars, keeps cleans up to date, sends Automatic-mode jobs, reminds cleaners, alerts hosts). Without it the crons refuse to run. **Hourly crons need a Vercel Pro plan**; on Hobby, crons run at most once a day, so cleans would only sync daily (and when the host opens the scheduler). |
+| `CRON_SECRET` | Yes | Long random string. Vercel sends it to the crons in `vercel.json`: `/api/cron/payment-reminders` (daily: the final reminder 3 days before access ends) and `/api/cron/cleaning` (hourly: syncs every host's Airbnb calendars, keeps cleans up to date, sends Automatic-mode jobs, reminds cleaners, alerts hosts). Without it the crons refuse to run, and walkthrough videos only move along while the host has the page open (the background worker that finishes them and emails the host uses it too). **Hourly crons need a Vercel Pro plan**; on Hobby, crons run at most once a day, so cleans would only sync daily (and when the host opens the scheduler). |
 | `CLEANING_FAKE_ICAL_DIR` | No | Development only, never set in production (it's ignored there anyway). Points `https://www.airbnb.co.nz/calendar/ical/test-<name>.ics` links at `<dir>/<name>.ics` files, for testing the scheduler with made-up calendars. |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | No | Not used by the current Checkout redirect flow. |
 | `RESEND_API_KEY` | Yes | Cleaner emails, contact-form confirmations and the admin "remove co-host" email. |
@@ -96,6 +96,7 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 8. [ ] `supabase/payment_reminders.sql`: the billing emails record (`billing_emails`: failed payments, cancelling, resuming, access ended) and the "update your card by" date on profiles. **Re-run it if you ran it before the cancellation emails were added.**
 9. [ ] `supabase/cleaning_reliability.sql`: cleaning settings per property, every clean stored server-side (`cleaning_jobs`, copying in existing bookings' cleans and manual cleans), and the cleaning emails/notices record (`cleaning_notices`). Run after `payment_reminders.sql`. **Re-run it after `accounts.sql` whenever you re-run that** (it replaces `owns_job()`).
 10. [ ] `supabase/image_refinery.sql`: the Image Refinery photo accuracy acknowledgement (`profiles.photo_accuracy_accepted_at`, ticked once and timestamped) and originals that can never be overwritten (only the `auto` and `ai` versions can be replaced). Run after `property_profiles.sql`. **Re-run it whenever you re-run `property_profiles.sql`** (it replaces the "Hosts replace their own photos" storage policy).
+11. [ ] `supabase/walkthrough_clips.sql`: the Walkthrough Builder's one-clip-per-photo videos (`walkthrough_jobs.clips`, `lease_until`, `notified_at`, `error`). Run after `usage.sql` and `property_profiles.sql`. Already run on production (10 November 2026).
 
 If you ever re-run `cleaning_responses.sql` or `cleaning_messages.sql`, run
 `accounts.sql` again afterwards. Otherwise hosts lose access to their cleaners'
@@ -185,6 +186,7 @@ The middleware (`middleware.ts`) requires a **login** for `/dashboard`, `/subscr
 | `/api/cleaning/ical` | Low: fetches Airbnb calendars only (domain allowlist, redirects re-checked), rate limited. |
 | `/api/cleaning/responses`, `/api/cleaning/messages/thread`, `/read`, `/unread` | Low: reads the host's own data. |
 | `/api/walkthrough/[id]`, `/api/walkthrough/[id]/video` | Low: only jobs the host already created while subscribed (checks ownership). |
+| `/api/walkthrough/drive` | None for visitors: left out of the login check in `middleware.ts` because the server calls it (the background worker that finishes walkthrough videos), and it refuses anything without `CRON_SECRET`. |
 | `/api/billing/*`, `/api/account/terms`, `/subscribe`, `/subscribe/complete` | Intended: needed before subscribing. |
 | `/admin`, `/admin/hospitable`, `/api/admin/hospitable` | Login plus `ADMIN_EMAILS` check. The pages answer 404 to everyone else, logged in or not (log in at `/login?next=/admin`). |
 

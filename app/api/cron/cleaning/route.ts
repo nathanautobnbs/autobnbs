@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { runHost } from "@/lib/cleaning/server/engine";
 import { subscribedHostIds } from "@/lib/cleaning/server/store";
 import { isCronRequest } from "@/lib/cron";
+import { kickWorker, stalledJobIds } from "@/lib/walkthrough/jobs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,5 +43,12 @@ export async function GET(req: NextRequest) {
       }
     })
   );
-  return NextResponse.json(results, { status: results.failedHosts ? 500 : 200 });
+  // Also restarts the worker for any walkthrough video that has stalled
+  // (lib/walkthrough/jobs.ts), so it still finishes and the host is emailed.
+  const walkthroughs = await stalledJobIds().catch((err) => {
+    console.error("Cleaning cron: listing stalled walkthroughs failed:", err);
+    return [] as string[];
+  });
+  for (const id of walkthroughs) await kickWorker(base, id);
+  return NextResponse.json({ ...results, walkthroughsRestarted: walkthroughs.length }, { status: results.failedHosts ? 500 : 200 });
 }

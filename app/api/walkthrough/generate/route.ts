@@ -1,63 +1,60 @@
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import {
-  startWalkthroughVideo,
-  computeWalkthroughDuration,
-  MissingApiKeyError,
   SEEDANCE_MIN_REFERENCE_DIMENSION_PX,
   SEEDANCE_MIN_ASPECT_RATIO,
   SEEDANCE_MAX_ASPECT_RATIO,
   WALKTHROUGH_MIN_PHOTOS,
   WALKTHROUGH_MAX_PHOTOS,
 } from "@/lib/walkthrough/seedance";
-import { checkPhotos, orderByRoomType, VisionCheckError, type PhotoCheck } from "@/lib/walkthrough/vision";
+import { checkPhotos, VisionCheckError, type PhotoCheck } from "@/lib/walkthrough/vision";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { busyResponse } from "@/lib/ai/busyResponse";
-import { recordWalkthroughJob, refundUsage, takeUsage, type UsageTicket } from "@/lib/billing/serverUsage";
+import { refundUsage, takeUsage, type UsageTicket } from "@/lib/billing/serverUsage";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
+import { siteUrl } from "@/lib/cleaning/http";
 import { requireSubscriber } from "@/lib/billing/entitlement";
 import { isPropertyId, ownsProperty } from "@/lib/walkthrough/videoStore";
+import { createJob, driveJob, jobFolder, kickWorker, newJobId, type Clip } from "@/lib/walkthrough/jobs";
+import { deleteMediaFolder, uploadMedia } from "@/lib/supabase/storage";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
-const MAX_FILE_BYTES = 15 * 1024 * 1024;
-// Photos are sent to BytePlus and the vision model inline as base64, so cap
-// the long edge to keep the request payload reasonable.
+// The dashboard sends 1280px JPEG copies (jpegCopy in lib/images/browser.ts),
+// so all of them fit in one request; this is only a backstop.
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
+// More than a 480p clip needs, and small enough to send to BytePlus inline.
 const MAX_LONG_EDGE_PX = 1600;
 
-type PreparedPhoto = { dataUri: string; aspectRatio: number };
+type PreparedPhoto = { jpeg: Buffer; aspectRatio: number };
 
 class PhotoReadError extends Error {}
 
-// Auto-rotates by EXIF, upscales small photos to the Seedance minimum (see
-// SEEDANCE_MIN_REFERENCE_DIMENSION_PX), downscales very large ones, and
-// re-encodes as JPEG.
+// Auto-rotates by EXIF, upscales small photos to the Seedance minimum,
+// downscales very large ones, and re-encodes as JPEG.
 async function preparePhoto(file: File): Promise<PreparedPhoto> {
   try {
     const input = Buffer.from(await file.arrayBuffer());
-    const oriented = sharp(input).rotate();
-    const { data: rotated, info } = await oriented.toBuffer({ resolveWithObject: true });
+    const { data: rotated, info } = await sharp(input).rotate().toBuffer({ resolveWithObject: true });
     const { width, height } = info;
     if (!width || !height) throw new Error("no dimensions");
 
     let scale = Math.min(1, MAX_LONG_EDGE_PX / Math.max(width, height));
     scale = Math.max(scale, SEEDANCE_MIN_REFERENCE_DIMENSION_PX / Math.min(width, height));
-
     const jpeg = await sharp(rotated)
       .resize(Math.round(width * scale), Math.round(height * scale))
-      .jpeg({ quality: 85 })
+      .jpeg({ quality: 88 })
       .toBuffer();
-
-    return {
-      dataUri: `data:image/jpeg;base64,${jpeg.toString("base64")}`,
-      aspectRatio: width / height,
-    };
+    return { jpeg, aspectRatio: width / height };
   } catch {
     throw new PhotoReadError(file.name);
   }
 }
 
+// Starts a walkthrough: one clip per photo, in the order the host chose
+// (lib/walkthrough/jobs.ts). Counts one of the month's videos once the
+// photos have passed their checks; given back if the video can't be made.
 export async function POST(req: NextRequest) {
   const auth = await requireSubscriber();
   if ("error" in auth) return auth.error;
@@ -73,10 +70,13 @@ export async function POST(req: NextRequest) {
   }
 
   const formData = await req.formData().catch(() => null);
-  const files = (formData?.getAll("photos") ?? []).filter((entry): entry is File => entry instanceof File);
+  if (!formData) {
+    return NextResponse.json({ error: "The photos didn't arrive. Check your connection and try again." }, { status: 400 });
+  }
+  const files = formData.getAll("photos").filter((entry): entry is File => entry instanceof File);
 
   // The property the video is saved to: one of the host's.
-  const propertyId = formData?.get("propertyId");
+  const propertyId = formData.get("propertyId");
   if (!isPropertyId(propertyId)) {
     return NextResponse.json({ error: "Choose which property this walkthrough is for." }, { status: 400 });
   }
@@ -86,25 +86,19 @@ export async function POST(req: NextRequest) {
     }
   } catch (err) {
     console.error("Checking the walkthrough property failed:", err);
-    return NextResponse.json({ error: "Couldn't start generation. Please try again." }, { status: 502 });
+    return NextResponse.json({ error: "Couldn't start your video. Please try again." }, { status: 502 });
   }
 
   if (files.length < WALKTHROUGH_MIN_PHOTOS) {
-    return NextResponse.json(
-      { error: `At least ${WALKTHROUGH_MIN_PHOTOS} photos are needed for a walkthrough.` },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: `At least ${WALKTHROUGH_MIN_PHOTOS} photos are needed for a walkthrough.` }, { status: 400 });
   }
   if (files.length > WALKTHROUGH_MAX_PHOTOS) {
-    return NextResponse.json(
-      { error: `Up to ${WALKTHROUGH_MAX_PHOTOS} photos are allowed per walkthrough.` },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: `Up to ${WALKTHROUGH_MAX_PHOTOS} photos are allowed per walkthrough.` }, { status: 400 });
   }
   const tooBig = files.findIndex((f) => f.size > MAX_FILE_BYTES);
   if (tooBig !== -1) {
     return NextResponse.json(
-      { error: `${files[tooBig].name} is larger than 15 MB.`, rejectedIndexes: [tooBig], rejectedReason: "file" },
+      { error: `Photo ${tooBig + 1} is too large to send. Reload the page and try again.`, rejectedIndexes: [tooBig], rejectedReason: "file" },
       { status: 400 }
     );
   }
@@ -116,11 +110,7 @@ export async function POST(req: NextRequest) {
     const name = err instanceof PhotoReadError ? err.message : "One photo";
     const index = files.findIndex((f) => f.name === name);
     return NextResponse.json(
-      {
-        error: `Couldn't read ${name}. Use a JPG, PNG or WebP photo.`,
-        rejectedIndexes: index === -1 ? [] : [index],
-        rejectedReason: "file",
-      },
+      { error: `Couldn't read ${name}. Use a JPG, PNG, WebP or HEIC photo.`, rejectedIndexes: index === -1 ? [] : [index], rejectedReason: "file" },
       { status: 400 }
     );
   }
@@ -132,7 +122,7 @@ export async function POST(req: NextRequest) {
     const one = badAspect.length === 1;
     return NextResponse.json(
       {
-        error: `${badAspect.length} photo${one ? " has" : "s have"} an aspect ratio too extreme to use (roughly between 2:5 and 5:2 — not a wide panorama or a very tall crop). Crop or replace ${one ? "it" : "them"} before generating.`,
+        error: `${badAspect.length} photo${one ? " has" : "s have"} a shape too extreme to use (a wide panorama or a very tall crop). Crop or replace ${one ? "it" : "them"} before generating.`,
         rejectedIndexes: badAspect,
         rejectedReason: "aspect_ratio",
       },
@@ -142,7 +132,7 @@ export async function POST(req: NextRequest) {
 
   let checks: PhotoCheck[];
   try {
-    checks = await checkPhotos(photos.map((p) => p.dataUri));
+    checks = await checkPhotos(photos.map((p) => `data:image/jpeg;base64,${p.jpeg.toString("base64")}`));
   } catch (err) {
     // Every model busy: the dashboard retries on its own ("Busy, retrying…").
     const busy = busyResponse(err);
@@ -156,7 +146,7 @@ export async function POST(req: NextRequest) {
         {
           error: notConfigured
             ? "Photo checking isn't set up yet (AI_GATEWAY_API_KEY is missing on the server)."
-            : "Could not verify these photos right now. Please try again in a moment.",
+            : "We couldn't check these photos right now. Please try again in a moment.",
         },
         { status: notConfigured ? 500 : 502 }
       );
@@ -177,12 +167,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const ordered = orderByRoomType(checks);
-  const duration = computeWalkthroughDuration(ordered.length);
-
   // Counted only now the photos have passed, so a rejected set doesn't use
-  // up one of the month's videos. Given back if the video can't start, and
-  // by the status route if it fails while generating.
+  // up one of the month's videos.
   let ticket: UsageTicket;
   try {
     const taken = await takeUsage(auth.user.id, "walkthrough");
@@ -190,36 +176,31 @@ export async function POST(req: NextRequest) {
     ticket = taken.ticket;
   } catch (err) {
     console.error("Counting walkthrough usage failed:", err);
-    return NextResponse.json({ error: "Couldn't start generation. Please try again." }, { status: 502 });
+    return NextResponse.json({ error: "Couldn't start your video. Please try again." }, { status: 502 });
   }
 
+  // The photos are kept with the video (and deleted with it): the clips
+  // are made, checked and remade from them in the background.
+  const jobId = newJobId();
+  const folder = jobFolder(auth.user.id, propertyId, jobId);
   try {
-    const task = await startWalkthroughVideo(
-      ordered.map((c) => photos[c.index].dataUri),
-      duration
-    );
-    // Without this row the status routes won't recognise the video as
-    // this host's, so it's worth a retry.
-    await recordWalkthroughJob(ticket, task.id, propertyId).catch(() => recordWalkthroughJob(ticket, task.id, propertyId)).catch((err) =>
-      console.error(`Recording walkthrough job ${task.id} failed:`, err)
-    );
-    return NextResponse.json({
-      id: task.id,
-      durationSeconds: duration,
-      order: ordered.map((c) => ({ index: c.index, roomType: c.roomType })),
-    });
-  } catch (err) {
-    await refundUsage(ticket);
-    if (err instanceof MissingApiKeyError) {
-      return NextResponse.json(
-        { error: "Video generation isn't set up yet (BYTEPLUS_API_KEY is missing on the server)." },
-        { status: 500 }
-      );
+    const clips: Clip[] = [];
+    for (let i = 0; i < photos.length; i++) {
+      const path = `${folder}/photo-${String(i + 1).padStart(2, "0")}.jpg`;
+      await uploadMedia(path, new Uint8Array(photos[i].jpeg).buffer as ArrayBuffer, "image/jpeg");
+      clips.push({ photo: path, taskId: null, attempts: 0, startedAt: null, state: "waiting" });
     }
-    console.error("Seedance submit failed:", err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to start generation." },
-      { status: 502 }
-    );
+    await createJob(ticket, jobId, propertyId, clips);
+  } catch (err) {
+    console.error("Saving the walkthrough photos failed:", err);
+    await refundUsage(ticket);
+    await deleteMediaFolder(folder).catch(() => {});
+    return NextResponse.json({ error: "Couldn't save your photos. Please try again. It didn't use one of your videos." }, { status: 502 });
   }
+
+  // Starts the clips now (so a problem shows straight away), then hands the
+  // job to the background worker.
+  await driveJob(jobId).catch((err) => console.error(`Starting walkthrough ${jobId} failed:`, err));
+  await kickWorker(siteUrl(req), jobId);
+  return NextResponse.json({ id: jobId, clips: photos.length });
 }

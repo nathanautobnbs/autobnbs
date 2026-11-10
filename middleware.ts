@@ -30,6 +30,10 @@ const PROTECTED_APIS = [
 ];
 // Not listed, so public: /api/hospitable/webhook (Hospitable calls it,
 // with the secret in its URL).
+// Under a protected prefix but called server to server, with the cron
+// secret (which the route checks): the Walkthrough Builder's background
+// worker.
+const SERVER_APIS = ["/api/walkthrough/drive"];
 // Logged-in hosts skip these and go straight to the dashboard.
 const AUTH_PAGES = ["/login", "/signup", "/forgot-password"];
 
@@ -38,7 +42,7 @@ const matches = (pathname: string, prefixes: string[]) =>
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const isProtectedApi = matches(pathname, PROTECTED_APIS);
+  const isProtectedApi = matches(pathname, PROTECTED_APIS) && !matches(pathname, SERVER_APIS);
   const isProtectedPage = matches(pathname, PROTECTED_PAGES);
   const isAuthPage = matches(pathname, AUTH_PAGES);
   const isSessionPage = matches(pathname, SESSION_PAGES);

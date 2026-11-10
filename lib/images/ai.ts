@@ -7,6 +7,7 @@ import { BytePlusAccountError, ContentFilterError, MissingApiKeyError, seedreamE
 import { generateJson, type ContentPart } from "@/lib/ai/gateway";
 import { AI_MODELS } from "@/lib/ai/models";
 import { MAX_LONG_EDGE, toDataUrl } from "./enhance";
+import { sceneMatch } from "./sceneMatch";
 
 // Accuracy is non-negotiable: Airbnb requires photos to reflect the real
 // property. AI enhance changes lighting, colour, sharpness and white balance
@@ -65,36 +66,8 @@ The result must look like the same photograph of the same room, with better ligh
 
 export class AiEditRejectedError extends Error {}
 
-// How alike two photos' layouts are, from -1 to 1: a correlation of small,
-// blurred greyscale copies, each normalised so brightness and contrast
-// changes don't count. Genuine edits of the same photo (including Tidy up
-// and night-time brightening) scored 0.85 to 1 in testing; different rooms
-// scored 0.23 or less, and an edit where the model invented a whole new room
-// scored -0.37.
-const SCENE_W = 48;
-const SCENE_H = 36;
+// Below this (lib/images/sceneMatch.ts), the edit is a different scene.
 const MIN_SCENE_MATCH = 0.6;
-
-async function layout(image: Buffer): Promise<Float64Array> {
-  const raw = await sharp(image).rotate().resize(SCENE_W, SCENE_H, { fit: "fill" }).greyscale().blur(1).raw().toBuffer();
-  const v = Float64Array.from(raw);
-  const mean = v.reduce((s, x) => s + x, 0) / v.length;
-  let sq = 0;
-  for (let i = 0; i < v.length; i++) {
-    v[i] -= mean;
-    sq += v[i] * v[i];
-  }
-  const sd = Math.sqrt(sq / v.length) || 1;
-  for (let i = 0; i < v.length; i++) v[i] /= sd;
-  return v;
-}
-
-export async function sceneMatch(a: Buffer, b: Buffer): Promise<number> {
-  const [x, y] = await Promise.all([layout(a), layout(b)]);
-  let sum = 0;
-  for (let i = 0; i < x.length; i++) sum += x[i] * y[i];
-  return sum / x.length;
-}
 
 // Seedream works at a fixed pixel count; asking for the photo's own aspect
 // ratio at about this size keeps the framing (1536x1152 was tested).

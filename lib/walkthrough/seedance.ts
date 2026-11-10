@@ -1,92 +1,104 @@
-// Ported from surveyor's lib/seedance.ts (property walkthrough parts only).
-// Keep the model ID, prompt and limits in sync with that project — they
-// were all confirmed live there.
+// Server-only: Seedance video clips on BytePlus ModelArk for the
+// Walkthrough Builder.
+//
+// Honesty first: every photo becomes its own short clip, made from that one
+// photo (it is the clip's first frame), with gentle camera movement inside
+// that room only. The clips are joined with a plain fade through black
+// (lib/walkthrough/ffmpeg.ts), so the video never shows the camera moving
+// from one room into another and never implies how rooms connect. Each
+// clip's first and last frames are checked against its photo
+// (lib/walkthrough/jobs.ts).
 
-import { ARK_BASE_URL, MissingApiKeyError, arkAuthHeader } from "@/lib/ai/byteplus";
+import { ARK_BASE_URL, BytePlusAccountError, ContentFilterError, MissingApiKeyError, arkAuthHeader } from "@/lib/ai/byteplus";
 import { AI_MODELS } from "@/lib/ai/models";
 
 export { MissingApiKeyError };
 
-// Dreamina Seedance 2.5 on BytePlus ModelArk (lib/ai/models.ts). The model
-// must be activated for the account in the ModelArk console first,
-// otherwise every request 404s with ModelNotOpen regardless of how correct
-// the request body is.
+// Dreamina Seedance 2.5 (lib/ai/models.ts). The model must be activated for
+// the account in the ModelArk console, or every request fails with
+// ModelNotOpen.
 const SEEDANCE_MODEL = AI_MODELS.walkthroughVideo;
 
-// BytePlus rejects reference images under 300px on either side; photos are
-// upscaled to at least this on upload so they don't look soft in the video.
+// BytePlus rejects images under 300px on either side; photos are upscaled
+// to at least this so they don't look soft in the video.
 export const SEEDANCE_MIN_REFERENCE_DIMENSION_PX = 600;
 
-// BytePlus rejects reference images outside this aspect ratio range.
+// BytePlus rejects images outside this aspect ratio range.
 export const SEEDANCE_MIN_ASPECT_RATIO = 0.4;
 export const SEEDANCE_MAX_ASPECT_RATIO = 2.5;
 
 export const WALKTHROUGH_MIN_PHOTOS = 2;
 export const WALKTHROUGH_MAX_PHOTOS = 12;
 
-// A fixed duration gets rushed as photo count grows, so scale per photo,
-// clamped to Seedance's accepted range.
-const SECONDS_PER_PHOTO = 2.2;
-const MIN_DURATION_SECONDS = 8;
-const MAX_DURATION_SECONDS = 30;
+// Each clip, and the fade through black between two clips. Also shown to
+// the host (components/dashboard/WalkthroughBuilder.tsx mirrors them).
+export const CLIP_SECONDS = 4;
+export const FADE_SECONDS = 0.5;
+export const VIDEO_RESOLUTION = "480p";
 
-export function computeWalkthroughDuration(photoCount: number): number {
-  const raw = Math.round(photoCount * SECONDS_PER_PHOTO);
-  return Math.min(MAX_DURATION_SECONDS, Math.max(MIN_DURATION_SECONDS, raw));
+export function walkthroughSeconds(clips: number): number {
+  return Math.max(0, clips * CLIP_SECONDS - (clips - 1) * FADE_SECONDS);
 }
 
-// Locked prompt template — confirmed live to produce smooth, continuous
-// drone motion with no cuts. Room order comes from the order of the
-// reference images, not from naming rooms in the text (naming them biased
-// the model toward separate, disconnected shots). Do not edit without
-// re-testing against that regression.
-const DRONE_PROMPT = `A continuous aerial real estate walkthrough, captured by a drone camera holding a fixed low altitude throughout — no footsteps, no vertical bounce, no up-and-down bob, the frame stays level like it is mounted on a stabilized gimbal, never touching the ground.
+// The same for every clip. It names no rooms and describes no route: the
+// photo is the whole scene.
+export const CLIP_PROMPT = `A short real estate video clip of the one room in this photo, filmed on a stabilised gimbal.
 
-The camera glides forward through the property in one unbroken shot, never cutting, never restarting, never jumping to a new angle. It moves through each room in the detected order, as one seamless flowing path — not a series of separate shots.
+Camera: a very slow, slight push-in towards the middle of the photo, as if the camera glides forward about half a step. Smooth and level, no shake, no cuts. No panning, turning or rotating, and no travelling down hallways or across the room. Everything visible at the end of the clip must already be visible in the photo: never show anything beyond the photo's edges. The camera never moves through a doorway, window or opening and never leaves this room.
 
-The motion is not one flat constant speed. Near the entry the glide is slow and deliberate. Through open spaces it widens into a smooth sweeping drift. Approaching later rooms it eases into a gentle slow rise. Each change in speed happens gradually, like a drone pilot easing the throttle, never a sudden jolt.
+Keep the room exactly as it is in the photo:
+- Don't add doors, openings, windows, rooms, furniture, decor or features that aren't in the photo.
+- Don't change the layout, and don't make the space look bigger.
+- Keep every object, surface and finish the same, in the same condition.
+- Lights that are off stay off. Keep the lighting and time of day as they are: a night photo stays night, with dark windows.
+- No people, no animals, no text or captions.
 
-Warm natural daylight throughout, consistent lighting across all rooms, premium real estate cinematography style.`;
+Natural, realistic and true to the photo.`;
 
-const authHeader = arkAuthHeader;
+const CONTENT_FILTER = /SensitiveContent|ContentFilter|Moderation|RiskControl|PolicyViolation|inappropriate/i;
+const ACCOUNT_ERRORS = /AuthenticationError|InvalidApiKey|ModelNotOpen|AccessDenied|AccountOverdue|Insufficient|Quota/i;
 
-// Starts a Seedance omni-reference generation task. imageUrls (public URLs
-// or base64 data URIs) must already be in walkthrough order and already
-// vetted for people. Async: returns a task id to poll.
-export async function startWalkthroughVideo(
-  imageUrls: string[],
-  durationSeconds: number
-): Promise<{ id: string }> {
-  const res = await fetch(`${ARK_BASE_URL}/contents/generations/tasks`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: authHeader(),
-    },
-    body: JSON.stringify({
-      model: SEEDANCE_MODEL,
-      content: [
-        { type: "text", text: DRONE_PROMPT },
-        ...imageUrls.map((url) => ({
-          type: "image_url",
-          image_url: { url },
-          role: "reference_image",
-        })),
-      ],
-      omni_reference_task_type: "reference",
-      resolution: "480p",
-      ratio: "16:9",
-      duration: durationSeconds,
-      generate_audio: false,
-      watermark: false,
-    }),
-  });
-
+// Starts one clip from one photo (a public URL or a base64 data URI).
+// Async: returns the BytePlus task id to poll.
+export async function startClip(imageUrl: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(`${ARK_BASE_URL}/contents/generations/tasks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: arkAuthHeader() },
+      signal: AbortSignal.timeout(60_000),
+      body: JSON.stringify({
+        model: SEEDANCE_MODEL,
+        content: [
+          { type: "text", text: CLIP_PROMPT },
+          { type: "image_url", image_url: { url: imageUrl }, role: "first_frame" },
+        ],
+        // The photo's own shape: any other ratio would crop it or make the
+        // model invent what's beyond its edges.
+        ratio: "adaptive",
+        resolution: VIDEO_RESOLUTION,
+        duration: CLIP_SECONDS,
+        generate_audio: false,
+        watermark: false,
+      }),
+    });
+  } catch (err) {
+    if (err instanceof MissingApiKeyError) throw err;
+    throw new Error(`Couldn't reach BytePlus: ${err instanceof Error ? err.message : err}`);
+  }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(data?.error?.message || `BytePlus request failed (${res.status})`);
+    const code = String(data?.error?.code ?? "");
+    const detail = `Seedance request failed (${res.status} ${code}): ${data?.error?.message ?? "no details"}`;
+    if (CONTENT_FILTER.test(`${code} ${data?.error?.message ?? ""}`)) throw new ContentFilterError(detail);
+    if (res.status === 401 || res.status === 403 || ACCOUNT_ERRORS.test(code)) {
+      console.error(detail);
+      throw new BytePlusAccountError(detail);
+    }
+    throw new Error(detail);
   }
-  return { id: data.id };
+  if (typeof data?.id !== "string") throw new Error("Seedance didn't return a task id.");
+  return data.id;
 }
 
 export type SeedanceStatus = {
@@ -97,8 +109,9 @@ export type SeedanceStatus = {
 
 export async function checkSeedanceTaskStatus(taskId: string): Promise<SeedanceStatus> {
   const res = await fetch(`${ARK_BASE_URL}/contents/generations/tasks/${encodeURIComponent(taskId)}`, {
-    headers: { Authorization: authHeader() },
+    headers: { Authorization: arkAuthHeader() },
     cache: "no-store",
+    signal: AbortSignal.timeout(30_000),
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
@@ -111,8 +124,8 @@ export async function checkSeedanceTaskStatus(taskId: string): Promise<SeedanceS
   };
 }
 
-// BytePlus task IDs are opaque tokens; reject anything else before it goes
-// into a URL path.
+// Walkthrough ids (ours, "wt-<uuid>", or an older video's BytePlus task id)
+// are opaque tokens; reject anything else before it goes into a URL path.
 export function isValidTaskId(id: string): boolean {
   return /^[A-Za-z0-9_-]{1,128}$/.test(id);
 }
