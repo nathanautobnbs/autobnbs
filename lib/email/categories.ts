@@ -20,7 +20,7 @@ export type OptionalEmail = (typeof OPTIONAL_EMAILS)[number]["id"];
 export type EmailCategory = "essential" | OptionalEmail;
 
 export const ESSENTIAL_EMAILS = [
-  { label: "Payments and billing", blurb: "Receipts, failed payments, plan changes and cancellations." },
+  { label: "Payments and billing", blurb: "Failed payments, plan changes and cancellations." },
   { label: "Security", blurb: "Your password or email address changed." },
   { label: "Your account", blurb: "Properties added to or removed from your plan." },
   { label: "Cleaner declined or didn't respond", blurb: "So you can find someone else in time." },
