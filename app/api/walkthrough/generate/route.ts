@@ -24,7 +24,7 @@ export const maxDuration = 120;
 // The dashboard sends 1280px JPEG copies (jpegCopy in lib/images/browser.ts),
 // so all of them fit in one request; this is only a backstop.
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
-// More than a 480p clip needs, and small enough to send to BytePlus inline.
+// More than a 720p clip needs, and small enough to send to BytePlus inline.
 const MAX_LONG_EDGE_PX = 1600;
 
 type PreparedPhoto = { jpeg: Buffer; aspectRatio: number };

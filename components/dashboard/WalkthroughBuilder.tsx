@@ -33,7 +33,7 @@ const MIN_PHOTOS = 2;
 const MAX_PHOTOS = 12;
 const CLIP_SECONDS = 4;
 const FADE_SECONDS = 0.5;
-const RESOLUTION = "480p";
+const RESOLUTION = "720p HD";
 const videoSeconds = (photos: number) => Math.round(photos * CLIP_SECONDS - Math.max(0, photos - 1) * FADE_SECONDS);
 
 // Photos are sent as JPEG copies this size, so even 12 fit in one request.

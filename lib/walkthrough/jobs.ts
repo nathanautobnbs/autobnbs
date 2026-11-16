@@ -190,7 +190,7 @@ async function finishVideo(job: JobRow, clips: Clip[]): Promise<string> {
       return { video: await fetchVideo(status.videoUrl), seconds: c.seconds ?? CLIP_SECONDS };
     })
   );
-  const joined = await joinClips(videos, FADE_SECONDS, { width: clips[0].width ?? 854, height: clips[0].height ?? 480 });
+  const joined = await joinClips(videos, FADE_SECONDS, { width: clips[0].width ?? 1280, height: clips[0].height ?? 720 });
   const path = `${jobFolder(job.user_id, job.property_id!, job.task_id)}/walkthrough.mp4`;
   await uploadMedia(path, new Uint8Array(joined).buffer as ArrayBuffer, "video/mp4");
   return path;

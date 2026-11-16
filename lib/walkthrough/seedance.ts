@@ -34,7 +34,7 @@ export const WALKTHROUGH_MAX_PHOTOS = 12;
 // the host (components/dashboard/WalkthroughBuilder.tsx mirrors them).
 export const CLIP_SECONDS = 4;
 export const FADE_SECONDS = 0.5;
-export const VIDEO_RESOLUTION = "480p";
+export const VIDEO_RESOLUTION = "720p";
 
 export function walkthroughSeconds(clips: number): number {
   return Math.max(0, clips * CLIP_SECONDS - (clips - 1) * FADE_SECONDS);
