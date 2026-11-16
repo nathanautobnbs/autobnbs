@@ -272,6 +272,15 @@ export function demoTables(): Tables {
       },
     ],
     cleaning_notices: [],
+    // The activity feed (supabase/activity.sql): a few made-up recent events.
+    activity: [
+      { id: 6, user_id, property_id: "demo-bach", type: "guest.needs_host", title: "Tom needs you at Paraparaumu Beach Bach: Hot water not working", link: "/dashboard?section=guests&property=demo-bach", created_at: at(0, -1), read_at: null },
+      { id: 5, user_id, property_id: "demo-studio", type: "cleaning.confirmed", title: "Aroha Ngata confirmed Saturday's clean at Te Aro Studio Apartment", link: "/dashboard?section=cleaning&property=demo-studio", created_at: at(0, -3), read_at: null },
+      { id: 4, user_id, property_id: "demo-cottage", type: "cleaning.new", title: "New booking at Waikanae River Cottage: clean on Fri 27 Nov", link: "/dashboard?section=cleaning&property=demo-cottage", created_at: at(0, -6), read_at: null },
+      { id: 3, user_id, property_id: "demo-bach", type: "walkthrough.ready", title: "Walkthrough video for Paraparaumu Beach Bach is ready", link: "/dashboard?section=walkthrough&property=demo-bach", created_at: at(-1), read_at: at(-1) },
+      { id: 2, user_id, property_id: "demo-bach", type: "listing.optimised", title: "Listing optimised for Paraparaumu Beach Bach", link: "/dashboard?section=listing&property=demo-bach", created_at: at(-2), read_at: at(-2) },
+      { id: 1, user_id, property_id: "demo-studio", type: "images.enhanced", title: "Photos at Te Aro Studio Apartment enhanced with AI", link: "/dashboard?section=images&property=demo-studio", created_at: at(-3), read_at: at(-3) },
+    ],
     house_info: DEMO_PROPERTIES.map((p) => ({ user_id, property_id: p.id, ...EMPTY_INFO, ...HOUSE_INFO[p.id], updated_at: at(-3) })),
     ai_settings: [
       { user_id, property_id: "demo-bach", auto_reply: true, approve_first: false, tone: "friendly", quiet_hours_enabled: true, quiet_hours_from: "22:00", quiet_hours_to: "07:00" },

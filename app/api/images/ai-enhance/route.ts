@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { nzDay, ownedPropertyName, recordActivity, toolLink } from "@/lib/activity/record";
 import { AiEditRejectedError, aiEnhance } from "@/lib/images/ai";
 import { AiNetworkError, AiTimeoutError, ContentFilterError } from "@/lib/ai/byteplus";
 import { requirePhotoAccuracy } from "@/lib/images/accuracy";
@@ -34,6 +35,19 @@ export async function POST(req: NextRequest) {
     if ("error" in taken) return taken.error;
     ticket = taken.ticket;
     const { jpeg, width, height } = await aiEnhance(input, { tidy: form?.get("tidy") === "1" });
+    // One activity row per property per day, however many photos.
+    const propertyId = form?.get("propertyId");
+    const name = await ownedPropertyName(auth.user.id, propertyId);
+    if (name && typeof propertyId === "string") {
+      await recordActivity({
+        userId: auth.user.id,
+        propertyId,
+        type: "images.enhanced",
+        title: `Photos at ${name} enhanced with AI`,
+        link: toolLink("images", propertyId),
+        key: `images.enhanced:${propertyId}:${nzDay()}`,
+      });
+    }
     return jpegResponse(jpeg, width, height);
   } catch (err) {
     if (ticket) await refundUsage(ticket);

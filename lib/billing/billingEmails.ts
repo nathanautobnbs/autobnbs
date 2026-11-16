@@ -24,6 +24,7 @@
 import type Stripe from "stripe";
 import { button as emailButton, emailShell, escapeHtml } from "@/lib/cleaning/jobEmail";
 import { sendEmail } from "@/lib/email/send";
+import { recordActivity } from "@/lib/activity/record";
 import { supabaseRest } from "@/lib/cleaning/supabase";
 import { SUPPORT_INBOX } from "@/lib/support/emails";
 import { formatDueDate, paymentFailedMessage } from "./paymentDates";
@@ -274,6 +275,13 @@ export async function sendBillingEmails(
   if (!sub) return;
 
   if (synced.payment) {
+    await recordActivity({
+      userId: profile.id,
+      type: "billing.payment_failed",
+      title: "Your Host Tools payment didn't go through: update your card",
+      link: "/dashboard?section=billing",
+      key: `billing.payment_failed:${synced.payment.invoiceId}`,
+    });
     await sendOnce(synced.payment.invoiceId, "payment_failed", profile, paymentFailedEmail(profile, synced.payment, siteUrl));
   }
 
@@ -292,6 +300,18 @@ export async function sendBillingEmails(
       : cancelledEndedEmail(profile, siteUrl);
     await sendOnce(sub.id, "access_ended", profile, email);
     return;
+  }
+
+  // Back to good standing after a failed payment.
+  if (synced.previousStatus === "past_due" && (sub.status === "active" || sub.status === "trialing")) {
+    const invoice = typeof sub.latest_invoice === "string" ? sub.latest_invoice : sub.latest_invoice?.id;
+    await recordActivity({
+      userId: profile.id,
+      type: "billing.payment_fixed",
+      title: "Payment received: your Host Tools subscription is back in good standing",
+      link: "/dashboard?section=billing",
+      key: `billing.payment_fixed:${invoice ?? sub.id}`,
+    });
   }
 
   if (!["active", "trialing", "past_due"].includes(sub.status)) return;

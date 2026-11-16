@@ -89,6 +89,8 @@ export type GuestRepliesSnapshot = {
   conversations: Conversation[]; // most recent activity first
   unanswered: UnansweredQuestion[];
   stats: ReplyStats;
+  // Replies are only recorded, not sent to guests (HOSPITABLE_SEND_MESSAGES off).
+  testMode?: boolean;
 };
 
 // What /api/guest-replies returns: the host's Hospitable-linked
@@ -99,6 +101,7 @@ export type GuestRepliesInbox = {
   conversations: Conversation[];
   unanswered: UnansweredQuestion[];
   stats: ReplyStats;
+  testMode: boolean;
 };
 
 // The admin page's data (/api/admin/hospitable).

@@ -219,6 +219,33 @@ export const propertyVideos = {
   },
 };
 
+// ---------- Cover photo ----------
+
+// The property's cover: its first photo in the Image Refinery (the host
+// picks it by moving a photo to the front there), else the first photo of
+// its latest walkthrough video. null when it has neither.
+export async function coverPhotoUrl(propertyId: string): Promise<string | null> {
+  const photos = await propertyPhotos.list(propertyId);
+  const userId = await currentUserId();
+  if (photos[0]) {
+    const path = photoPath(userId, propertyId, photos[0].id, shownVersion(photos[0]));
+    return (await signedUrls([path]))[path] ?? null;
+  }
+  const rows = check(
+    await browserSupabase()
+      .from("walkthrough_jobs")
+      .select("clips")
+      .eq("user_id", userId)
+      .eq("property_id", propertyId)
+      .eq("status", "succeeded")
+      .order("created_at", { ascending: false })
+      .limit(1),
+    "load your walkthrough photos"
+  ) as { clips: { photo?: string }[] | null }[] | null;
+  const photo = rows?.[0]?.clips?.[0]?.photo;
+  return photo ? (await signedUrls([photo]))[photo] ?? null : null;
+}
+
 // Every file under a folder of the bucket, however deep.
 async function listFiles(prefix: string): Promise<string[]> {
   const files: string[] = [];

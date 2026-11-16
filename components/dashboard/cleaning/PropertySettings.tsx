@@ -26,6 +26,7 @@ import { HOST_TOOLS_PLAN, formatPrice, gstLabel } from "@/lib/billing/plans";
 import { formatDate, formatDateTime, formatTime, isTime, todayISO } from "@/lib/cleaning/dates";
 import { PROPERTY_TYPES } from "@/lib/listing/propertyTypes";
 import { deriveArea, propertyLabel } from "@/lib/properties/labels";
+import CoverPhoto from "../properties/CoverPhoto";
 import { iconButton, inputClass, labelClass, primaryButton, secondaryButton, sectionHeading, smallButton } from "./ui";
 
 export type SyncState = { status: "idle" | "syncing" | "error"; error?: string };
@@ -243,7 +244,13 @@ export default function PropertySettings({
             return (
               <li key={p.id} className="py-4">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                  {/* The Properties page (not the Cleaning Scheduler's copy) shows each cover. */}
+                  {onOpen && (
+                    <button type="button" onClick={() => onOpen(p.id)} className="shrink-0 rounded-xl overflow-hidden" aria-label={`Open ${p.name}`}>
+                      <CoverPhoto propertyId={p.id} name={p.name} className="w-20 h-16 sm:w-28 sm:h-20 rounded-xl" />
+                    </button>
+                  )}
+                  <div className="min-w-0 flex-1">
                     {onOpen ? (
                       <button
                         type="button"

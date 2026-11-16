@@ -1,4 +1,6 @@
+import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { ownedPropertyName, recordActivity, toolLink } from "@/lib/activity/record";
 import { GatewayBillingError, GatewayBusyError, GatewayNotConfiguredError } from "@/lib/ai/gateway";
 import { busyResponse } from "@/lib/ai/busyResponse";
 import { SectionCheckError, optimiseListing, regenerateSection } from "@/lib/listing/sections";
@@ -125,6 +127,20 @@ export async function POST(req: NextRequest) {
               ok: false,
               error: s.reason instanceof SectionCheckError ? s.reason.message : "This section couldn't be generated. Try regenerating.",
             };
+    }
+  }
+  // A full optimisation that produced something goes in the activity feed.
+  if (!section && Object.values(results).some((r) => r?.ok)) {
+    const name = await ownedPropertyName(auth.user.id, body?.propertyId);
+    if (name) {
+      await recordActivity({
+        userId: auth.user.id,
+        propertyId: body.propertyId,
+        type: "listing.optimised",
+        title: `Listing optimised for ${name}`,
+        link: toolLink("listing", body.propertyId),
+        key: `listing.optimised:${randomUUID()}`,
+      });
     }
   }
   return NextResponse.json({ results });

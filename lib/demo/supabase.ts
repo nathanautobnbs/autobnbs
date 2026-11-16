@@ -74,6 +74,26 @@ class Query implements PromiseLike<Result> {
     this.filters.push((r) => r[column] !== value);
     return this;
   }
+  gte(column: string, value: string | number) {
+    this.filters.push((r) => r[column] != null && (r[column] as string | number) >= value);
+    return this;
+  }
+  gt(column: string, value: string | number) {
+    this.filters.push((r) => r[column] != null && (r[column] as string | number) > value);
+    return this;
+  }
+  lte(column: string, value: string | number) {
+    this.filters.push((r) => r[column] != null && (r[column] as string | number) <= value);
+    return this;
+  }
+  lt(column: string, value: string | number) {
+    this.filters.push((r) => r[column] != null && (r[column] as string | number) < value);
+    return this;
+  }
+  is(column: string, value: null | boolean) {
+    this.filters.push((r) => (value === null ? r[column] == null : r[column] === value));
+    return this;
+  }
   in(column: string, values: unknown[]) {
     this.filters.push((r) => values.includes(r[column]));
     return this;

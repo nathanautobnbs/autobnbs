@@ -296,7 +296,7 @@ function PropertyListingOptimiser({ property }: { property: SchedulerProperty })
       const results = await request(
         section
           ? { input, section, current: retryOf?.current ?? current, previousPoints: dataOf(sections.sellingPoints)?.points ?? [] }
-          : { input }
+          : { input, propertyId }
       );
       // Sections the server couldn't do because the AI was busy stay
       // loading and are tried again on their own below.

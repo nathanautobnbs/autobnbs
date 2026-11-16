@@ -13,6 +13,7 @@
 // Every email is recorded in cleaning_notices before it's sent, so a
 // retried run or two runs at once can't send it twice.
 
+import { recordActivity, toolLink, type ActivityType } from "@/lib/activity/record";
 import { takeUsage } from "@/lib/billing/serverUsage";
 import type { EmailCategory } from "@/lib/email/categories";
 import { EmailSendError, sendEmail, type Audience } from "@/lib/email/send";
@@ -126,13 +127,32 @@ async function once(ctx: Ctx, n: NoticeInput, send?: () => Promise<void>): Promi
   }
 }
 
-// The host alert email (and dashboard notice when `dashboard`), once per kind and ref.
+// Alert kinds as the activity feed groups them.
+const ACTIVITY_TYPES: Record<string, ActivityType> = {
+  declined: "cleaning.declined",
+  no_response: "cleaning.no_response",
+  unconfirmed_24h: "cleaning.no_response",
+  cancelled: "cleaning.cancelled",
+  moved: "cleaning.moved",
+  restored: "cleaning.restored",
+};
+
+// The host alert email (and dashboard notice when `dashboard`), once per
+// kind and ref. Every alert also goes in the activity feed, with the same key.
 async function alertHost(
   ctx: Ctx,
   n: Omit<NoticeInput, "audience"> & { dashboard?: boolean },
   email: Omit<HostAlertInput, "hostName"> | null
 ): Promise<void> {
   const notice = { ...n, audience: "host" as const, showOnDashboard: n.dashboard ?? false };
+  await recordActivity({
+    userId: ctx.userId,
+    propertyId: n.propertyId,
+    type: ACTIVITY_TYPES[n.kind] ?? "cleaning.alert",
+    title: email?.headline ?? n.message ?? "Cleaning update",
+    link: toolLink("cleaning", n.propertyId),
+    key: `cleaning.${n.kind}:${n.ref}`,
+  });
   if (!email || !ctx.alertEmail) {
     await once(ctx, notice);
     return;
@@ -246,6 +266,16 @@ export async function sendJob(
     cleanerId: cleaner.id,
   });
   ctx.log.push(`cleaner:${variant}:${row.job_key}:${cleaner.email}`);
+  if (variant === "new") {
+    await recordActivity({
+      userId: ctx.userId,
+      propertyId: p.id,
+      type: "cleaning.sent",
+      title: `Clean at ${p.name}, ${describeWhen(job.date, job.time)}, sent to ${cleaner.name}`,
+      link: toolLink("cleaning", p.id),
+      key: `cleaning.sent:${row.id}:${ctx.now}`,
+    });
+  }
   // Every email to a cleaner is on record (cleaning_notices).
   await claimNotice(ctx.userId, {
     kind: `cleaner_${variant}`,
@@ -483,6 +513,17 @@ async function reconcile(ctx: Ctx, p: SchedulerProperty, bookings: Booking[], pr
     });
     if (!row) continue;
     const job = toCleaningJob(row, p);
+    // A new booking's clean (not the ones a first sync brings in all at once).
+    if (!firstSync) {
+      await recordActivity({
+        userId: ctx.userId,
+        propertyId: p.id,
+        type: "cleaning.new",
+        title: `New booking at ${p.name}: clean on ${formatDate(date)}`,
+        link: toolLink("cleaning", p.id),
+        key: `cleaning.new:${row.id}`,
+      });
+    }
     const lastMinute = !firstSync && job.startMs > ctx.now && job.startMs - ctx.now <= URGENT_WITHIN_MS;
     if (lastMinute) {
       const urgent = await patchJob(ctx, row, { urgent: true });
@@ -777,10 +818,23 @@ export async function recordResponse(
     confirm_status: action === "confirm" ? "confirmed" : "declined",
     responded_at: new Date(ctx.now).toISOString(),
   });
-  if (action === "confirm") return { hostAlerted: false };
-
   const p = propertyOf(ctx, row.property_id);
   const job = p ? jobOf(ctx, updated) : null;
+  if (action === "confirm") {
+    if (p && job) {
+      const who = row.sent_cleaner_id ? ctx.cleaners[row.sent_cleaner_id]?.name : undefined;
+      await recordActivity({
+        userId: ctx.userId,
+        propertyId: p.id,
+        type: "cleaning.confirmed",
+        title: `${who ?? "Your cleaner"} confirmed ${dayPossessive(job.date, ctx.now)} clean at ${p.name}`,
+        link: toolLink("cleaning", p.id),
+        key: `cleaning.confirmed:${row.id}:${row.sent_at}`,
+      });
+    }
+    return { hostAlerted: false };
+  }
+
   if (!p || !job) return { hostAlerted: false };
   const cleaner = row.sent_cleaner_id ? ctx.cleaners[row.sent_cleaner_id] : undefined;
   const backup = p.backupCleanerId && p.backupCleanerId !== row.sent_cleaner_id ? ctx.cleaners[p.backupCleanerId] : undefined;

@@ -18,8 +18,14 @@ import {
   Loader2,
   Info,
   ChevronDown,
+  LayoutDashboard,
+  Bell,
   type LucideIcon,
 } from "lucide-react";
+import Overview from "@/components/dashboard/overview/Overview";
+import ActivityPage from "@/components/dashboard/activity/ActivityPage";
+import ActivityBell from "@/components/dashboard/activity/ActivityBell";
+import { ActivityProvider } from "@/components/dashboard/activity/ActivityContext";
 import AccountMenu from "@/components/dashboard/AccountMenu";
 import { PlanContext } from "@/components/dashboard/PlanContext";
 import { importBrowserData } from "@/lib/accounts/importBrowserData";
@@ -47,6 +53,8 @@ import { propertyLabel } from "@/lib/properties/labels";
 import { EVENTS_LIVE } from "@/lib/events/config";
 
 type SectionId =
+  | "overview"
+  | "activity"
   | "properties"
   | "cleaning"
   | "listing"
@@ -61,7 +69,10 @@ type SectionId =
 // (/dashboard/properties/<id>, always the property selected in the switcher).
 type View = SectionId | "profile";
 
-const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string }[] = [
+// `hidden`: not in the sidebar (Activity opens from the bell).
+const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string; hidden?: boolean }[] = [
+  { id: "overview", label: "Overview", icon: LayoutDashboard, blurb: "What needs you, the week ahead and how each tool is doing." },
+  { id: "activity", label: "Activity", icon: Bell, blurb: "Everything that's happened across your properties, newest first.", hidden: true },
   { id: "properties", label: "Properties", icon: House, blurb: "Your properties, shared by every tool. Add, edit or remove them here." },
   { id: "cleaning", label: "Cleaning Scheduler", icon: CalendarCheck, blurb: "Auto-schedule cleaners around every check-out." },
   { id: "listing", label: "Listing Optimiser", icon: Sparkles, blurb: "Sharpen titles, descriptions and amenities to rank higher." },
@@ -156,7 +167,7 @@ export default function Dashboard({
                 ? "profile"
                 : sections.some((s) => s.id === initialSection)
                   ? (initialSection as SectionId)
-                  : "properties"
+                  : "overview"
             }
           />
         </GuestRepliesProvider>
@@ -226,7 +237,7 @@ function DashboardContent({
         setView("profile");
       } else {
         const back = state?.section;
-        setView(back && back !== "account" && back !== "profile" ? back : "properties");
+        setView(back && back !== "account" && back !== "profile" ? back : "overview");
       }
     };
     window.addEventListener("popstate", onPop);
@@ -235,6 +246,24 @@ function DashboardContent({
   const plan = useMemo(
     () => ({ propertyLimit, setPropertyLimit, openBilling: () => setActive("billing") }),
     [propertyLimit, setActive]
+  );
+  // An activity item's link, opened inside the dashboard:
+  // /dashboard?section=<tool>&property=<id>, /dashboard/properties/<id> or
+  // /dashboard/account. Anything else loads normally.
+  const openLink = useCallback(
+    (link: string) => {
+      const url = new URL(link, window.location.origin);
+      if (url.origin !== window.location.origin) return window.location.assign(link);
+      if (url.pathname === ACCOUNT_PATH) return setActive("account");
+      if (url.pathname.startsWith(PROFILE_PREFIX)) return openProfile(decodeURIComponent(url.pathname.slice(PROFILE_PREFIX.length)));
+      if (url.pathname !== "/dashboard") return window.location.assign(link);
+      const property = url.searchParams.get("property");
+      if (property) select(property);
+      const section = url.searchParams.get("section");
+      setActive(sections.some((s) => s.id === section) ? (section as SectionId) : "overview");
+      window.scrollTo({ top: 0 });
+    },
+    [setActive, openProfile, select]
   );
   const section = sections.find((s) => s.id === active)!;
   const current =
@@ -250,6 +279,7 @@ function DashboardContent({
   };
 
   return (
+    <ActivityProvider openLink={openLink}>
     <section className="touch-targets pt-24 lg:pt-28 pb-16 bg-navy-800 min-h-screen">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="mb-8 flex items-end justify-between gap-4 flex-wrap">
@@ -265,6 +295,7 @@ function DashboardContent({
             <div className="hidden lg:block w-80">
               <PropertySwitcher />
             </div>
+            <ActivityBell onSeeAll={() => setActive("activity")} />
             <AccountMenu />
           </div>
         </div>
@@ -306,6 +337,10 @@ function DashboardContent({
 
               {view === "profile" && selected ? (
                 <PropertyProfile key={selected.id} property={selected} onOpenTool={setActive} />
+              ) : active === "overview" ? (
+                <Overview paymentDueBy={paymentDueBy} onOpenTool={setActive} onSeeActivity={() => setActive("activity")} />
+              ) : active === "activity" ? (
+                <ActivityPage />
               ) : active === "properties" ? (
                 <PropertiesPanel onOpenProfile={openProfile} />
               ) : active === "cleaning" ? (
@@ -341,6 +376,7 @@ function DashboardContent({
       </div>
       {supportOpen && <SupportDialog onClose={() => setSupportOpen(false)} />}
     </section>
+    </ActivityProvider>
   );
 }
 
@@ -361,7 +397,7 @@ function SectionLinks({
 }) {
   return (
     <>
-      {sections.map(({ id, label, icon: Icon }) => (
+      {sections.filter((s) => !s.hidden).map(({ id, label, icon: Icon }) => (
         <button
           key={id}
           onClick={() => onSelect(id)}

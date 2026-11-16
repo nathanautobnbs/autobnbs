@@ -2,6 +2,7 @@
 // through lib/email/send.ts. Each is safe to call more than once: they're
 // sent once per event (email_log).
 
+import { recordActivity, toolLink } from "@/lib/activity/record";
 import { supabaseRest } from "@/lib/cleaning/supabase";
 import type { FlagReason } from "@/lib/guest-replies/types";
 import { sendEmail } from "./send";
@@ -139,6 +140,14 @@ export async function notifyGuestNeedsHost(
   g: { conversationId: string; messageAt: string; guestName: string; propertyId: string; propertyName: string; reason: FlagReason; summary: string; message: string },
   siteUrl: string
 ): Promise<void> {
+  await recordActivity({
+    userId,
+    propertyId: g.propertyId,
+    type: "guest.needs_host",
+    title: `${g.guestName || "A guest"} needs you at ${g.propertyName}: ${g.summary}`,
+    link: toolLink("guests", g.propertyId),
+    key: `guest.needs_host:${g.conversationId}:${g.messageAt}`,
+  });
   const p = await profile(userId);
   if (!p?.email) return;
   const email = guestNeedsYouEmail(p.name, g, siteUrl);
@@ -197,6 +206,13 @@ export async function recordUndeliverable(
     body: JSON.stringify({ user_id: row.user_id, kind: "cleaner_undeliverable", ref, audience: "host", message, show_on_dashboard: true }),
   });
 
+  await recordActivity({
+    userId: row.user_id,
+    type: "cleaning.undeliverable",
+    title: problem === "bounced" ? `Email to ${cleanerName} bounced: check their email address` : `${cleanerName} marked our email as spam`,
+    link: toolLink("cleaning"),
+    key: `cleaning.undeliverable:${ref}`,
+  });
   const p = await profile(row.user_id);
   if (p?.email) {
     const email = cleanerUndeliverableEmail(p.name, { cleanerName, cleanerEmail: row.to_email, problem, subject: detail.subject }, siteUrl);

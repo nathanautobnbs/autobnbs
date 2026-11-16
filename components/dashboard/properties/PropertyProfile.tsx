@@ -28,7 +28,7 @@ import { houseInfoCompleteness } from "@/lib/guest-replies/houseInfoSections";
 import { FLAG_LABELS } from "@/lib/guest-replies/types";
 import { listingVersions, versionTitle, type ListingVersion } from "@/lib/listing/versionRepository";
 import { areaOf } from "@/lib/properties/labels";
-import { propertyPhotos, propertyVideos, photoPath, shownVersion, signedUrl, type SavedVideo } from "@/lib/properties/media";
+import { coverPhotoUrl, propertyPhotos, propertyVideos, photoPath, shownVersion, signedUrl, type SavedVideo } from "@/lib/properties/media";
 import { currentUserId } from "@/lib/supabase/browser";
 import { EVENTS_LIVE } from "@/lib/events/config";
 import { searchEvents } from "@/lib/events/source";
@@ -95,7 +95,8 @@ export default function PropertyProfile({
 
   const photos = useLoad<Photos>(async () => {
     const list = await propertyPhotos.list(id);
-    if (list.length === 0) return { cover: null, thumbs: [], total: 0 };
+    // No saved photos: the walkthrough's first photo, if there is one.
+    if (list.length === 0) return { cover: await coverPhotoUrl(id).catch(() => null), thumbs: [], total: 0 };
     const userId = await currentUserId();
     const urls = await propertyPhotos.signedFor(list.slice(0, PHOTOS_SHOWN));
     const thumbs = list
@@ -174,6 +175,15 @@ export default function PropertyProfile({
               <p className="flex items-center gap-1.5 text-sm text-gray-500 mt-1">
                 <House size={15} className="shrink-0" />
                 {[property.propertyType, areaOf(property)].filter(Boolean).join(" in ")}
+              </p>
+            )}
+            {photos.status === "done" && photos.data.total > 0 && (
+              <p className="text-xs text-gray-500 mt-2">
+                The cover is the first photo in the{" "}
+                <button type="button" onClick={() => onOpenTool("images")} className="underline hover:text-gray-900">
+                  Image Refinery
+                </button>
+                . Move another to the front there to change it.
               </p>
             )}
           </div>

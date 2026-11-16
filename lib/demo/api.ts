@@ -61,6 +61,7 @@ async function guestInbox(): Promise<GuestRepliesInbox> {
     conversations: snapshot.conversations,
     unanswered: snapshot.unanswered,
     stats: snapshot.stats,
+    testMode: false,
   };
 }
 

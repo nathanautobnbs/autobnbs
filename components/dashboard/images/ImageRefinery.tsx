@@ -486,7 +486,10 @@ function PropertyImageRefinery({ property, onAccuracyRequired }: { property: Sch
     const tidied = photo.tidy;
     patch(photo.id, { aiStatus: { state: "working" } });
     try {
-      const blob = await postPhoto("/api/images/ai-enhance", await blobOf(photo.original), photo.name, tidied ? { tidy: "1" } : {});
+      const blob = await postPhoto("/api/images/ai-enhance", await blobOf(photo.original), photo.name, {
+        propertyId: property.id,
+        ...(tidied ? { tidy: "1" } : {}),
+      });
       const url = URL.createObjectURL(blob);
       patch(photo.id, (p) => {
         revoke(p.ai);

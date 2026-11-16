@@ -21,6 +21,7 @@ import { finishWalkthroughJob, type UsageTicket } from "@/lib/billing/serverUsag
 import { buildHostAlertEmail, buildHostAlertText } from "@/lib/cleaning/jobEmail";
 import { supabaseRest } from "@/lib/cleaning/supabase";
 import { isEmailConfigured, sendEmail } from "@/lib/email/send";
+import { recordActivity, toolLink } from "@/lib/activity/record";
 import { movedSceneMatch } from "@/lib/images/sceneMatch";
 import { deleteMediaFiles, deleteMediaFolder, downloadMedia, uploadMedia } from "@/lib/supabase/storage";
 import { clipInfo, joinClips } from "./ffmpeg";
@@ -336,6 +337,21 @@ async function notify(job: JobRow): Promise<void> {
     body: JSON.stringify({ notified_at: new Date().toISOString() }),
   });
   if (((await res.json()) as unknown[]).length === 0) return;
+
+  const [named] = job.property_id
+    ? ((await (await supabaseRest(`properties?id=eq.${job.property_id}&user_id=eq.${job.user_id}&select=name`, { method: "GET" })).json()) as { name: string }[])
+    : [];
+  const succeeded = job.status === "succeeded";
+  await recordActivity({
+    userId: job.user_id,
+    propertyId: job.property_id,
+    type: succeeded ? "walkthrough.ready" : "walkthrough.failed",
+    title: succeeded
+      ? `Walkthrough video for ${named?.name ?? "your property"} is ready`
+      : `Walkthrough video for ${named?.name ?? "your property"} couldn't be made`,
+    link: toolLink("walkthrough", job.property_id),
+    key: `walkthrough:${job.task_id}`,
+  });
 
   if (!isEmailConfigured()) throw new Error("RESEND_API_KEY is missing.");
   const [profile] = (await (await supabaseRest(`profiles?id=eq.${job.user_id}&select=name,email`, { method: "GET" })).json()) as {
