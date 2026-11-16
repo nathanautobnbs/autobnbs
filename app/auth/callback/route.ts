@@ -1,6 +1,7 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { recordTermsAcceptance } from "@/lib/accounts/terms";
+import { sendEmailChangeNotices, sendWelcome } from "@/lib/email/notices";
 import { TERMS_VERSION } from "@/lib/legal";
 import { requestOrigin, safeNext } from "@/lib/supabase/redirects";
 import { serverSupabase } from "@/lib/supabase/server";
@@ -73,6 +74,17 @@ export async function GET(req: NextRequest) {
     const userId = data?.user?.id;
     if (userId && params.get("terms") === TERMS_VERSION) {
       await recordTermsAcceptance(userId).catch((err) => console.error("Couldn't record terms acceptance:", err));
+    }
+
+    // "Your email was changed", to the old address and the new one (the
+    // hourly cron catches any this misses).
+    if (userId && isEmailChange) {
+      await sendEmailChangeNotices(origin, userId).catch((err) => console.error("Email-change notice failed:", err));
+    }
+    // A new account's first log-in (email confirmed, or Google sign-up):
+    // the welcome email, once.
+    if (userId && !isEmailChange && !isReset) {
+      await sendWelcome(userId, origin).catch((err) => console.error("Welcome email failed:", err));
     }
   } catch (err) {
     console.error("Auth callback failed:", err);

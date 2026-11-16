@@ -5,6 +5,7 @@ import AdminOverviewTable from "@/components/admin/AdminOverview";
 import { isAdmin } from "@/lib/admin";
 import { adminOverview } from "@/lib/billing/adminOverview";
 import { formatPrice } from "@/lib/billing/plans";
+import { hostEmailProblems } from "@/lib/email/notices";
 import { isStripeConfigured } from "@/lib/stripe/server";
 import { getSignedInUser } from "@/lib/supabase/server";
 
@@ -40,7 +41,20 @@ export default async function AdminPage({ searchParams }: { searchParams: { refr
     </div>
   );
 
-  if (!isStripeConfigured()) return shell(<p className="text-sm text-gray-600">Stripe isn&apos;t set up, so there&apos;s nothing to show.</p>);
+  const problems = await hostEmailProblems().catch((err) => {
+    console.error("Admin: loading email problems failed:", err);
+    return null;
+  });
+  const emailProblems = <HostEmailProblems problems={problems} />;
+
+  if (!isStripeConfigured()) {
+    return shell(
+      <>
+        <p className="text-sm text-gray-600">Stripe isn&apos;t set up, so there&apos;s nothing to show.</p>
+        {emailProblems}
+      </>
+    );
+  }
 
   let data;
   try {
@@ -74,6 +88,50 @@ export default async function AdminPage({ searchParams }: { searchParams: { refr
         ))}
       </div>
       <AdminOverviewTable customers={data.customers} generatedAt={data.generatedAt} />
+      {emailProblems}
     </>
+  );
+}
+
+// Hosts' own addresses that bounced or marked us as spam (from Resend's
+// webhook, /api/resend/webhook). They're missing payment and security emails.
+function HostEmailProblems({ problems }: { problems: Awaited<ReturnType<typeof hostEmailProblems>> | null }) {
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString("en-NZ", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Pacific/Auckland" });
+  return (
+    <section className="mt-10">
+      <h2 className="font-display font-bold text-lg text-gray-900">Undeliverable host emails</h2>
+      <p className="text-sm text-gray-500 mt-0.5">Emails to hosts that bounced or were marked as spam. Contact them another way.</p>
+      {problems === null ? (
+        <p className="mt-3 text-sm text-red-700">Couldn&apos;t load these (has supabase/emails.sql been run?).</p>
+      ) : problems.length === 0 ? (
+        <p className="mt-3 text-sm text-gray-600">None.</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto rounded-2xl border border-gray-200">
+          <table className="min-w-full text-sm">
+            <thead className="bg-gray-50 text-left text-xs text-gray-500">
+              <tr>
+                <th className="px-4 py-2 font-semibold">When</th>
+                <th className="px-4 py-2 font-semibold">Address</th>
+                <th className="px-4 py-2 font-semibold">Problem</th>
+                <th className="px-4 py-2 font-semibold">Email</th>
+                <th className="px-4 py-2 font-semibold">Detail</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {problems.map((p, i) => (
+                <tr key={`${p.to}-${p.at}-${i}`}>
+                  <td className="px-4 py-2 whitespace-nowrap">{when(p.at)}</td>
+                  <td className="px-4 py-2">{p.to}</td>
+                  <td className="px-4 py-2">{p.status === "complained" ? "Marked as spam" : "Bounced"}</td>
+                  <td className="px-4 py-2 text-gray-600">{p.kind}</td>
+                  <td className="px-4 py-2 text-gray-600">{p.error ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

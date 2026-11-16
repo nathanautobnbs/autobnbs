@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { runHost } from "@/lib/cleaning/server/engine";
 import { subscribedHostIds } from "@/lib/cleaning/server/store";
 import { isCronRequest } from "@/lib/cron";
+import { sendEmailChangeNotices } from "@/lib/email/notices";
 import { kickWorker, stalledJobIds } from "@/lib/walkthrough/jobs";
 
 export const runtime = "nodejs";
@@ -50,5 +51,13 @@ export async function GET(req: NextRequest) {
     return [] as string[];
   });
   for (const id of walkthroughs) await kickWorker(base, id);
-  return NextResponse.json({ ...results, walkthroughsRestarted: walkthroughs.length }, { status: results.failedHosts ? 500 : 200 });
+  // "Your email was changed" notices that /auth/callback didn't send.
+  const emailChanges = await sendEmailChangeNotices(base).catch((err) => {
+    console.error("Cleaning cron: email-change notices failed:", err);
+    return 0;
+  });
+  return NextResponse.json(
+    { ...results, walkthroughsRestarted: walkthroughs.length, emailChangeNotices: emailChanges },
+    { status: results.failedHosts ? 500 : 200 }
+  );
 }

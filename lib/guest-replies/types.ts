@@ -30,6 +30,8 @@ export type FlagReason =
   | "complaint"
   | "damage"
   | "refund"
+  | "safety"
+  | "lockout"
   | "early_check_in"
   | "late_checkout"
   | "not_in_house_info";
@@ -38,6 +40,8 @@ export const FLAG_LABELS: Record<FlagReason, string> = {
   complaint: "Complaint",
   damage: "Damage",
   refund: "Refund request",
+  safety: "Safety",
+  lockout: "Locked out",
   early_check_in: "Early check-in",
   late_checkout: "Late checkout",
   not_in_house_info: "Not in house info",

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Resend } from "resend";
 import {
   buildHostResponseEmail,
   buildHostResponseText,
@@ -12,6 +11,7 @@ import { isSupabaseConfigured, saveCleaningResponse } from "@/lib/cleaning/respo
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { siteUrl } from "@/lib/cleaning/http";
 import { checkResponse, recordResponse, type ResponseCheck } from "@/lib/cleaning/server/engine";
+import { isEmailConfigured, sendEmail } from "@/lib/email/send";
 
 export const runtime = "nodejs";
 
@@ -103,10 +103,10 @@ export async function POST(req: NextRequest) {
     saveResponse(p.jobId, response),
     tracked
       ? recordResponse(tracked, p.action, response.message, siteUrl(req))
-          .then((r) => (p.action === "decline" ? r.hostAlerted || true : emailHost(p, response)))
+          .then((r) => (p.action === "decline" ? r.hostAlerted || true : emailHost(p, response, tracked.user_id)))
           .catch((err) => {
             console.error("Recording the cleaner's answer failed:", err);
-            return emailHost(p, response);
+            return emailHost(p, response, tracked.user_id);
           })
       : emailHost(p, response),
   ]);
@@ -132,25 +132,25 @@ async function saveResponse(jobId: string, r: HostResponseInput): Promise<boolea
   }
 }
 
-async function emailHost(p: ResponsePayload, r: HostResponseInput): Promise<boolean> {
-  if (!process.env.RESEND_API_KEY) {
+// A confirmation is one the host can turn off (Email settings); a decline
+// always goes. Turned off counts as delivered: the host chose not to get it.
+async function emailHost(p: ResponsePayload, r: HostResponseInput, userId?: string): Promise<boolean> {
+  if (!isEmailConfigured()) {
     console.warn("Host not emailed: RESEND_API_KEY isn't configured.");
     return false;
   }
   try {
-    const resend = new Resend(process.env.RESEND_API_KEY);
-    const { error } = await resend.emails.send({
-      from: "AutoBNBs <contact@autobnbs.com>",
-      to: [p.hostEmail],
+    await sendEmail({
+      to: p.hostEmail,
       replyTo: `${p.cleanerName.replace(/[<>",]/g, "")} <${p.cleanerEmail}>`,
       subject: hostResponseSubject(r),
       html: buildHostResponseEmail(r),
       text: buildHostResponseText(r),
+      kind: `cleaning.response_${r.action}`,
+      audience: "host",
+      userId,
+      category: r.action === "confirm" ? "cleaner_confirmed" : "essential",
     });
-    if (error) {
-      console.error("Resend rejected cleaner response email:", error.message);
-      return false;
-    }
     return true;
   } catch (err) {
     console.error("Cleaner response email failed:", err);

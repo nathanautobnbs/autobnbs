@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Resend } from "resend";
+import { htmlToText, sendEmail } from "@/lib/email/send";
 import { escapeHtml } from "@/lib/cleaning/jobEmail";
 import { INTEREST_OPTIONS, parseInterest } from "@/lib/contact/interest";
 import { SITE_ORIGIN } from "@/lib/site";
@@ -275,14 +275,17 @@ export async function POST(req: NextRequest) {
     // 2. Confirmation email to lead via Resend
     if (process.env.RESEND_API_KEY) {
       try {
-        const resend = new Resend(process.env.RESEND_API_KEY);
         // No line breaks in the subject.
         const firstName = fields.name.split(/\s+/)[0].replace(/[\r\n]/g, "").slice(0, 50);
-        await resend.emails.send({
-          from: "AutoBNBs <contact@autobnbs.com>",
-          to: [fields.email],
+        const html = buildConfirmationEmail(firstName, option.summary);
+        await sendEmail({
+          to: fields.email,
           subject: `We've received your enquiry — let's talk, ${firstName}`,
-          html: buildConfirmationEmail(firstName, option.summary),
+          html,
+          text: htmlToText(html),
+          kind: "contact.confirmation",
+          audience: "other",
+          category: "essential",
         });
       } catch {
         // Non-fatal — form submission still succeeds without confirmation email

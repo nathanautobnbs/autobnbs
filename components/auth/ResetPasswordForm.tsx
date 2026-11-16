@@ -39,6 +39,8 @@ export default function ResetPasswordForm() {
     try {
       const { error } = await browserSupabase().auth.updateUser({ password });
       if (error) throw error;
+      // "Your password was changed" (best effort: it's changed either way).
+      await fetch("/api/account/password-changed", { method: "POST" }).catch(() => {});
       window.location.assign("/dashboard");
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : "Couldn't change your password. Please try again.");

@@ -67,7 +67,8 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 | `CRON_SECRET` | Yes | Long random string. Vercel sends it to the crons in `vercel.json`: `/api/cron/payment-reminders` (daily: the final reminder 3 days before access ends) and `/api/cron/cleaning` (hourly: syncs every host's Airbnb calendars, keeps cleans up to date, sends Automatic-mode jobs, reminds cleaners, alerts hosts). Without it the crons refuse to run, and walkthrough videos only move along while the host has the page open (the background worker that finishes them and emails the host uses it too). **Hourly crons need a Vercel Pro plan**; on Hobby, crons run at most once a day, so cleans would only sync daily (and when the host opens the scheduler). |
 | `CLEANING_FAKE_ICAL_DIR` | No | Development only, never set in production (it's ignored there anyway). Points `https://www.airbnb.co.nz/calendar/ical/test-<name>.ics` links at `<dir>/<name>.ics` files, for testing the scheduler with made-up calendars. |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | No | Not used by the current Checkout redirect flow. |
-| `RESEND_API_KEY` | Yes | Cleaner emails, contact-form confirmations and the admin "remove co-host" email. |
+| `RESEND_API_KEY` | Yes | Every email the site sends (all through `lib/email/send.ts`). |
+| `RESEND_WEBHOOK_SECRET` | Yes | Signing secret of the Resend webhook (section 5). Without it, bounces and spam complaints aren't recorded: hosts aren't told when a cleaner's email bounces, and `/admin` can't list hosts whose own email bounces. |
 | `CLEANING_LINK_SECRET` | Yes | Long random string. Signs cleaners' confirm/decline and chat links. Never change it after launch: that breaks links already sent. |
 | `SITE_URL` | No | Leave unset in production: links in emails default to `https://autobnbs.com`. Only set it for a staging deployment. |
 | `TURNSTILE_SITE_KEY` | Yes | Cloudflare > Turnstile > Add widget (domain `autobnbs.com`, mode Managed). Read when the contact page is built, so redeploy after setting it. |
@@ -97,6 +98,7 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 9. [ ] `supabase/cleaning_reliability.sql`: cleaning settings per property, every clean stored server-side (`cleaning_jobs`, copying in existing bookings' cleans and manual cleans), and the cleaning emails/notices record (`cleaning_notices`). Run after `payment_reminders.sql`. **Re-run it after `accounts.sql` whenever you re-run that** (it replaces `owns_job()`).
 10. [ ] `supabase/image_refinery.sql`: the Image Refinery photo accuracy acknowledgement (`profiles.photo_accuracy_accepted_at`, ticked once and timestamped) and originals that can never be overwritten (only the `auto` and `ai` versions can be replaced). Run after `property_profiles.sql`. **Re-run it whenever you re-run `property_profiles.sql`** (it replaces the "Hosts replace their own photos" storage policy).
 11. [ ] `supabase/walkthrough_clips.sql`: the Walkthrough Builder's one-clip-per-photo videos (`walkthrough_jobs.clips`, `lease_until`, `notified_at`, `error`). Run after `usage.sql` and `property_profiles.sql`. Already run on production (10 November 2026).
+12. [ ] `supabase/emails.sql`: customer emails (`email_log`: the send-once record and bounces; `profiles.email_settings`; `email_changes` and the updated email-change trigger, for "Your email was changed"; the AI Guest Replies `safety` and `lockout` flag reasons). Run after `accounts.sql` and `guest_replies.sql`.
 
 If you ever re-run `cleaning_responses.sql` or `cleaning_messages.sql`, run
 `accounts.sql` again afterwards. Otherwise hosts lose access to their cleaners'
@@ -139,6 +141,7 @@ replies.
 | --- | --- | --- |
 | Stripe (live) | `https://autobnbs.com/api/stripe/webhook` | Developers > Webhooks. Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`, `invoice.paid`, `invoice.payment_failed`. Copy the signing secret to `STRIPE_WEBHOOK_SECRET`. `customer.subscription.deleted` is what triggers the "remove co-host" email. |
 | Hospitable | `https://autobnbs.com/api/hospitable/webhook?secret=<HOSPITABLE_WEBHOOK_SECRET>` | Hospitable > Apps > Webhooks. Events: `message.created`, `reservation.created`, `reservation.changed`. |
+| Resend | `https://autobnbs.com/api/resend/webhook` | Resend > Webhooks > Add endpoint. Events: `email.bounced`, `email.complained`, `email.suppressed`. Copy the signing secret (`whsec_…`) to `RESEND_WEBHOOK_SECRET`. |
 
 Use the apex domain exactly. `www` answers with a redirect, and Stripe treats a
 redirect as a failed delivery.
@@ -187,6 +190,8 @@ The middleware (`middleware.ts`) requires a **login** for `/dashboard`, `/subscr
 | `/api/cleaning/responses`, `/api/cleaning/messages/thread`, `/read`, `/unread` | Low: reads the host's own data. |
 | `/api/walkthrough/[id]`, `/api/walkthrough/[id]/video` | Low: only jobs the host already created while subscribed (checks ownership). |
 | `/api/walkthrough/drive` | None for visitors: left out of the login check in `middleware.ts` because the server calls it (the background worker that finishes walkthrough videos), and it refuses anything without `CRON_SECRET`. |
+| `/api/resend/webhook` | None for visitors: public (Resend calls it), and it refuses anything without a valid `RESEND_WEBHOOK_SECRET` signature. |
+| `/api/account/email-settings`, `/api/account/password-changed` | Low: the host's own email settings; "Your password was changed" only when the account was updated in the last 10 minutes, rate limited. |
 | `/api/billing/*`, `/api/account/terms`, `/subscribe`, `/subscribe/complete` | Intended: needed before subscribing. |
 | `/admin`, `/admin/hospitable`, `/api/admin/hospitable` | Login plus `ADMIN_EMAILS` check. The pages answer 404 to everyone else, logged in or not (log in at `/login?next=/admin`). |
 

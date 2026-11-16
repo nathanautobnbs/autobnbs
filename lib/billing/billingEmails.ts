@@ -21,9 +21,9 @@
 // before it's sent, so a webhook Stripe delivers twice, or a cron run that
 // overlaps one, can't send it twice.
 
-import { Resend } from "resend";
 import type Stripe from "stripe";
-import { escapeHtml } from "@/lib/cleaning/jobEmail";
+import { button as emailButton, emailShell, escapeHtml } from "@/lib/cleaning/jobEmail";
+import { sendEmail } from "@/lib/email/send";
 import { supabaseRest } from "@/lib/cleaning/supabase";
 import { SUPPORT_INBOX } from "@/lib/support/emails";
 import { formatDueDate, paymentFailedMessage } from "./paymentDates";
@@ -65,22 +65,22 @@ export async function sentAt(ref: string, kind: Kind): Promise<Date | null> {
 // record is removed, so the next webhook retry or cron run tries again.
 async function sendOnce(ref: string, kind: Kind, profile: Profile, email: Email): Promise<boolean> {
   if (!profile.email) return false;
-  const key = process.env.RESEND_API_KEY;
-  if (!key) throw new Error(`RESEND_API_KEY is missing, so the ${kind} email to ${profile.id} wasn't sent.`);
+  if (!process.env.RESEND_API_KEY) throw new Error(`RESEND_API_KEY is missing, so the ${kind} email to ${profile.id} wasn't sent.`);
   if (!(await claim(ref, kind, profile.id))) return false;
   try {
-    const { error } = await new Resend(key).emails.send(
-      {
-        from: `AutoBNBs <${SUPPORT_INBOX}>`,
-        to: [profile.email],
-        replyTo: SUPPORT_INBOX,
-        subject: email.subject,
-        html: email.html,
-        text: email.text,
-      },
-      { idempotencyKey: `billing-${kind}-${ref}` }
-    );
-    if (error) throw new Error(error.message);
+    await sendEmail({
+      from: `AutoBNBs <${SUPPORT_INBOX}>`,
+      to: profile.email,
+      replyTo: SUPPORT_INBOX,
+      subject: email.subject,
+      html: email.html,
+      text: email.text,
+      kind: `billing.${kind}`,
+      audience: "host",
+      userId: profile.id,
+      category: "essential",
+      idempotencyKey: `billing-${kind}-${ref}`,
+    });
     return true;
   } catch (err) {
     await release(ref, kind).catch(() => {});
@@ -97,16 +97,31 @@ const firstName = (p: Profile) => (p.name.trim().split(/\s+/)[0] || "there").sli
 const money = (cents: number, currency: string) =>
   new Intl.NumberFormat("en-NZ", { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
 
+// The shared branded shell (lib/cleaning/jobEmail.ts). Paragraphs arrive escaped.
 function layout(p: Profile, paragraphs: string[], button: { label: string; url: string }, after: string[] = []): Email["html"] {
-  const para = (s: string) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#111827">${s}</p>`;
-  return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:560px">
-${para(`Hi ${escapeHtml(firstName(p))},`)}
-${paragraphs.map(para).join("\n")}
-<p style="margin:24px 0"><a href="${escapeHtml(button.url)}" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:999px">${escapeHtml(button.label)}</a></p>
-${after.map(para).join("\n")}
-${para(`Questions? Just reply to this email.`)}
-${para(`The AutoBNBs Team<br /><a href="mailto:${SUPPORT_INBOX}" style="color:#6b7280">${SUPPORT_INBOX}</a>`)}
-</div>`;
+  const para = (s: string) => `<p style="margin:0 0 16px;font-size:16px;line-height:24px;color:#374151;">${s}</p>`;
+  const content = `
+        <tr>
+          <td style="padding:0 4px;">
+            ${para(`Hi ${escapeHtml(firstName(p))},`)}
+            ${paragraphs.map(para).join("\n            ")}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:8px 4px 24px;">
+            ${emailButton(button.url, button.label, "primary")}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0 4px;">
+            ${after.map(para).join("\n            ")}
+            ${para(`Questions? Just reply to this email.`)}
+            ${para(`The AutoBNBs Team<br /><a href="mailto:${SUPPORT_INBOX}" style="color:#6b7280">${SUPPORT_INBOX}</a>`)}
+          </td>
+        </tr>`;
+  // The first paragraph is the inbox preview.
+  const preview = (paragraphs[0] ?? "").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  return emailShell(preview, content);
 }
 
 const textEmail = (p: Profile, paragraphs: string[], button: { label: string; url: string }, after: string[] = []) =>

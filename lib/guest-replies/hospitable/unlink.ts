@@ -7,7 +7,7 @@
 // an email so someone leaves the co-host role on Airbnb, as Terms §13
 // promises. If they resubscribe before that, the marks are cleared.
 
-import { Resend } from "resend";
+import { sendEmail } from "@/lib/email/send";
 import { adminEmails } from "@/lib/admin";
 import { isEntitled } from "@/lib/billing/status";
 import { escapeHtml } from "@/lib/cleaning/jobEmail";
@@ -75,8 +75,12 @@ async function emailAdmins(
   const whatText = deleted ? "account has been deleted" : `subscription is now ${reason.status}`;
   const them = links.length === 1 ? "it" : "them";
 
-  const { error } = await new Resend(key).emails.send({
-    from: "AutoBNBs <contact@autobnbs.com>",
+  await sendEmail({
+    kind: deleted ? "admin.unlink_deleted" : "admin.unlink_ended",
+    audience: "admin",
+    // A deleted account's id is gone by the time this is logged.
+    userId: null,
+    category: "essential",
     to,
     subject: `Remove co-host: ${host.email}'s ${deleted ? "account was deleted" : "subscription ended"}`,
     html: `<p>${escapeHtml(who)}'s Host Tools ${whatHtml}.</p>
@@ -87,5 +91,4 @@ ${deleted ? "" : `<p><a href="${escapeHtml(admin)}">Open the To unlink list</a><
       .map((n) => `- ${n.hospitable}${n.scheduler ? ` (${n.scheduler})` : ""}`)
       .join("\n")}\n\nRemove us as co-host on Airbnb${deleted ? "." : `, then unlink ${them} at ${admin}`}`,
   });
-  if (error) throw new Error(`Unlink email failed: ${error.message}`);
 }

@@ -5,7 +5,7 @@ import { generateJson } from "@/lib/ai/gateway";
 import { AI_MODELS } from "@/lib/ai/models";
 import type { AISettings, FlagReason, HouseInfo } from "../types";
 
-const FLAG_REASONS: FlagReason[] = ["complaint", "damage", "refund", "early_check_in", "late_checkout", "not_in_house_info"];
+const FLAG_REASONS: FlagReason[] = ["complaint", "damage", "refund", "safety", "lockout", "early_check_in", "late_checkout", "not_in_house_info"];
 
 export type GuestReplyDecision =
   // A reply to send or draft ("" when none is needed, e.g. "thanks!").
@@ -58,6 +58,8 @@ Choose "flag" (and write no reply) when the guest:
 - complains or reports a problem with the property (flag_reason "complaint")
 - reports damage or a breakage (flag_reason "damage")
 - asks about money: refunds, discounts, extra charges, payments (flag_reason "refund")
+- reports anything unsafe: a gas smell, fire, smoke or CO alarm, a medical emergency, an injury, or feeling unsafe (flag_reason "safety")
+- can't get in: locked out, the code or key doesn't work, can't find the key (flag_reason "lockout")
 - asks to check in early (flag_reason "early_check_in")
 - asks to check out late (flag_reason "late_checkout")
 - asks something the house info doesn't answer, or wants a decision only the host can make, such as changing the booking, extra guests or bringing a pet when the house rules don't say (flag_reason "not_in_house_info")

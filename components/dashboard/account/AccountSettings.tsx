@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2, MailCheck } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, Lock, MailCheck } from "lucide-react";
 import DeleteAccountForm, { DeleteAccountExplainer } from "@/components/account/DeleteAccountForm";
 import PasswordInput from "@/components/auth/PasswordInput";
 import { usePlan } from "@/components/dashboard/PlanContext";
 import { inputClass, labelClass, primaryButton, secondaryButton, sectionHeading } from "@/components/dashboard/cleaning/ui";
 import { loadAccount, saveAccountDetails, type AccountDetails } from "@/lib/accounts/details";
+import { ESSENTIAL_EMAILS, OPTIONAL_EMAILS, emailEnabled, type OptionalEmail } from "@/lib/email/categories";
 import { MIN_PASSWORD_LENGTH } from "@/lib/signup/source";
 import { browserSupabase } from "@/lib/supabase/browser";
 import { authCallbackUrl } from "@/lib/supabase/redirects";
@@ -29,9 +30,9 @@ function StatusLine({ status }: { status: Status }) {
   );
 }
 
-function Card({ title, blurb, children }: { title: string; blurb?: string; children: React.ReactNode }) {
+function Card({ title, blurb, id, children }: { title: string; blurb?: string; id?: string; children: React.ReactNode }) {
   return (
-    <section className="glass-card rounded-2xl p-6">
+    <section id={id} className="glass-card rounded-2xl p-6 scroll-mt-24">
       <h3 className={sectionHeading}>{title}</h3>
       {blurb && <p className="text-sm text-gray-500 mt-1">{blurb}</p>}
       <div className="mt-4">{children}</div>
@@ -63,6 +64,14 @@ export default function AccountSettings() {
     reload();
   }, []);
 
+  // The "Manage email settings" link in emails: /dashboard/account#email-settings.
+  // The card only exists once the account has loaded, so scroll then.
+  useEffect(() => {
+    if (account && window.location.hash === "#email-settings") {
+      document.getElementById("email-settings")?.scrollIntoView({ block: "start" });
+    }
+  }, [account]);
+
   if (loadError) {
     return (
       <div className="glass-card rounded-2xl p-6 text-sm text-red-700 flex items-start gap-2">
@@ -83,6 +92,7 @@ export default function AccountSettings() {
       <DetailsCard account={account} onSaved={reload} />
       <EmailCard account={account} linkResult={emailLink} onChanged={reload} />
       <PasswordCard />
+      <EmailSettingsCard />
       <DeleteCard account={account} />
     </div>
   );
@@ -273,6 +283,97 @@ function PasswordCard() {
         </button>
         <StatusLine status={status} />
       </form>
+    </Card>
+  );
+}
+
+// Account settings > Email settings: the optional emails can be turned
+// off; essential ones are listed as always sent. Saved as each is switched.
+function EmailSettingsCard() {
+  const [settings, setSettings] = useState<Record<string, unknown> | null>(null);
+  const [saving, setSaving] = useState<OptionalEmail | null>(null);
+  const [status, setStatus] = useState<Status>(null);
+
+  useEffect(() => {
+    fetch("/api/account/email-settings", { cache: "no-store" })
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || "Couldn't load your email settings.");
+        setSettings(body.settings ?? {});
+      })
+      .catch((err) => setStatus({ kind: "error", text: errorText(err, "Couldn't load your email settings.") }));
+  }, []);
+
+  const toggle = async (id: OptionalEmail, enabled: boolean) => {
+    setSaving(id);
+    setStatus(null);
+    try {
+      const res = await fetch("/api/account/email-settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, enabled }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Couldn't save that.");
+      setSettings(body.settings ?? {});
+    } catch (err) {
+      setStatus({ kind: "error", text: errorText(err, "Couldn't save that.") });
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  return (
+    <Card id="email-settings" title="Email settings" blurb="Choose which emails you get. Changes save straight away.">
+      <h4 className="text-sm font-display font-semibold text-gray-900">You can turn these off</h4>
+      {settings === null && !status ? (
+        <p className="mt-3 flex items-center gap-2 text-gray-500 text-sm">
+          <Loader2 size={16} className="animate-spin" /> Loading…
+        </p>
+      ) : (
+        <ul className="mt-2 divide-y divide-pink-100">
+          {OPTIONAL_EMAILS.map((e) => {
+            const on = emailEnabled(settings, e.id);
+            return (
+              <li key={e.id} className="py-3 flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-900">{e.label}</p>
+                  <p className="text-xs text-gray-500 mt-0.5">{e.blurb}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={on}
+                  aria-label={e.label}
+                  disabled={settings === null || saving !== null}
+                  onClick={() => toggle(e.id, !on)}
+                  className={`relative shrink-0 inline-flex h-7 w-12 items-center rounded-full transition-colors disabled:opacity-50 ${on ? "bg-gray-900" : "bg-gray-300"}`}
+                >
+                  <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? "translate-x-6" : "translate-x-1"}`} />
+                  <span className="sr-only">{on ? "On" : "Off"}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <h4 className="mt-5 text-sm font-display font-semibold text-gray-900">Always sent</h4>
+      <p className="text-xs text-gray-500 mt-0.5">These are about your money, your account&apos;s security, or something that needs you before a guest arrives.</p>
+      <ul className="mt-2 divide-y divide-pink-100">
+        {ESSENTIAL_EMAILS.map((e) => (
+          <li key={e.label} className="py-3 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-gray-900">{e.label}</p>
+              <p className="text-xs text-gray-500 mt-0.5">{e.blurb}</p>
+            </div>
+            <span className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-gray-500">
+              <Lock size={13} /> Always sent
+            </span>
+          </li>
+        ))}
+      </ul>
+      <StatusLine status={status} />
     </Card>
   );
 }

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MIN_PASSWORD_LENGTH } from "@/lib/signup/source";
+import { siteUrl } from "@/lib/cleaning/http";
+import { sendPasswordChanged } from "@/lib/email/notices";
 import { checkPassword } from "@/lib/supabase/admin";
 import { requireUser, serverSupabase } from "@/lib/supabase/server";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
@@ -45,6 +47,8 @@ export async function POST(req: NextRequest) {
       if (error.code === "reauthentication_needed") return fail("Please log out and back in, then try again.", 400);
       throw error;
     }
+    // "Your password was changed": it is either way, so a failed email isn't an error.
+    await sendPasswordChanged(user.id, siteUrl(req)).catch((err) => console.error("Password-changed email failed:", err));
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("Changing password failed:", err);

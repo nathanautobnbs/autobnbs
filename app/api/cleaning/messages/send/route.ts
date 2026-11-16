@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Resend } from "resend";
 import { isISODate, isTime } from "@/lib/cleaning/dates";
 import { buildChatEmail, buildChatEmailText, chatEmailSubject, clean, cleanMultiline } from "@/lib/cleaning/jobEmail";
 import { insertMessage, ownsJob } from "@/lib/cleaning/messagesStore";
@@ -9,6 +8,7 @@ import { EMAIL_RE, mailbox, siteUrl, supabaseMissing } from "@/lib/cleaning/http
 import { requireSubscriber } from "@/lib/billing/entitlement";
 import { refundUsage, takeUsage } from "@/lib/billing/serverUsage";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+import { sendEmail } from "@/lib/email/send";
 
 export const runtime = "nodejs";
 
@@ -104,17 +104,18 @@ export async function POST(req: NextRequest) {
   const email = { propertyName, date, time, fromName: host.name, toName: cleaner.name, message, buttonUrl: replyUrl };
   let emailed = false;
   try {
-    const resend = new Resend(process.env.RESEND_API_KEY);
-    const { error } = await resend.emails.send({
-      from: "AutoBNBs <contact@autobnbs.com>",
-      to: [cleaner.email],
+    await sendEmail({
+      to: cleaner.email,
       replyTo: mailbox(host.name, host.email),
       subject: chatEmailSubject(email, "cleaner"),
       html: buildChatEmail(email, "cleaner"),
       text: buildChatEmailText(email, "cleaner"),
+      kind: "cleaning.chat_to_cleaner",
+      audience: "cleaner",
+      userId: auth.user.id,
+      category: "essential",
     });
-    if (error) console.error("Resend rejected chat email to cleaner:", error.message);
-    else emailed = true;
+    emailed = true;
   } catch (err) {
     console.error("Chat email to cleaner failed:", err);
   }

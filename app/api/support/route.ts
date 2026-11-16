@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Resend } from "resend";
+import { sendEmail } from "@/lib/email/send";
 import { loadProfile } from "@/lib/billing/stripeSync";
 import { isSupabaseConfigured, supabaseRest } from "@/lib/cleaning/supabase";
 import { buildSupportEmails, SUPPORT_INBOX, type SupportRequest } from "@/lib/support/emails";
@@ -112,18 +112,19 @@ export async function POST(req: NextRequest) {
       },
     };
     const emails = buildSupportEmails(request);
-    const resend = new Resend(key);
-
-    const toUs = await resend.emails.send({
+    await sendEmail({
       from: `AutoBNBs Host Tools <${SUPPORT_INBOX}>`,
-      to: [SUPPORT_INBOX],
+      to: SUPPORT_INBOX,
       replyTo: emails.replyTo,
       subject: emails.toUs.subject,
       html: emails.toUs.html,
       text: emails.toUs.text,
       attachments: screenshot ? [{ filename: screenshot.filename, content: screenshot.content, contentType: screenshot.contentType }] : undefined,
+      kind: "support.to_us",
+      audience: "admin",
+      userId: user.id,
+      category: "essential",
     });
-    if (toUs.error) throw new Error(`Support email failed: ${toUs.error.message}`);
 
     await supabaseRest("support_requests", {
       method: "POST",
@@ -131,17 +132,25 @@ export async function POST(req: NextRequest) {
     }).catch((err) => console.error("Couldn't record support request:", err));
 
     // A copy for the host. Ours has already gone, so a failure here isn't one for them.
-    const copy = await resend.emails.send({
+    const confirmationSent = await sendEmail({
       from: `AutoBNBs <${SUPPORT_INBOX}>`,
-      to: [user.email],
+      to: user.email,
       replyTo: SUPPORT_INBOX,
       subject: emails.toCustomer.subject,
       html: emails.toCustomer.html,
       text: emails.toCustomer.text,
-    });
-    if (copy.error) console.error("Support confirmation email failed:", copy.error.message);
+      kind: "support.copy",
+      audience: "host",
+      userId: user.id,
+      category: "essential",
+    })
+      .then(() => true)
+      .catch((err) => {
+        console.error("Support confirmation email failed:", err);
+        return false;
+      });
 
-    return NextResponse.json({ ok: true, confirmationSent: !copy.error });
+    return NextResponse.json({ ok: true, confirmationSent });
   } catch (err) {
     console.error("Support request failed:", err);
     return fail("Couldn't send your message. Please try again, or email contact@autobnbs.com.", 502);

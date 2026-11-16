@@ -7,6 +7,8 @@
 // messages.
 
 import { todayISO, addDays } from "@/lib/cleaning/dates";
+import { notifyGuestNeedsHost } from "@/lib/email/notices";
+import { SITE_ORIGIN } from "@/lib/site";
 import {
   HospitableRateLimitError,
   getMessages,
@@ -128,6 +130,22 @@ async function answerNewGuestMessages(conversationId: string, link: store.LinkRo
         flag_reason: decision.reason,
         flag_summary: decision.summary,
       });
+      // And an email, so the host knows without opening the dashboard.
+      // Once per guest message; a failed email doesn't undo the flag.
+      await notifyGuestNeedsHost(
+        link.user_id,
+        {
+          conversationId,
+          messageAt: last.sent_at,
+          guestName: conversation.guest_name,
+          propertyId: link.property_id,
+          propertyName: name,
+          reason: decision.reason,
+          summary: decision.summary,
+          message: last.body,
+        },
+        process.env.SITE_URL || SITE_ORIGIN
+      ).catch((err) => console.error(`Guest flag email for ${conversationId} failed:`, err));
       return "flagged";
     }
     if (!decision.reply) return "no_reply_needed";

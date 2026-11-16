@@ -13,8 +13,9 @@
 // Every email is recorded in cleaning_notices before it's sent, so a
 // retried run or two runs at once can't send it twice.
 
-import { Resend } from "resend";
 import { takeUsage } from "@/lib/billing/serverUsage";
+import type { EmailCategory } from "@/lib/email/categories";
+import { EmailSendError, sendEmail, type Audience } from "@/lib/email/send";
 import { formatDate, formatTime } from "../dates";
 import {
   buildCleanerNoticeEmail,
@@ -54,7 +55,6 @@ import {
   type NoticeInput,
 } from "./store";
 
-const FROM = "AutoBNBs <contact@autobnbs.com>";
 const HOUR_MS = 3_600_000;
 // Booking cleans are only created for checkouts from this many days ago on.
 const KEEP_PAST_DAYS = 30;
@@ -72,15 +72,35 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // ---------- Email ----------
 
-async function mail(m: { to: string; replyTo?: string; subject: string; html: string; text: string; key: string }): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) throw new EmailError("Email isn't set up: RESEND_API_KEY is missing on the server.");
-  const { error } = await new Resend(apiKey).emails.send(
-    { from: FROM, to: [m.to], replyTo: m.replyTo, subject: m.subject, html: m.html, text: m.text },
-    { idempotencyKey: m.key.slice(0, 256) }
-  );
-  if (error) throw new EmailError(`Email couldn't be sent: ${error.message}`);
+// Through lib/email/send.ts (settings, the log, one retry). Each email
+// here is already once-only through cleaning_notices.
+async function mail(
+  ctx: Ctx,
+  m: { to: string; replyTo?: string; subject: string; html: string; text: string; key: string; kind: string; audience: Audience; category?: EmailCategory; cleanerId?: string }
+): Promise<void> {
+  try {
+    await sendEmail({
+      to: m.to,
+      replyTo: m.replyTo,
+      subject: m.subject,
+      html: m.html,
+      text: m.text,
+      kind: `cleaning.${m.kind}`,
+      audience: m.audience,
+      userId: ctx.userId,
+      category: m.category ?? "essential",
+      cleanerId: m.cleanerId,
+      idempotencyKey: m.key,
+      siteUrl: ctx.siteUrl,
+    });
+  } catch (err) {
+    if (err instanceof EmailSendError) throw new EmailError(err.message.replace(/^The [w.]+ email couldn't be sent: /, "Email couldn't be sent: "));
+    throw err;
+  }
 }
+
+// Host alerts a host can turn off (Account settings > Email settings); the rest always go.
+const ROUTINE_ALERTS = new Set(["moved", "restored"]);
 
 export class EmailError extends Error {}
 // Why a job can't be sent, in words for the host.
@@ -120,7 +140,16 @@ async function alertHost(
   const to = ctx.alertEmail;
   const full: HostAlertInput = { ...email, hostName: ctx.alertName || "there" };
   const sent = await once(ctx, notice, () =>
-    mail({ to, subject: full.headline, html: buildHostAlertEmail(full), text: buildHostAlertText(full), key: `host-${n.kind}-${n.ref}` })
+    mail(ctx, {
+      to,
+      subject: full.headline,
+      html: buildHostAlertEmail(full),
+      text: buildHostAlertText(full),
+      key: `host-${n.kind}-${n.ref}`,
+      kind: n.kind,
+      audience: "host",
+      category: ROUTINE_ALERTS.has(n.kind) ? "cleaning_updates" : "essential",
+    })
   ).catch((err) => {
     console.error(`Cleaning alert ${n.kind} for ${ctx.userId} failed:`, err);
     return false;
@@ -205,13 +234,16 @@ export async function sendJob(
     previousWhen: opts.previousWhen,
   } as const;
   const label = { new: "Cleaning job", reminder: "Reminder: please confirm", moved: "Clean moved" }[variant];
-  await mail({
+  await mail(ctx, {
     to: cleaner.email,
     replyTo: `${ctx.host.name.replace(/[<>",]/g, "")} <${ctx.host.email}>`,
     subject: `${label}: ${p.name}, ${describeWhen(job.date, job.time)}`,
     html: buildJobEmail(email),
     text: buildJobEmailText(email),
     key: `cleaner-${variant}-${row.id}-${job.date}-${job.time}-${cleaner.id}-${variant === "new" ? ctx.now : (row.sent_at ?? "")}`,
+    kind: `cleaner_${variant}`,
+    audience: "cleaner",
+    cleanerId: cleaner.id,
   });
   ctx.log.push(`cleaner:${variant}:${row.job_key}:${cleaner.email}`);
   // Every email to a cleaner is on record (cleaning_notices).
@@ -254,13 +286,16 @@ async function noticeCleaner(ctx: Ctx, row: JobRow, kind: "cancelled" | "reassig
     host,
   } as const;
   const sent = await once(ctx, { kind: `cleaner_${kind}`, ref, audience: "cleaner", jobId: row.id, propertyId: p.id }, () =>
-    mail({
+    mail(ctx, {
       to: cleaner.email,
       replyTo: `${host.name.replace(/[<>",]/g, "")} <${host.email}>`,
       subject: cleanerNoticeSubject(n),
       html: buildCleanerNoticeEmail(n),
       text: buildCleanerNoticeText(n),
       key: `cleaner-${kind}-${ref}`,
+      kind: `cleaner_${kind}`,
+      audience: "cleaner",
+      cleanerId: cleaner.id,
     })
   );
   if (sent) ctx.log.push(`cleaner:${kind}:${row.job_key}:${cleaner.email}`);

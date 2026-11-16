@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { HOST_TOOLS_PLAN } from "@/lib/billing/plans";
+import { HOST_TOOLS_PLAN, priceWithGst } from "@/lib/billing/plans";
+import { siteUrl } from "@/lib/cleaning/http";
+import { sendPlanChangeEmail } from "@/lib/email/notices";
 import { billingError, billingMissing, countProperties, pluralProperties } from "@/lib/billing/http";
 import { describeSubscription, ensureGstNumberOnInvoices, loadProfile, syncCustomer } from "@/lib/billing/stripeSync";
-import { PlanChangePaymentError, addProperties, removeProperties } from "@/lib/billing/planChanges";
+import { PlanChangePaymentError, addProperties, additionCharge, removeProperties } from "@/lib/billing/planChanges";
 import { requireUser } from "@/lib/supabase/server";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
@@ -85,12 +87,25 @@ export async function POST(req: NextRequest) {
     }
 
     await ensureGstNumberOnInvoices(profile.stripe_customer_id);
-    const updated =
-      properties > quantity
-        ? await addProperties(current, auth.user.id, properties)
-        : await removeProperties(current, properties);
+    const adding = properties > quantity;
+    // What's charged today: slots kept from a removal are free to take back.
+    const charged = adding ? additionCharge(current, properties).amount / 100 : 0;
+    const updated = adding ? await addProperties(current, auth.user.id, properties) : await removeProperties(current, properties);
     const synced = await syncCustomer(profile.stripe_customer_id, auth.user.id);
-    return NextResponse.json({ subscription: await describeSubscription(synced?.subscription ?? updated) });
+    const described = await describeSubscription(synced?.subscription ?? updated);
+    // The plan has changed: tell the host. A failed email doesn't undo it.
+    await sendPlanChangeEmail(
+      auth.user.id,
+      {
+        from: quantity,
+        to: properties,
+        charge: charged > 0 ? priceWithGst(charged) : null,
+        nextBillingDate: described.nextBillingDate,
+        ref: `${updated.id}:${quantity}-${properties}:${Date.now()}`,
+      },
+      siteUrl(req)
+    ).catch((err) => console.error("Plan change email failed:", err));
+    return NextResponse.json({ subscription: described });
   } catch (err) {
     if (err instanceof PlanChangePaymentError) return NextResponse.json({ error: err.message }, { status: 402 });
     return billingError(err, "Couldn't update your plan. Please try again.");

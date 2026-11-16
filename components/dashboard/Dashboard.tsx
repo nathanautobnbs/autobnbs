@@ -70,7 +70,7 @@ const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string 
   { id: "events", label: "Event Finder", icon: PartyPopper, blurb: "Spot local events that drive demand near your properties." },
   { id: "guests", label: "AI Guest Replies", icon: MessageSquareText, blurb: "Let AI answer guest questions from your house info, and flag what needs you." },
   { id: "billing", label: "Billing", icon: CreditCard, blurb: "Your Host Tools plan, usage and payment details." },
-  { id: "account", label: "Account", icon: UserRound, blurb: "Your details, email, password, and deleting your account." },
+  { id: "account", label: "Account", icon: UserRound, blurb: "Your details, email, password, email settings, and deleting your account." },
 ];
 
 // Account has its own address, /dashboard/account, and each property's

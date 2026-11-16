@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Resend } from "resend";
 import { buildChatEmail, buildChatEmailText, chatEmailSubject, cleanMultiline } from "@/lib/cleaning/jobEmail";
 import { insertMessage } from "@/lib/cleaning/messagesStore";
 import { clientKey, mailbox, siteUrl, supabaseMissing, verifyChatToken } from "@/lib/cleaning/http";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+import { isEmailConfigured, sendEmail } from "@/lib/email/send";
 
 export const runtime = "nodejs";
 
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Best effort: the message is already in the host's chat.
-  if (process.env.RESEND_API_KEY) {
+  if (isEmailConfigured()) {
     const email = {
       propertyName: p.propertyName,
       date: p.date,
@@ -50,16 +50,16 @@ export async function POST(req: NextRequest) {
       buttonUrl: `${siteUrl(req)}/dashboard`,
     };
     try {
-      const resend = new Resend(process.env.RESEND_API_KEY);
-      const { error } = await resend.emails.send({
-        from: "AutoBNBs <contact@autobnbs.com>",
-        to: [p.hostEmail],
+      await sendEmail({
+        to: p.hostEmail,
         replyTo: mailbox(p.cleanerName, p.cleanerEmail),
         subject: chatEmailSubject(email, "host"),
         html: buildChatEmail(email, "host"),
         text: buildChatEmailText(email, "host"),
+        kind: "cleaning.chat_to_host",
+        audience: "host",
+        category: "essential",
       });
-      if (error) console.error("Resend rejected chat email to host:", error.message);
     } catch (err) {
       console.error("Chat email to host failed:", err);
     }

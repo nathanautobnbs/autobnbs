@@ -16,11 +16,11 @@
 // doesn't count towards the month's videos.
 
 import { randomUUID } from "crypto";
-import { Resend } from "resend";
 import { BytePlusAccountError, ContentFilterError } from "@/lib/ai/byteplus";
 import { finishWalkthroughJob, type UsageTicket } from "@/lib/billing/serverUsage";
 import { buildHostAlertEmail, buildHostAlertText } from "@/lib/cleaning/jobEmail";
 import { supabaseRest } from "@/lib/cleaning/supabase";
+import { isEmailConfigured, sendEmail } from "@/lib/email/send";
 import { movedSceneMatch } from "@/lib/images/sceneMatch";
 import { deleteMediaFiles, deleteMediaFolder, downloadMedia, uploadMedia } from "@/lib/supabase/storage";
 import { clipInfo, joinClips } from "./ffmpeg";
@@ -39,7 +39,6 @@ const CLIP_TIMEOUT_MS = 20 * 60 * 1000;
 // A whole video still not finished after this fails (and is refunded).
 const JOB_TIMEOUT_MS = 90 * 60 * 1000;
 const LEASE_MS = 5 * 60 * 1000;
-const FROM = "AutoBNBs <contact@autobnbs.com>";
 
 export type Clip = {
   photo: string; // storage path of the photo
@@ -338,8 +337,7 @@ async function notify(job: JobRow): Promise<void> {
   });
   if (((await res.json()) as unknown[]).length === 0) return;
 
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) throw new Error("RESEND_API_KEY is missing.");
+  if (!isEmailConfigured()) throw new Error("RESEND_API_KEY is missing.");
   const [profile] = (await (await supabaseRest(`profiles?id=eq.${job.user_id}&select=name,email`, { method: "GET" })).json()) as {
     name: string;
     email: string;
@@ -371,15 +369,16 @@ async function notify(job: JobRow): Promise<void> {
     details: [["Property", name]] as [string, string][],
     buttons: [{ label: ok ? "Watch your video" : "Open the Walkthrough Builder", url }],
   };
-  const { error } = await new Resend(apiKey).emails.send(
-    {
-      from: FROM,
-      to: [profile.email],
-      subject: alert.headline,
-      html: buildHostAlertEmail(alert),
-      text: buildHostAlertText(alert),
-    },
-    { idempotencyKey: `walkthrough-${job.task_id}` }
-  );
-  if (error) throw new Error(error.message);
+  await sendEmail({
+    to: profile.email,
+    subject: alert.headline,
+    html: buildHostAlertEmail(alert),
+    text: buildHostAlertText(alert),
+    kind: ok ? "walkthrough.ready" : "walkthrough.failed",
+    audience: "host",
+    userId: job.user_id,
+    category: "walkthrough",
+    idempotencyKey: `walkthrough-${job.task_id}`,
+    siteUrl: site,
+  });
 }

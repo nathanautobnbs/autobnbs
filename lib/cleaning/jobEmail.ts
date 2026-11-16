@@ -27,16 +27,20 @@ const telUrl = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 const multiline = (s: string) => escapeHtml(s).replace(/\n/g, "<br />");
 
 const LOGO_URL = `${SITE_ORIGIN}/logoman.png`;
-const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const INK = "#111827";
-const MUTED = "#6b7280";
-const LINE = "#F3D9E7";
-const TINT = "#FFF7FB";
+export const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+export const INK = "#111827";
+export const MUTED = "#6b7280";
+export const LINE = "#F3D9E7";
+export const TINT = "#FFF7FB";
 
 export type HostContact = { name: string; email: string; phone: string };
 
-// White page, logo, then the caller's content in a 560px column.
-function emailShell(preheader: string, content: string): string {
+// White page, logo, then the caller's content in a 560px column. Shared by
+// every customer email (lib/email/templates.ts builds on it too).
+// EMAIL_FOOTER_SLOT is where lib/email/send.ts adds "Manage email
+// settings" to optional emails.
+export const EMAIL_FOOTER_SLOT = "<!--email-footer-->";
+export function emailShell(preheader: string, content: string): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -60,7 +64,7 @@ function emailShell(preheader: string, content: string): string {
 ${content}
         <tr>
           <td style="padding:28px 4px 0;font-size:12px;line-height:18px;color:#9ca3af;">
-            Sent with AutoBNBs Host Tools.
+            Sent with AutoBNBs Host Tools.${EMAIL_FOOTER_SLOT}
           </td>
         </tr>
       </table>
@@ -73,7 +77,7 @@ ${content}
 
 // A "bulletproof" button: the whole cell is the link, so it renders as a
 // button in Gmail, Outlook and Apple Mail alike.
-function button(href: string, label: string, variant: "primary" | "secondary" | "small"): string {
+export function button(href: string, label: string, variant: "primary" | "secondary" | "small"): string {
   const styles = {
     primary: { bg: INK, fg: "#ffffff", border: INK, pad: "15px 20px", size: "16px" },
     secondary: { bg: "#ffffff", fg: INK, border: "#D1D5DB", pad: "14px 20px", size: "16px" },
@@ -91,7 +95,7 @@ function button(href: string, label: string, variant: "primary" | "secondary" | 
 
 // One label-over-value row inside the details card. `valueHtml` must
 // already be escaped.
-function detailRow(label: string, valueHtml: string, first = false): string {
+export function detailRow(label: string, valueHtml: string, first = false): string {
   return `<tr>
   <td style="padding:${first ? "0" : "16px"} 0 0;">
     <div style="font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:${MUTED};">${label}</div>
