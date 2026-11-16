@@ -28,7 +28,6 @@ import ActivityPage from "@/components/dashboard/activity/ActivityPage";
 import ActivityBell from "@/components/dashboard/activity/ActivityBell";
 import { ActivityProvider } from "@/components/dashboard/activity/ActivityContext";
 import { UserMenu, useAccount } from "@/components/dashboard/AccountMenu";
-import Image from "next/image";
 import { PlanContext } from "@/components/dashboard/PlanContext";
 import { importBrowserData } from "@/lib/accounts/importBrowserData";
 import WalkthroughBuilder from "@/components/dashboard/WalkthroughBuilder";
@@ -146,7 +145,7 @@ export default function Dashboard({
 
   if (!ready) {
     return (
-      <section className="bg-gray-50 min-h-screen flex items-center justify-center">
+      <section className="pt-16 lg:pt-20 bg-gray-50 min-h-screen flex items-center justify-center">
         <p className="flex items-center gap-2 text-gray-500 text-sm">
           <Loader2 size={16} className="animate-spin" /> Loading your dashboard…
         </p>
@@ -283,15 +282,17 @@ function DashboardContent({
 
   return (
     <ActivityProvider openLink={openLink}>
-      <div className="touch-targets min-h-screen bg-gray-50 lg:pl-60">
-        {/* Sidebar: fixed to the left edge on wide screens. */}
-        <aside className="hidden lg:flex fixed inset-y-0 left-0 z-30 w-60 flex-col border-r border-gray-200 bg-white">
+      {/* Under the site's fixed header (h-16, lg:h-20): the full browser width. */}
+      <div className="touch-targets min-h-screen bg-gray-50 pt-16 lg:pt-20">
+       <div className="mx-auto max-w-[1800px] lg:flex">
+        {/* Sidebar: sticky just below the header on wide screens. */}
+        <aside className="hidden lg:flex sticky top-20 h-[calc(100vh-5rem)] w-60 shrink-0 flex-col border-r border-gray-200 bg-white">
           <Sidebar active={active} onSelect={setActive} badges={badges} onSupport={() => setSupportOpen(true)} />
         </aside>
 
         {/* Phones and tablets: the same sidebar, sliding in from the menu button. */}
         {menuOpen && (
-          <div className="lg:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Menu">
+          <div className="lg:hidden fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label="Menu">
             <button type="button" className="absolute inset-0 bg-gray-900/30 touch-exempt" aria-label="Close menu" onClick={() => setMenuOpen(false)} />
             <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] flex flex-col bg-white shadow-xl">
               <Sidebar
@@ -312,8 +313,9 @@ function DashboardContent({
           </div>
         )}
 
+        <div className="flex-1 min-w-0">
         {/* Top bar */}
-        <header className="sticky top-0 z-20 h-16 border-b border-gray-200 bg-white/95 backdrop-blur flex items-center gap-2 sm:gap-3 px-4 sm:px-6 lg:px-10">
+        <header className="sticky top-16 lg:top-20 z-20 h-16 border-b border-gray-200 bg-white/95 backdrop-blur flex items-center gap-2 sm:gap-3 px-4 sm:px-6 lg:px-10">
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
@@ -334,7 +336,7 @@ function DashboardContent({
         </header>
 
         <PlanContext.Provider value={plan}>
-          <div data-dashboard-panel className="px-4 sm:px-6 lg:px-10 py-6 lg:py-8 max-w-[1600px]">
+          <div data-dashboard-panel className="px-4 sm:px-6 lg:px-10 py-6 lg:py-8">
             {/* Below md the switcher sits above the content instead. */}
             <div className="md:hidden mb-4">
               <PropertySwitcher compact />
@@ -395,6 +397,8 @@ function DashboardContent({
             )}
           </div>
         </PlanContext.Provider>
+        </div>
+       </div>
         {supportOpen && <SupportDialog onClose={() => setSupportOpen(false)} />}
       </div>
     </ActivityProvider>
@@ -451,16 +455,15 @@ function Sidebar({
 
   return (
     <>
-      <div className="h-16 shrink-0 flex items-center justify-between px-5 border-b border-gray-100">
-        <Link href="/" className="flex items-center min-h-11" aria-label="AutoBNBs home">
-          <Image src="/logoman.png" alt="AutoBNBs" width={120} height={40} className="object-contain h-8 w-auto" />
-        </Link>
-        {onClose && (
+      {/* No logo: the site header above has it. The phone menu gets a close button. */}
+      {onClose && (
+        <div className="h-16 shrink-0 flex items-center justify-between px-5 border-b border-gray-100">
+          <span className="font-display font-bold text-gray-900">Menu</span>
           <button type="button" onClick={onClose} className="-mr-2 w-11 h-11 flex items-center justify-center rounded-xl text-gray-500 hover:bg-gray-100" aria-label="Close menu">
             <X size={20} />
           </button>
-        )}
-      </div>
+        </div>
+      )}
       <nav aria-label="Host Tools" className="flex-1 overflow-y-auto px-3 py-4 flex flex-col gap-0.5">
         {sections.filter((s) => !s.hidden && s.id !== "account" && s.id !== "billing").map((s) => link(s.id))}
         <div className="my-2 border-t border-gray-100" />
