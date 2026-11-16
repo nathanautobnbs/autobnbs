@@ -173,9 +173,6 @@ export const demoPhotoAdvice = (count: number) => ({
   orderReason: "Lead with the open-plan living area, then the kitchen, then the hallway to the bedrooms, the way a guest walks through.",
 });
 
-// Rooms for the walkthrough's photo order, in upload order.
-export const DEMO_WALKTHROUGH_ROOMS = ["living_room", "hallway", "kitchen", "dining_room"];
-
 type EventSeed = [name: string, category: EventCategory, size: EventSize, days: number[], venue: string, town: string, lat: number, lng: number];
 
 // Invented events around the Kāpiti Coast, spread over the next two

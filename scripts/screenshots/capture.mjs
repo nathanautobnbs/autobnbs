@@ -40,7 +40,9 @@ const CLEAN_CSS = `
 
 const PHOTOS = path.resolve("scripts/screenshots/photos");
 const REFINERY = ["dining", "kitchen", "hallway"];
-const WALKTHROUGH = ["01-lounge.jpg", "02-hallway.jpg", "03-kitchen.jpg", "04-island.jpg"];
+// In the order the video shows them: entrance, kitchen, living room.
+const WALKTHROUGH = ["02-hallway.jpg", "03-kitchen.jpg", "01-lounge.jpg"];
+const WALKTHROUGH_VIDEO = path.join(PHOTOS, "walkthrough", "walkthrough.mp4");
 
 // The "before" photos under plain names (what the dashboard shows), and
 // the real enhanced versions as data URLs for the page.
@@ -163,20 +165,29 @@ const shots = {
   },
 
   async walkthrough(context, photos) {
-    const page = await openTool(context, "walkthrough", { clock: true });
-    await page.locator('input[type="file"]').first().setInputFiles(WALKTHROUGH.map((n) => photos.files[n]));
+    // The finished video is the real Walkthrough Builder output for these
+    // photos (made beforehand); the demo page asks for it here.
+    await context.route("**/api/walkthrough/demo-walkthrough/video**", (route) =>
+      route.fulfill({ path: WALKTHROUGH_VIDEO, contentType: "video/mp4" })
+    );
+    const page = await openTool(context, "walkthrough");
+    await page.getByRole("button", { name: /Paraparaumu Beach Bach/ }).first().click();
     await page.waitForTimeout(800);
+    await page.locator('input[type="file"]').first().setInputFiles(WALKTHROUGH.map((n) => photos.files[n]));
+    await page.waitForTimeout(1500);
     await page.getByRole("button", { name: /Generate walkthrough/ }).click();
-    await page.getByText("Generating your walkthrough", { exact: false }).first().waitFor({ timeout: 15000 });
-    // Let the progress estimate move along a little.
-    await page.clock.fastForward("01:40");
-    await page.waitForTimeout(1200);
-    const p = await box(panel(page));
-    const top = await box(page.locator("h2"));
-    const bottom = await box(page.getByText("Generating your walkthrough", { exact: false }));
-    const card = await box(page.getByRole("heading", { name: "Property photos" }));
-    const y = card.y - 50;
-    await save(page, "walkthrough-builder", { x: p.x - 12, y, width: p.width + 24, height: bottom.y + 110 - y });
+    const video = page.locator("video").first();
+    await video.waitFor({ timeout: 30000 });
+    // A frame from the middle of the first clip, not a fade.
+    await video.evaluate(async (v) => {
+      if (v.readyState < 1) await new Promise((r) => v.addEventListener("loadedmetadata", r, { once: true }));
+      v.pause();
+      v.currentTime = 2;
+      await new Promise((r) => v.addEventListener("seeked", r, { once: true }));
+    });
+    await page.waitForTimeout(600);
+    const card = video.locator("xpath=ancestor::div[contains(@class,'glass-card')][1]");
+    await save(page, "walkthrough-builder", await region(page, card, card, 14));
     await page.close();
   },
 

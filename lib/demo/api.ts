@@ -7,7 +7,6 @@ import { SECTION_IDS, type SectionId } from "@/lib/listing/types";
 import {
   DEMO_LISTING_RESULTS,
   DEMO_PROPERTIES,
-  DEMO_WALKTHROUGH_ROOMS,
   demoBookings,
   demoEvents,
   demoPhotoAdvice,
@@ -24,7 +23,10 @@ const json = (body: unknown, status = 200) =>
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // How long the made-up "work" takes, so loading states show briefly.
-const DELAY = { sync: 1600, listing: 2200, enhance: 1400, aiEnhance: 2400, advice: 1200, events: 700, walkthrough: 1800 };
+const DELAY = { sync: 1600, listing: 2200, enhance: 1400, aiEnhance: 2400, advice: 1200, events: 700, walkthrough: 1800, walkthroughClip: 1500 };
+
+// The demo walkthrough being "made" (one at a time, like the real one).
+let demoWalkthrough = { clips: 0, startedAt: 0 };
 
 const bodyOf = (init?: RequestInit) => {
   try {
@@ -151,14 +153,17 @@ export async function demoApi(url: URL, init?: RequestInit): Promise<Response> {
 
   if (path === "/api/walkthrough/generate") {
     await wait(DELAY.walkthrough);
-    const count = (init?.body as FormData | undefined)?.getAll("photos").length ?? 0;
-    return json({
-      id: "demo-walkthrough",
-      order: Array.from({ length: count }, (_, index) => ({ index, roomType: DEMO_WALKTHROUGH_ROOMS[index] ?? "other" })),
-    });
+    demoWalkthrough = { clips: (init?.body as FormData | undefined)?.getAll("photos").length ?? 0, startedAt: Date.now() };
+    return json({ id: "demo-walkthrough", clips: demoWalkthrough.clips });
   }
-  if (path.startsWith("/api/walkthrough/demo-walkthrough")) {
-    return json({ status: "running", hasVideo: false, error: null, refunded: false });
+  if (path === "/api/walkthrough/demo-walkthrough") {
+    // Clips finish one by one, then the video is ready. The video itself
+    // (/api/walkthrough/demo-walkthrough/video) is a real one the
+    // screenshot script serves; nothing is made here.
+    const { clips, startedAt } = demoWalkthrough;
+    const done = Math.min(clips, Math.floor((Date.now() - startedAt) / DELAY.walkthroughClip));
+    const finished = done >= clips;
+    return json({ status: finished ? "succeeded" : "running", clipsTotal: clips, clipsDone: done, dropped: [], error: null, hasVideo: finished });
   }
 
   if (path === "/api/events/search") {
