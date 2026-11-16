@@ -36,6 +36,7 @@ import { busiestDates, demandByDate, type DayDemand } from "@/lib/events/demand"
 import { useGuestReplies } from "../guests/GuestRepliesContext";
 import { usePropertySelection } from "../PropertyContext";
 import { sectionHeading, smallButton } from "../cleaning/ui";
+import { FittedVideo } from "../FittedVideo";
 
 // /dashboard/properties/<id>: one property at a glance, with links into
 // each tool (already switched to this property).
@@ -388,7 +389,7 @@ export default function PropertyProfile({
               ) : (
                 <>
                   {v.latest.src ? (
-                    <video src={v.latest.src} controls playsInline preload="metadata" className="w-full rounded-xl bg-gray-900 aspect-video" />
+                    <FittedVideo src={v.latest.src} controls playsInline preload="metadata" maxHeight="60vh" className="rounded-xl" />
                   ) : (
                     <Empty>The latest video is still being saved. Open the Walkthrough Builder to see it.</Empty>
                   )}

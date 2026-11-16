@@ -24,6 +24,7 @@ import type { SchedulerProperty } from "@/lib/cleaning/types";
 import { formatDateTime } from "@/lib/cleaning/dates";
 import { propertyLabel } from "@/lib/properties/labels";
 import { propertyVideos, signedUrl, type SavedVideo } from "@/lib/properties/media";
+import { FittedVideo } from "@/components/dashboard/FittedVideo";
 import { ACCEPT_ATTR, ACCEPTED_LABEL, MAX_FILE_MB, jpegCopy, prepareFile, rejectReason } from "@/lib/images/browser";
 import { BUSY_MESSAGE, fetchWithBusyRetry, type BusyInfo } from "@/lib/ai/busy";
 
@@ -323,7 +324,7 @@ function PropertyWalkthroughBuilder({ property }: { property: SchedulerProperty 
 
       {phase === "done" && taskId ? (
         <div className="glass-card rounded-2xl p-5 sm:p-6">
-          <video src={`/api/walkthrough/${taskId}/video`} controls autoPlay muted playsInline className="w-full rounded-xl bg-gray-900 aspect-video" />
+          <FittedVideo src={`/api/walkthrough/${taskId}/video`} controls autoPlay muted playsInline className="rounded-xl" />
           <p className="mt-3 flex items-start gap-2 text-sm text-gray-900 font-medium">
             <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600" />
             {CHECK_LINE}
@@ -726,7 +727,7 @@ function SavedVideos({ propertyId, reload }: { propertyId: string; reload: numbe
         {videos.map((v) => (
           <li key={v.taskId} className="rounded-xl border border-pink-200 bg-white overflow-hidden">
             {v.src ? (
-              <video src={v.src} controls playsInline preload="metadata" className="w-full bg-gray-900 aspect-video" />
+              <FittedVideo src={v.src} controls playsInline preload="metadata" maxHeight="60vh" />
             ) : (
               <div className="aspect-video bg-gray-100 flex items-center justify-center text-center px-6 text-xs text-gray-500">
                 Made before videos were kept. BytePlus&apos;s copy has expired.
