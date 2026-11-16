@@ -10,15 +10,20 @@ const ALL = "all";
 // mobile menu bar on phones): every tool filters to the property chosen
 // here, or shows all of them. A native select, so phones get their own
 // picker.
-export default function PropertySwitcher() {
+// `compact`: the slim version for the dashboard's top bar.
+export default function PropertySwitcher({ compact = false }: { compact?: boolean }) {
   const { properties, selectedId, select } = usePropertySelection();
   if (properties.length === 0) return null;
 
   return (
-    <label className="relative glass-card rounded-2xl min-h-12 px-4 flex items-center gap-3 text-gray-900 focus-within:ring-2 focus-within:ring-gray-900/30">
-      <House size={18} className="shrink-0" aria-hidden />
+    <label
+      className={`relative flex items-center gap-3 text-gray-900 focus-within:ring-2 focus-within:ring-gray-900/30 ${
+        compact ? "rounded-full border border-gray-200 bg-white hover:border-gray-300 min-h-10 px-3.5" : "glass-card rounded-2xl min-h-12 px-4"
+      }`}
+    >
+      <House size={compact ? 16 : 18} className="shrink-0" aria-hidden />
       <span className="flex-1 min-w-0">
-        <span className="block text-xs text-gray-500 leading-tight">Property</span>
+        {!compact && <span className="block text-xs text-gray-500 leading-tight">Property</span>}
         <span className="block font-display font-semibold text-sm truncate">
           {selectedId ? propertyLabel(properties.find((p) => p.id === selectedId) ?? properties[0]) : "All properties"}
         </span>

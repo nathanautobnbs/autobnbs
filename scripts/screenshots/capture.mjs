@@ -70,11 +70,16 @@ async function openTool(context, section, { clock = false } = {}) {
   await page.goto(`${BASE}/demo/dashboard?section=${section}`, { waitUntil: "networkidle" });
   await page.addStyleTag({ content: CLEAN_CSS });
   await page.waitForTimeout(600);
+  // Tools that work on one property ask which first (the demo opens on All properties).
+  if (await page.getByText("Which property is this for?").count()) {
+    await page.getByRole("button", { name: /Paraparaumu Beach Bach/ }).first().click();
+    await page.waitForTimeout(800);
+  }
   return page;
 }
 
-// The tool's own panel (right of the sidebar), from its heading down.
-const panel = (page) => page.locator("h2").first().locator("xpath=../..");
+// The tool's own panel (right of the sidebar, under the top bar).
+const panel = (page) => page.locator("[data-dashboard-panel]");
 
 async function save(page, name, box) {
   await page.mouse.move(2, 2);
@@ -171,8 +176,6 @@ const shots = {
       route.fulfill({ path: WALKTHROUGH_VIDEO, contentType: "video/mp4" })
     );
     const page = await openTool(context, "walkthrough");
-    await page.getByRole("button", { name: /Paraparaumu Beach Bach/ }).first().click();
-    await page.waitForTimeout(800);
     await page.locator('input[type="file"]').first().setInputFiles(WALKTHROUGH.map((n) => photos.files[n]));
     await page.waitForTimeout(1500);
     await page.getByRole("button", { name: /Generate walkthrough/ }).click();
@@ -196,8 +199,9 @@ const shots = {
     await page.getByRole("heading", { name: "Busy dates" }).waitFor({ timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(800);
     const p = await box(panel(page));
-    const top = await box(page.locator("h2"));
-    await save(page, "event-finder", { x: p.x - 12, y: top.y + top.height + 30, width: p.width + 24, height: 820 });
+    // From under the tool's one-line description.
+    const top = await box(panel(page).locator("> p").first());
+    await save(page, "event-finder", { x: p.x - 12, y: top.y + top.height + 8, width: p.width + 24, height: 820 });
     await page.close();
   },
 };

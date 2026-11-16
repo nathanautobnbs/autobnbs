@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   House,
@@ -17,7 +17,8 @@ import {
   X,
   Loader2,
   Info,
-  ChevronDown,
+  LogOut,
+  Menu,
   LayoutDashboard,
   Bell,
   type LucideIcon,
@@ -26,7 +27,8 @@ import Overview from "@/components/dashboard/overview/Overview";
 import ActivityPage from "@/components/dashboard/activity/ActivityPage";
 import ActivityBell from "@/components/dashboard/activity/ActivityBell";
 import { ActivityProvider } from "@/components/dashboard/activity/ActivityContext";
-import AccountMenu from "@/components/dashboard/AccountMenu";
+import { UserMenu, useAccount } from "@/components/dashboard/AccountMenu";
+import Image from "next/image";
 import { PlanContext } from "@/components/dashboard/PlanContext";
 import { importBrowserData } from "@/lib/accounts/importBrowserData";
 import WalkthroughBuilder from "@/components/dashboard/WalkthroughBuilder";
@@ -144,7 +146,7 @@ export default function Dashboard({
 
   if (!ready) {
     return (
-      <section className="pt-24 lg:pt-28 pb-16 bg-navy-800 min-h-screen flex items-center justify-center">
+      <section className="bg-gray-50 min-h-screen flex items-center justify-center">
         <p className="flex items-center gap-2 text-gray-500 text-sm">
           <Loader2 size={16} className="animate-spin" /> Loading your dashboard…
         </p>
@@ -197,6 +199,7 @@ function DashboardContent({
   const active: SectionId = view === "profile" ? "properties" : view;
   const [propertyLimit, setPropertyLimit] = useState(initialPropertyLimit);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // Keeps the address bar on /dashboard/account or a profile's address
   // while they're open, and Back/Forward moving between them and the tools.
@@ -280,259 +283,208 @@ function DashboardContent({
 
   return (
     <ActivityProvider openLink={openLink}>
-    <section className="touch-targets pt-24 lg:pt-28 pb-16 bg-navy-800 min-h-screen">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="mb-8 flex items-end justify-between gap-4 flex-wrap">
-          <div>
-            <span className="inline-block text-gray-500 font-display font-semibold text-xs uppercase tracking-widest mb-2">
-              AutoBNBs Host Tools
-            </span>
-            <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-gray-900 tracking-tight">
-              Dashboard
-            </h1>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="hidden lg:block w-80">
-              <PropertySwitcher />
-            </div>
-            <ActivityBell onSeeAll={() => setActive("activity")} />
-            <AccountMenu />
-          </div>
-        </div>
+      <div className="touch-targets min-h-screen bg-gray-50 lg:pl-60">
+        {/* Sidebar: fixed to the left edge on wide screens. */}
+        <aside className="hidden lg:flex fixed inset-y-0 left-0 z-30 w-60 flex-col border-r border-gray-200 bg-white">
+          <Sidebar active={active} onSelect={setActive} badges={badges} onSupport={() => setSupportOpen(true)} />
+        </aside>
 
-        {paymentDueBy !== undefined && <PaymentBanner dueBy={paymentDueBy} declined={cardDeclined} />}
-
-        {notice && (
-          <div role="status" className="glass-card rounded-2xl px-5 py-4 mb-6 flex items-start gap-3 text-sm text-gray-700">
-            <Info size={16} className="shrink-0 mt-0.5" />
-            <p className="flex-1">{notice}</p>
-            <button
-              onClick={onDismissNotice}
-              className="-m-3 w-11 h-11 shrink-0 flex items-center justify-center text-gray-400 hover:text-gray-900"
-              aria-label="Dismiss"
-            >
-              <X size={16} />
-            </button>
+        {/* Phones and tablets: the same sidebar, sliding in from the menu button. */}
+        {menuOpen && (
+          <div className="lg:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Menu">
+            <button type="button" className="absolute inset-0 bg-gray-900/30 touch-exempt" aria-label="Close menu" onClick={() => setMenuOpen(false)} />
+            <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] flex flex-col bg-white shadow-xl">
+              <Sidebar
+                active={active}
+                badges={badges}
+                onClose={() => setMenuOpen(false)}
+                onSelect={(id) => {
+                  setActive(id);
+                  setMenuOpen(false);
+                  window.scrollTo({ top: 0 });
+                }}
+                onSupport={() => {
+                  setMenuOpen(false);
+                  setSupportOpen(true);
+                }}
+              />
+            </aside>
           </div>
         )}
 
-        {/* Phones and tablets: the current tool, opening a menu of all of them. */}
-        <MobileSectionMenu active={active} onSelect={setActive} badges={badges} onSupport={() => setSupportOpen(true)} />
+        {/* Top bar */}
+        <header className="sticky top-0 z-20 h-16 border-b border-gray-200 bg-white/95 backdrop-blur flex items-center gap-2 sm:gap-3 px-4 sm:px-6 lg:px-10">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            className="lg:hidden -ml-2 w-11 h-11 flex items-center justify-center rounded-xl text-gray-900 hover:bg-gray-100 relative"
+            aria-label="Open menu"
+          >
+            <Menu size={20} />
+            {Object.values(badges).some((b) => (b?.count ?? 0) > 0) && (
+              <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white" aria-hidden />
+            )}
+          </button>
+          <h1 className="min-w-0 flex-1 font-display font-bold text-lg sm:text-xl text-gray-900 truncate">{current.label}</h1>
+          <div className="hidden md:block w-64 xl:w-80">
+            <PropertySwitcher compact />
+          </div>
+          <ActivityBell onSeeAll={() => setActive("activity")} />
+          <UserMenu onAccount={() => setActive("account")} />
+        </header>
 
-        <div className="flex flex-col lg:flex-row gap-6">
-          {/* Sidebar (desktop) */}
-          <aside className="hidden lg:block lg:w-64 shrink-0">
-            <nav aria-label="Host Tools" className="glass-card rounded-2xl p-3 flex flex-col gap-1">
-              <SectionLinks active={active} onSelect={setActive} badges={badges} onSupport={() => setSupportOpen(true)} />
-            </nav>
-          </aside>
-
-          {/* Main panel */}
-          <PlanContext.Provider value={plan}>
-            <div className="flex-1 min-w-0">
-              <div className="mb-6">
-                <h2 className="font-display font-bold text-2xl text-gray-900">{current.label}</h2>
-                <p className="text-gray-500 text-sm mt-1">{current.blurb}</p>
-              </div>
-
-              {view === "profile" && selected ? (
-                <PropertyProfile key={selected.id} property={selected} onOpenTool={setActive} />
-              ) : active === "overview" ? (
-                <Overview paymentDueBy={paymentDueBy} onOpenTool={setActive} onSeeActivity={() => setActive("activity")} />
-              ) : active === "activity" ? (
-                <ActivityPage />
-              ) : active === "properties" ? (
-                <PropertiesPanel onOpenProfile={openProfile} />
-              ) : active === "cleaning" ? (
-                <CleaningScheduler />
-              ) : active === "listing" ? (
-                <ListingOptimiser onAddProperty={() => setActive("properties")} />
-              ) : active === "images" ? (
-                <ImageRefinery onAddProperty={() => setActive("properties")} />
-              ) : active === "walkthrough" ? (
-                <WalkthroughBuilder onAddProperty={() => setActive("properties")} />
-              ) : active === "events" ? (
-                EVENTS_LIVE ? (
-                  <EventFinder />
-                ) : (
-                  <ComingSoon
-                    icon={PartyPopper}
-                    label="Live events from Eventfinda"
-                    blurb="Soon you'll see concerts, sports, festivals and conferences near your properties, with the busiest dates highlighted so you can plan your pricing and availability. It'll be part of your plan at no extra cost."
-                  />
-                )
-              ) : active === "guests" ? (
-                <GuestReplies />
-              ) : active === "billing" ? (
-                <Billing />
-              ) : active === "account" ? (
-                <AccountSettings />
-              ) : (
-                <ComingSoon icon={current.icon} label={current.label} blurb={current.blurb} />
-              )}
+        <PlanContext.Provider value={plan}>
+          <div data-dashboard-panel className="px-4 sm:px-6 lg:px-10 py-6 lg:py-8 max-w-[1600px]">
+            {/* Below md the switcher sits above the content instead. */}
+            <div className="md:hidden mb-4">
+              <PropertySwitcher compact />
             </div>
-          </PlanContext.Provider>
-        </div>
+
+            {paymentDueBy !== undefined && <PaymentBanner dueBy={paymentDueBy} declined={cardDeclined} />}
+
+            {notice && (
+              <div role="status" className="rounded-2xl border border-gray-200 bg-white px-5 py-4 mb-6 flex items-start gap-3 text-sm text-gray-700">
+                <Info size={16} className="shrink-0 mt-0.5" />
+                <p className="flex-1">{notice}</p>
+                <button
+                  onClick={onDismissNotice}
+                  className="-m-3 w-11 h-11 shrink-0 flex items-center justify-center text-gray-400 hover:text-gray-900"
+                  aria-label="Dismiss"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            {view !== "overview" && <p className="text-gray-500 text-sm -mt-1 mb-6">{current.blurb}</p>}
+
+            {view === "profile" && selected ? (
+              <PropertyProfile key={selected.id} property={selected} onOpenTool={setActive} />
+            ) : active === "overview" ? (
+              <Overview paymentDueBy={paymentDueBy} onOpenTool={setActive} onSeeActivity={() => setActive("activity")} />
+            ) : active === "activity" ? (
+              <ActivityPage />
+            ) : active === "properties" ? (
+              <PropertiesPanel onOpenProfile={openProfile} />
+            ) : active === "cleaning" ? (
+              <CleaningScheduler />
+            ) : active === "listing" ? (
+              <ListingOptimiser onAddProperty={() => setActive("properties")} />
+            ) : active === "images" ? (
+              <ImageRefinery onAddProperty={() => setActive("properties")} />
+            ) : active === "walkthrough" ? (
+              <WalkthroughBuilder onAddProperty={() => setActive("properties")} />
+            ) : active === "events" ? (
+              EVENTS_LIVE ? (
+                <EventFinder />
+              ) : (
+                <ComingSoon
+                  icon={PartyPopper}
+                  label="Live events from Eventfinda"
+                  blurb="Soon you'll see concerts, sports, festivals and conferences near your properties, with the busiest dates highlighted so you can plan your pricing and availability. It'll be part of your plan at no extra cost."
+                />
+              )
+            ) : active === "guests" ? (
+              <GuestReplies />
+            ) : active === "billing" ? (
+              <Billing />
+            ) : active === "account" ? (
+              <AccountSettings />
+            ) : (
+              <ComingSoon icon={current.icon} label={current.label} blurb={current.blurb} />
+            )}
+          </div>
+        </PlanContext.Provider>
+        {supportOpen && <SupportDialog onClose={() => setSupportOpen(false)} />}
       </div>
-      {supportOpen && <SupportDialog onClose={() => setSupportOpen(false)} />}
-    </section>
     </ActivityProvider>
   );
 }
 
 type Badges = Partial<Record<SectionId, { count: number; noun: string }>>;
 
-// The tools, Account, Help and Contact support, for the desktop sidebar and
-// the mobile menu.
-function SectionLinks({
+// The sidebar: logo, the tools and Billing, then Help, Contact support,
+// Account and Log out at the bottom. Fixed on wide screens; the phone menu.
+function Sidebar({
   active,
   onSelect,
   badges,
   onSupport,
+  onClose,
 }: {
   active: SectionId;
   onSelect: (id: SectionId) => void;
   badges: Badges;
   onSupport: () => void;
+  onClose?: () => void;
 }) {
-  return (
-    <>
-      {sections.filter((s) => !s.hidden).map(({ id, label, icon: Icon }) => (
-        <button
-          key={id}
-          onClick={() => onSelect(id)}
-          aria-current={active === id ? "page" : undefined}
-          className={`flex items-center gap-3 px-4 min-h-12 lg:min-h-11 rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-200 text-left ${
-            active === id ? "bg-gray-900 text-white" : "text-gray-700 hover:bg-gold-600 hover:text-gray-900"
-          }`}
-        >
-          <Icon size={18} className="shrink-0" />
-          {label}
-          {id === "events" && !EVENTS_LIVE && (
-            <span
-              className={`ml-auto text-xs lg:text-[10px] font-display font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full ${
-                active === id ? "bg-white/20 text-white" : "bg-gray-900/8 text-gray-500"
-              }`}
-            >
-              Soon
-            </span>
-          )}
-          {(badges[id]?.count ?? 0) > 0 && (
-            <span className="ml-auto flex items-center">
-              <span className="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white" aria-hidden />
-              <span className="sr-only">
-                {badges[id]!.count} unread {badges[id]!.noun}
-                {badges[id]!.count === 1 ? "" : "s"}
-              </span>
-            </span>
-          )}
-        </button>
-      ))}
-      <Link
-        href="/help"
-        className="flex items-center gap-3 px-4 min-h-12 lg:min-h-11 rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-200 text-gray-700 hover:bg-gold-600 hover:text-gray-900 mt-1 lg:mt-2 border-t border-gray-900/10 rounded-t-none"
-      >
-        <LifeBuoy size={18} className="shrink-0" />
-        Help
-      </Link>
-      <button
-        type="button"
-        onClick={onSupport}
-        className="flex items-center gap-3 px-4 min-h-12 lg:min-h-11 rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-200 text-left text-gray-700 hover:bg-gold-600 hover:text-gray-900"
-      >
-        <Mail size={18} className="shrink-0" />
-        Contact support
-      </button>
-    </>
-  );
-}
-
-// Below lg: a bar under the site header (it stays in view while scrolling)
-// showing the current tool. Tapping it opens the full list.
-function MobileSectionMenu({
-  active,
-  onSelect,
-  badges,
-  onSupport,
-}: {
-  active: SectionId;
-  onSelect: (id: SectionId) => void;
-  badges: Badges;
-  onSupport: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const current = sections.find((s) => s.id === active)!;
-  const CurrentIcon = current.icon;
-  // A dot on the closed menu when another tool has something unread.
-  const elsewhere = Object.entries(badges).some(([id, b]) => id !== active && (b?.count ?? 0) > 0);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    const onDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onDown);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onDown);
-    };
-  }, [open]);
-
-  return (
-    <div ref={ref} className="lg:hidden sticky top-16 z-30 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 mb-4 bg-navy-800/95 backdrop-blur space-y-2">
-      <PropertySwitcher />
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-controls="dashboard-menu"
-        className="w-full glass-card rounded-2xl min-h-12 px-4 flex items-center gap-3 text-left text-gray-900"
-      >
-        <CurrentIcon size={18} className="shrink-0" />
-        <span className="flex-1 min-w-0">
-          <span className="block text-xs text-gray-500 leading-tight">Tool</span>
-          <span className="block font-display font-semibold text-sm truncate">{current.label}</span>
-        </span>
-        {elsewhere && (
-          <span className="flex items-center">
-            <span className="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white" aria-hidden />
-            <span className="sr-only">Unread messages in another tool</span>
+  const { signOut, signingOut } = useAccount();
+  const item = (on: boolean) =>
+    `w-full flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-medium whitespace-nowrap text-left transition-colors ${
+      on ? "bg-gray-900 text-white" : "text-gray-700 hover:bg-gray-100 hover:text-gray-900"
+    }`;
+  const link = (id: SectionId) => {
+    const s = sections.find((x) => x.id === id)!;
+    const Icon = s.icon;
+    const badge = badges[id];
+    return (
+      <button key={id} type="button" onClick={() => onSelect(id)} aria-current={active === id ? "page" : undefined} className={item(active === id)}>
+        <Icon size={18} className="shrink-0" />
+        <span className="flex-1 truncate">{s.label}</span>
+        {id === "events" && !EVENTS_LIVE && (
+          <span className={`text-[10px] font-display font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full ${active === id ? "bg-white/20 text-white" : "bg-gray-900/8 text-gray-500"}`}>
+            Soon
           </span>
         )}
-        <span className="text-xs font-medium text-gray-500">{open ? "Close" : "All tools"}</span>
-        <ChevronDown size={18} className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+        {(badge?.count ?? 0) > 0 && (
+          <span className="flex items-center">
+            <span className="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white" aria-hidden />
+            <span className="sr-only">
+              {badge!.count} unread {badge!.noun}
+              {badge!.count === 1 ? "" : "s"}
+            </span>
+          </span>
+        )}
       </button>
-      {open && (
-        <nav
-          id="dashboard-menu"
-          aria-label="Host Tools"
-          className="mt-2 glass-card rounded-2xl p-2 flex flex-col gap-0.5 max-h-[calc(100dvh-9rem)] overflow-y-auto shadow-xl"
-        >
-          <SectionLinks
-            active={active}
-            badges={badges}
-            onSelect={(id) => {
-              onSelect(id);
-              setOpen(false);
-              window.scrollTo({ top: 0 });
-            }}
-            onSupport={() => {
-              setOpen(false);
-              onSupport();
-            }}
-          />
-        </nav>
-      )}
-    </div>
+    );
+  };
+
+  return (
+    <>
+      <div className="h-16 shrink-0 flex items-center justify-between px-5 border-b border-gray-100">
+        <Link href="/" className="flex items-center min-h-11" aria-label="AutoBNBs home">
+          <Image src="/logoman.png" alt="AutoBNBs" width={120} height={40} className="object-contain h-8 w-auto" />
+        </Link>
+        {onClose && (
+          <button type="button" onClick={onClose} className="-mr-2 w-11 h-11 flex items-center justify-center rounded-xl text-gray-500 hover:bg-gray-100" aria-label="Close menu">
+            <X size={20} />
+          </button>
+        )}
+      </div>
+      <nav aria-label="Host Tools" className="flex-1 overflow-y-auto px-3 py-4 flex flex-col gap-0.5">
+        {sections.filter((s) => !s.hidden && s.id !== "account" && s.id !== "billing").map((s) => link(s.id))}
+        <div className="my-2 border-t border-gray-100" />
+        {link("billing")}
+      </nav>
+      <div className="shrink-0 px-3 py-3 border-t border-gray-100 flex flex-col gap-0.5">
+        <Link href="/help" className={item(false)}>
+          <LifeBuoy size={18} className="shrink-0" /> Help
+        </Link>
+        <button type="button" onClick={onSupport} className={item(false)}>
+          <Mail size={18} className="shrink-0" /> Contact support
+        </button>
+        {link("account")}
+        <button type="button" onClick={signOut} disabled={signingOut} className={`${item(false)} disabled:opacity-60`}>
+          <LogOut size={18} className="shrink-0" /> {signingOut ? "Logging out…" : "Log out"}
+        </button>
+      </div>
+    </>
   );
 }
 
 function ComingSoon({ icon: Icon, label, blurb }: { icon: LucideIcon; label: string; blurb: string }) {
   return (
-    <div className="glass-card rounded-2xl p-10 sm:p-14 text-center">
+    <div className="rounded-2xl border border-gray-200 bg-white p-10 sm:p-14 text-center">
       <div className="w-14 h-14 rounded-2xl bg-gold-600 flex items-center justify-center mx-auto mb-5">
         <Icon size={26} className="text-gray-900" />
       </div>

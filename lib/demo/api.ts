@@ -138,6 +138,9 @@ export async function demoApi(url: URL, init?: RequestInit): Promise<Response> {
     return json({ results: Object.fromEntries(ids.map((id) => [id, { ok: true, data: DEMO_LISTING_RESULTS[id] }])) });
   }
 
+  // The made-up host has already agreed to the photo accuracy notice.
+  if (path === "/api/images/accept") return json({ acceptedAt: "2026-11-01T00:00:00Z" });
+
   if (path === "/api/images/enhance" || path === "/api/images/ai-enhance") {
     const photo = (init?.body as FormData | undefined)?.get("photo");
     if (!(photo instanceof File)) return json({ error: "No photo." }, 400);

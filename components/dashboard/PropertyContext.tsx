@@ -137,7 +137,7 @@ export function PropertyProvider({
 
   if (!value) {
     return (
-      <section className="pt-24 lg:pt-28 pb-16 bg-navy-800 min-h-screen flex items-center justify-center">
+      <section className="bg-gray-50 min-h-screen flex items-center justify-center">
         <p className={`flex items-center gap-2 text-sm ${error ? "text-red-700" : "text-gray-500"}`} role={error ? "alert" : undefined}>
           {error ?? (
             <>
