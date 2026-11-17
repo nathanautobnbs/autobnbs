@@ -40,7 +40,8 @@ import { usePropertySelection } from "../PropertyContext";
 import { CleaningSettings, syncedAgo } from "../cleaning/PropertySettings";
 import { sectionHeading, smallButton } from "../cleaning/ui";
 import { FittedVideo } from "../FittedVideo";
-import PropertyForm from "./PropertyForm";
+import PropertyForm, { type CalendarCleansDecision } from "./PropertyForm";
+import { cleaningJobAction } from "@/lib/cleaning/supabaseRepository";
 import { CoHostSteps } from "../guests/ConnectionsPanel";
 import { FRESH_LINK_STEPS, showsSyncFailed } from "@/lib/cleaning/syncHealth";
 import { StatusDot, calendarStatus, guestStatus, type Status } from "./status";
@@ -139,9 +140,16 @@ export default function PropertyProfile({
   }, `${id}:${location}`);
 
   // Saves a change to this property; every tool's list follows it.
-  const save = async (next: SchedulerProperty) => {
+  // With `calendarCleans` (the calendar link was replaced or removed), the
+  // old calendar's upcoming cleans are then cancelled or kept, before the
+  // new link syncs (lib/cleaning/server/engine.ts settleCalendarCleans).
+  const save = async (next: SchedulerProperty, opts?: { calendarCleans?: CalendarCleansDecision }) => {
     try {
       await saveProperty(next, property);
+      if (opts?.calendarCleans) {
+        await cleaningJobAction({ action: "calendar_cleans", propertyId: id, decision: opts.calendarCleans });
+        setCleansKey((k) => k + 1);
+      }
       setSaveError(null);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Couldn't save your changes.");
@@ -149,6 +157,13 @@ export default function PropertyProfile({
     } finally {
       await refreshProperties().catch(() => {});
     }
+  };
+
+  // The upcoming cleans from the property's calendar (not ones the host added).
+  const countCalendarCleans = async () => {
+    const data = await cleaningRepository.load();
+    const today = todayISO();
+    return data.jobs.filter((j) => j.propertyId === id && j.source === "ical" && j.status === "scheduled" && j.bookingUid && j.date >= today).length;
   };
 
   const runSync = async (p: SchedulerProperty = property) => {
@@ -287,7 +302,7 @@ export default function PropertyProfile({
               </ol>
             </div>
           )}
-          <PropertyForm key={id} property={property} onSave={save} onSync={(p) => runSync(p)} />
+          <PropertyForm key={id} property={property} onSave={save} onSync={(p) => runSync(p)} countCalendarCleans={countCalendarCleans} />
         </Card>
 
         <Card title="Cleaning" icon={CalendarCheck} id="cleaning" onOpen={() => onOpenTool("cleaning")} openLabel="Cleaning Scheduler">

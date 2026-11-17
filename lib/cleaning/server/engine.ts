@@ -349,6 +349,31 @@ export async function cancelJob(ctx: Ctx, row: JobRow, reason: "host" | "booking
   return updated;
 }
 
+// A property's upcoming cleans that came from its calendar (not the ones
+// the host added): what replacing or removing the calendar link affects.
+export function upcomingCalendarCleans(ctx: Ctx, p: SchedulerProperty): JobRow[] {
+  const today = todayIn(p.timeZone, ctx.now);
+  return ctx.rows.filter((r) => r.property_id === p.id && r.source === "ical" && r.status === "scheduled" && !!r.booking_uid && r.date >= today);
+}
+
+// After the host replaced or removed a property's calendar link:
+//   cancel  the old calendar's upcoming cleans are cancelled and any cleaner
+//           they were sent to is told. Marked as the booking having gone, so
+//           if the new link is the same calendar (a reset link), the next
+//           sync brings back the cleans whose bookings are still there.
+//   keep    they stay as they are, no longer tied to the old calendar's
+//           bookings, so no sync cancels them; a booking in the new
+//           calendar checking out that day takes the clean over.
+// Cleans the host added themselves are never touched.
+export async function settleCalendarCleans(ctx: Ctx, p: SchedulerProperty, decision: "cancel" | "keep"): Promise<number> {
+  const rows = upcomingCalendarCleans(ctx, p);
+  for (const row of rows) {
+    if (decision === "cancel") await cancelJob(ctx, row, "booking_cancelled");
+    else await patchJob(ctx, row, { booking_uid: null });
+  }
+  return rows.length;
+}
+
 // Sends the clean to the property's backup cleaner (or `cleanerId`). The
 // cleaner it was with is told they're not needed, unless they declined.
 export async function sendToOther(ctx: Ctx, row: JobRow, cleanerId: string): Promise<JobRow> {

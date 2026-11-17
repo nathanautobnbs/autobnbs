@@ -9,6 +9,8 @@ import { deriveArea } from "@/lib/properties/labels";
 import { ICalHelp } from "../cleaning/ICalHelp";
 import { iconButton, inputClass, labelClass, primaryButton } from "../cleaning/ui";
 
+export type CalendarCleansDecision = "cancel" | "keep";
+
 type Draft = { name: string; icalUrl: string; address: string; area: string; propertyType: string; notes: string };
 
 const draftOf = (p: SchedulerProperty | null): Draft => ({
@@ -26,13 +28,19 @@ export default function PropertyForm({
   property,
   onSave,
   onSync,
+  countCalendarCleans,
   onCancel,
   onSaved,
   className = "",
 }: {
   property: SchedulerProperty | null;
-  onSave: (property: SchedulerProperty) => Promise<void>;
+  // `calendarCleans`: what to do with the old calendar's upcoming cleans,
+  // when the link was replaced or removed and the host was asked.
+  onSave: (property: SchedulerProperty, opts?: { calendarCleans?: CalendarCleansDecision }) => Promise<void>;
   onSync: (property: SchedulerProperty) => void;
+  // How many upcoming cleans came from the property's current calendar.
+  // When given, replacing or removing the link asks about them first.
+  countCalendarCleans?: () => Promise<number>;
   // Shown as a close button when given (adding); editing in place has none.
   onCancel?: () => void;
   onSaved?: (property: SchedulerProperty) => void;
@@ -41,6 +49,8 @@ export default function PropertyForm({
   const [draft, setDraft] = useState<Draft>(() => draftOf(property));
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
+  // Asking "Also cancel the X upcoming cleans from this calendar?".
+  const [ask, setAsk] = useState<{ count: number; saved: SchedulerProperty } | null>(null);
   const changed = JSON.stringify(draft) !== JSON.stringify(draftOf(property));
   const set = (patch: Partial<Draft>) => {
     setDraft({ ...draft, ...patch });
@@ -72,17 +82,63 @@ export default function PropertyForm({
       lastSyncedAt: property && property.icalUrl === icalUrl ? property.lastSyncedAt : null,
     };
     setError(null);
+    // Replacing or removing the calendar link: ask about its upcoming cleans.
+    if (property?.icalUrl && icalUrl !== property.icalUrl && countCalendarCleans) {
+      setStatus("saving");
+      const count = await countCalendarCleans().catch(() => 0);
+      setStatus("idle");
+      if (count > 0) return setAsk({ count, saved });
+    }
+    await finish(saved);
+  };
+
+  const finish = async (saved: SchedulerProperty, calendarCleans?: CalendarCleansDecision) => {
+    setAsk(null);
     setStatus("saving");
     try {
-      await onSave(saved);
+      await onSave(saved, calendarCleans ? { calendarCleans } : undefined);
       setStatus("saved");
-      if (icalUrl && icalUrl !== property?.icalUrl) onSync(saved);
+      if (saved.icalUrl && saved.icalUrl !== property?.icalUrl) onSync(saved);
       onSaved?.(saved);
     } catch (err) {
       setStatus("idle");
       setError(err instanceof Error ? err.message : "Couldn't save the property.");
     }
   };
+
+  if (ask) {
+    const n = ask.count;
+    const cleans = `${n} upcoming ${n === 1 ? "clean" : "cleans"}`;
+    return (
+      <div role="alertdialog" aria-labelledby={`calendar-cleans-${property?.id}`} className={`space-y-4 ${className}`}>
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-950">
+          <p id={`calendar-cleans-${property?.id}`} className="font-semibold">
+            Also cancel the {cleans} from this calendar?
+          </p>
+          <p className="mt-1">
+            {ask.saved.icalUrl ? "You're replacing the calendar link." : "You're removing the calendar link."} Yes cancels{" "}
+            {n === 1 ? "it" : "them"} and tells any cleaner {n === 1 ? "it was" : "they were"} sent to. No keeps{" "}
+            {n === 1 ? "it" : "them"} as {n === 1 ? "it is" : "they are"}. Cleans you added yourself aren&apos;t affected either way.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" autoFocus onClick={() => finish(ask.saved, "cancel")} className={primaryButton}>
+            Yes, cancel {n === 1 ? "it" : "them"}
+          </button>
+          <button
+            type="button"
+            onClick={() => finish(ask.saved, "keep")}
+            className="inline-flex items-center justify-center min-h-11 px-5 rounded-full border border-gray-300 bg-white text-sm font-display font-semibold text-gray-900 hover:bg-gray-50"
+          >
+            No, keep {n === 1 ? "it" : "them"}
+          </button>
+          <button type="button" onClick={() => setAsk(null)} className="text-sm font-semibold text-gray-600 hover:text-gray-900 min-h-11 px-2">
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const id = property?.id ?? "new";
   return (
@@ -171,7 +227,8 @@ export default function PropertyForm({
             </button>
           ) : (
             <p className="text-xs text-amber-800 mt-1">
-              When you save, syncing stops. Cleans already scheduled stay as they are, and you can add a link again any time.
+              When you save, syncing stops. If this calendar has upcoming cleans, we&apos;ll ask whether to cancel them. You
+              can add a link again any time.
             </p>
           )
         )}

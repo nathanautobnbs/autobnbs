@@ -12,6 +12,7 @@ import {
   hostContext,
   sendJob,
   sendToOther,
+  settleCalendarCleans,
   updateJob,
 } from "@/lib/cleaning/server/engine";
 import { DuplicateJobError, insertJob, isUuid } from "@/lib/cleaning/server/store";
@@ -27,6 +28,8 @@ const duration = (v: unknown) => (Number.isInteger(v) && (v as number) >= 15 && 
 //   update  { jobId, date?, time?, durationMinutes?, cleanerId?, note? }  (null resets to the property's)
 //   cancel  { jobId }  (emails the cleaner if it was sent)
 //   send    { jobId, cleanerId? }  (to its cleaner, or another one: the backup)
+//   calendar_cleans { propertyId, decision: "cancel" | "keep" }  after the
+//           calendar link was replaced or removed (engine settleCalendarCleans)
 export async function POST(req: NextRequest) {
   const auth = await requireSubscriber();
   if ("error" in auth) return auth.error;
@@ -59,6 +62,14 @@ export async function POST(req: NextRequest) {
       });
       const updated = body.send === true ? await sendJob(ctx, row, { variant: "new" }) : row;
       return NextResponse.json({ jobId: updated.job_key });
+    }
+
+    if (action === "calendar_cleans") {
+      const property = ctx.properties.find((p) => p.id === body.propertyId);
+      if (!property) return NextResponse.json({ error: "Unknown property." }, { status: 404 });
+      if (body.decision !== "cancel" && body.decision !== "keep") return NextResponse.json({ error: "Cancel or keep?" }, { status: 400 });
+      const count = await settleCalendarCleans(ctx, property, body.decision);
+      return NextResponse.json({ count, decision: body.decision });
     }
 
     if (!JOB_KEY_RE.test(body?.jobId ?? "")) return NextResponse.json({ error: "Unknown job." }, { status: 400 });
