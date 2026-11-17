@@ -116,12 +116,9 @@ async function region(page, from, to, pad = 16) {
 const shots = {
   async cleaning(context) {
     const page = await openTool(context, "cleaning");
-    await page.getByRole("button", { name: "Calendar", exact: true }).click();
-    await page.waitForTimeout(2600); // the calendar sync adds a new stay
-    const card = page.locator("h3", { hasText: "Cleaning jobs" }).locator("xpath=ancestor::div[contains(@class,'glass-card')][1]");
-    const clip = await region(page, card);
-    const legend = await box(page.getByText("Guest stay", { exact: true }));
-    clip.height = legend.y + legend.height + 28 - clip.y;
+    await page.waitForTimeout(2600); // the calendar sync on opening
+    // From the "Cleaning" header row to the legend under the week boxes.
+    const clip = await region(page, panel(page).locator("h2", { hasText: "Cleaning" }), page.getByText("Unread message from the cleaner", { exact: true }), 20);
     await save(page, "cleaning-scheduler", clip);
     await page.close();
   },
@@ -232,14 +229,12 @@ async function recordHero(browser) {
   await page.getByRole("button", { name: "Send", exact: true }).first().click();
   await page.waitForTimeout(2800);
 
-  // Cleaning Scheduler: the calendar syncs and a new stay appears.
+  // Cleaning Scheduler: the week of cleans for each property.
   await page.getByRole("button", { name: "Cleaning Scheduler" }).click();
-  await page.waitForTimeout(700);
-  await page.getByRole("button", { name: "Calendar", exact: true }).click();
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(1600);
   await page.evaluate(() => {
-    const card = [...document.querySelectorAll("h3")].find((h) => h.textContent === "Cleaning jobs");
-    window.scrollTo({ top: card.getBoundingClientRect().top + window.scrollY - 40, behavior: "smooth" });
+    const week = document.querySelector("[data-property-week]");
+    window.scrollTo({ top: week.getBoundingClientRect().top + window.scrollY - 160, behavior: "smooth" });
   });
   await page.waitForTimeout(4400);
   const to = (Date.now() - started) / 1000;

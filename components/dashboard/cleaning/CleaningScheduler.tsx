@@ -1,23 +1,38 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, AlertTriangle, BellRing, Info, Loader2, MessageCircle, X } from "lucide-react";
-import { ICalHelp } from "./ICalHelp";
+import { AlertCircle, ChevronLeft, ChevronRight, Loader2, MessageCircle, Plus, RefreshCw, Users } from "lucide-react";
 import { cleaningRepository as repo } from "@/lib/cleaning/repository";
 import { cleaningJobAction, dismissCleaningNotice } from "@/lib/cleaning/supabaseRepository";
-import { buildStays, cleanerConflicts, cleaningAlerts, overlappingStays, type CleaningAlert } from "@/lib/cleaning/jobs";
+import { cleanerConflicts, cleaningAlerts, overlappingStays, type CleaningAlert } from "@/lib/cleaning/jobs";
 import { saveProperty as savePropertyRow, syncPropertyCalendar } from "@/lib/cleaning/properties";
+import { addDays, formatDate, todayISO, weekdayMondayFirst } from "@/lib/cleaning/dates";
 import type { Cleaner, CleaningData, CleaningJob, ManualJob, SchedulerProperty } from "@/lib/cleaning/types";
-import JobsPanel, { type JobPatch, type SendState } from "./JobsPanel";
-import PropertySettings, { type SyncState } from "./PropertySettings";
+import JobDetails, { type JobPatch, type SendState } from "./JobDetails";
+import { CleaningSettings, type SyncState } from "./PropertySettings";
+import { Legend, PropertyWeek } from "./WeekBoard";
+import AttentionBar, { type AttentionItem } from "./AttentionBar";
+import SidePanel from "./SidePanel";
+import ManualJobForm from "./ManualJobForm";
 import CleanersManager from "./CleanersManager";
 import HostDetailsCard, { isHostComplete } from "./HostDetailsCard";
 import ConfirmSendDialog from "./ConfirmSendDialog";
 import ChatPanel from "./ChatPanel";
+import { useCleanerResponses } from "./useCleanerResponses";
 import { useUnreadMessages } from "./UnreadMessages";
-import { usePlan } from "../PlanContext";
+import { sectionHeading } from "./ui";
 import { usePropertySelection } from "../PropertyContext";
 import UsageBadge, { useUsage } from "../usage/UsageBadge";
+
+// What the side panel shows, if it's open.
+type Panel =
+  | { kind: "job"; jobId: string; edit?: boolean }
+  | { kind: "add"; propertyId: string; date: string }
+  | { kind: "settings"; propertyId: string }
+  | { kind: "cleaners" };
+
+const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const short = (iso: string) => `${Number(iso.slice(8))} ${MONTH[Number(iso.slice(5, 7)) - 1]}`;
 
 export default function CleaningScheduler() {
   const [data, setData] = useState<CleaningData | null>(null);
@@ -28,14 +43,20 @@ export default function CleaningScheduler() {
   const [pendingSend, setPendingSend] = useState<{ cleaner: Cleaner; resolve: (send: boolean) => void } | null>(null);
   // The job whose chat panel is open.
   const [chatJobId, setChatJobId] = useState<string | null>(null);
-  // The job whose editor is open.
-  const [editingJobId, setEditingJobId] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  // Weeks from this one (0 = this week, Monday to Sunday).
+  const [weekOffset, setWeekOffset] = useState(0);
   const { unread } = useUnreadMessages();
-  const { propertyLimit, openBilling } = usePlan();
   // The property switcher: one property's cleans, or all of them.
   const { selectedId, refresh: refreshSwitcher } = usePropertySelection();
   // Job and chat emails to cleaners are limited per month (counted by the server).
   const emailUsage = useUsage("emails");
+
+  const today = todayISO();
+  const week = useMemo(() => {
+    const monday = addDays(today, -weekdayMondayFirst(today) + weekOffset * 7);
+    return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  }, [today, weekOffset]);
 
   // A failed load keeps whatever was showing and reports why.
   const refresh = useCallback(async () => {
@@ -170,7 +191,6 @@ export default function CleaningScheduler() {
   );
   const shownIds = useMemo(() => new Set(shownProperties.map((p) => p.id)), [shownProperties]);
   const jobs = useMemo(() => (data?.jobs ?? []).filter((j) => shownIds.has(j.propertyId)), [data, shownIds]);
-  const stays = useMemo(() => (data ? buildStays(shownProperties, data.bookings) : []), [data, shownProperties]);
   // Same cleaner booked at two properties at once (across every property,
   // so a clash with one not on screen still shows).
   const conflicts = useMemo(() => cleanerConflicts(data?.jobs ?? []), [data]);
@@ -196,6 +216,14 @@ export default function CleaningScheduler() {
     [data, shownIds]
   );
 
+  // Cleaner answers for the cleans on screen (and the one open).
+  const panelJobId = panel?.kind === "job" ? panel.jobId : null;
+  const sentIds = useMemo(
+    () => jobs.filter((j) => j.sentAt && ((j.date >= week[0] && j.date <= week[6]) || j.id === panelJobId)).map((j) => j.id),
+    [jobs, week, panelJobId]
+  );
+  const { responses, notConfigured } = useCleanerResponses(sentIds);
+
   // From an alert email's "Send to backup cleaner" button
   // (/dashboard?section=cleaning&backup=<job>): offer it straight away.
   const backupHandled = useRef(false);
@@ -212,15 +240,21 @@ export default function CleaningScheduler() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
+  // Opens a clean in the side panel, moving the week to it.
+  const openJob = (job: CleaningJob, edit = false) => {
+    const monday = addDays(today, -weekdayMondayFirst(today));
+    setWeekOffset(Math.floor((Date.parse(job.date) - Date.parse(monday)) / (7 * 86_400_000)));
+    setPanel({ kind: "job", jobId: job.id, edit });
+  };
+
   const actOnAlert = (alert: CleaningAlert) => {
     const job = alert.jobKey ? jobs.find((j) => j.id === alert.jobKey) : undefined;
     if (!job) return;
     const property = data?.properties.find((p) => p.id === job.propertyId);
     if (alert.action === "backup" && property?.backupCleanerId) return requestSend(job, property.backupCleanerId);
     if (alert.action === "send") return requestSend(job);
-    // Assign: open the clean's editor.
-    setEditingJobId(job.id);
-    requestAnimationFrame(() => document.getElementById(`job-${job.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    // Assign: open the clean's editor; anything else: open the clean.
+    openJob(job, alert.action === "assign");
   };
 
   // Remember that a job has a chat, so the dashboard keeps checking it for
@@ -271,15 +305,110 @@ export default function CleaningScheduler() {
     );
   }
 
+  const hostReady = isHostComplete(data.host);
+  const syncingAny = Object.values(sync).some((s) => s.status === "syncing");
+  const linked = shownProperties.filter((p) => p.icalUrl);
+
+  // Alerts (most urgent first), then notices from calendar syncs and email
+  // bounces, which stay until dismissed.
+  const attention: AttentionItem[] = [
+    ...alerts.map((a): AttentionItem => {
+      const job = a.jobKey ? jobs.find((j) => j.id === a.jobKey) : undefined;
+      const backupId = job && data.properties.find((p) => p.id === job.propertyId)?.backupCleanerId;
+      const label =
+        a.action === "backup"
+          ? `Send to backup${backupId && lookups.cleaners[backupId] ? ` (${lookups.cleaners[backupId].name})` : ""}`
+          : a.action === "send"
+            ? "Send now"
+            : a.action === "assign"
+              ? "Assign a cleaner"
+              : job
+                ? "View"
+                : null;
+      return { key: a.key, tone: a.severity, message: a.message, action: label ? { label, run: () => actOnAlert(a) } : undefined };
+    }),
+    ...notices.map((n): AttentionItem => {
+      const job = n.jobKey ? jobs.find((j) => j.id === n.jobKey) : undefined;
+      return {
+        key: `notice:${n.id}`,
+        tone: "info",
+        message: n.message,
+        action: job ? { label: "View", run: () => openJob(job) } : undefined,
+        onDismiss: () => mutate(() => dismissCleaningNotice(n.id)).catch(() => {}),
+      };
+    }),
+  ];
+
+  const panelJob = panel?.kind === "job" ? data.jobs.find((j) => j.id === panel.jobId) : undefined;
+  const panelProperty =
+    panel?.kind === "settings" ? data.properties.find((p) => p.id === panel.propertyId) : panelJob ? lookups.properties[panelJob.propertyId] : undefined;
+  const addClean = (propertyId: string, date: string) => setPanel({ kind: "add", propertyId, date });
+  const weekLabel = weekOffset === 0 ? "This week" : weekOffset === 1 ? "Next week" : weekOffset === -1 ? "Last week" : `${short(week[0])} – ${short(week[6])}`;
+  const navButton = "w-10 h-10 flex items-center justify-center rounded-full text-gray-700 hover:bg-gray-100";
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Header: title, week, actions */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div>
+          <h2 className={sectionHeading}>Cleaning</h2>
+          <p className="text-sm text-gray-500 mt-0.5">
+            {short(week[0])} – {short(week[6])} {week[6].slice(0, 4)}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-full border border-gray-200 bg-white">
+            <button type="button" onClick={() => setWeekOffset((w) => w - 1)} className={navButton} aria-label="Previous week">
+              <ChevronLeft size={18} />
+            </button>
+            <span className="min-w-[6.5rem] text-center text-sm font-display font-semibold text-gray-900" aria-live="polite">
+              {weekLabel}
+            </span>
+            <button type="button" onClick={() => setWeekOffset((w) => w + 1)} className={navButton} aria-label="Next week">
+              <ChevronRight size={18} />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setWeekOffset(0)}
+            disabled={weekOffset === 0}
+            className="min-h-10 px-4 rounded-full border border-gray-200 bg-white text-sm font-display font-semibold text-gray-900 hover:bg-gray-50 disabled:opacity-40"
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            onClick={() => linked.forEach((p) => syncProperty(p))}
+            disabled={linked.length === 0 || syncingAny}
+            className="inline-flex items-center gap-1.5 min-h-10 px-4 rounded-full border border-gray-200 bg-white text-sm font-display font-semibold text-gray-900 hover:bg-gray-50 disabled:opacity-40"
+          >
+            {syncingAny ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Sync all
+          </button>
+          <button
+            type="button"
+            onClick={() => setPanel({ kind: "cleaners" })}
+            className="inline-flex items-center gap-1.5 min-h-10 px-4 rounded-full border border-gray-200 bg-white text-sm font-display font-semibold text-gray-900 hover:bg-gray-50"
+          >
+            <Users size={15} /> Cleaners
+          </button>
+          <button
+            type="button"
+            onClick={() => addClean(shownProperties[0]?.id ?? "", week[0] <= today && today <= week[6] ? today : week[0] > today ? week[0] : today)}
+            disabled={shownProperties.length === 0}
+            title={shownProperties.length === 0 ? "Add a property first" : undefined}
+            className="inline-flex items-center gap-1.5 min-h-10 px-5 rounded-full bg-gray-900 text-white text-sm font-display font-semibold hover:bg-gray-800 disabled:opacity-40"
+          >
+            <Plus size={16} /> Add clean
+          </button>
+        </div>
+      </div>
+
+      <AttentionBar items={attention} />
+
       {latestUnread && lookups.properties[latestUnread.job.propertyId] && (
-        <div
-          role="status"
-          className="rounded-2xl bg-gray-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-3 shadow-lg"
-        >
-          <MessageCircle size={20} className="shrink-0" />
-          <p className="flex-1 text-sm">
+        <div role="status" className="rounded-xl bg-gray-900 text-white px-4 py-2.5 flex flex-wrap items-center gap-3">
+          <MessageCircle size={16} className="shrink-0" />
+          <p className="flex-1 min-w-[12rem] text-sm">
             <strong>{latestUnread.summary.latestName}</strong> sent you a message about{" "}
             <strong>{lookups.properties[latestUnread.job.propertyId].name}</strong>
             {latestUnread.summary.count > 1 && ` (${latestUnread.summary.count} new)`}
@@ -288,87 +417,136 @@ export default function CleaningScheduler() {
           </p>
           <button
             onClick={() => setChatJobId(latestUnread.job.id)}
-            className="self-start sm:self-auto shrink-0 bg-white text-gray-900 font-display font-semibold text-sm px-4 py-2 rounded-full hover:bg-gold-600"
+            className="shrink-0 bg-white text-gray-900 font-display font-semibold text-xs px-3.5 min-h-9 rounded-full hover:bg-gold-600"
           >
             Open chat
           </button>
         </div>
       )}
 
-      <CleaningAlerts
-        alerts={alerts}
-        notices={notices}
-        cleaners={lookups.cleaners}
-        properties={data.properties}
-        jobs={jobs}
-        onAct={actOnAlert}
-        onDismiss={(id) => mutate(() => dismissCleaningNotice(id)).catch(() => {})}
-      />
-
-      <ICalHelp />
-
       {error && (
-        <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 flex items-start gap-2.5 text-sm text-red-800">
+        <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 flex items-start gap-2.5 text-sm text-red-800">
           <AlertCircle size={16} className="shrink-0 mt-0.5" /> {error}
         </div>
       )}
 
-      <UsageBadge usage={emailUsage.usage} className="-mb-2" />
-      <JobsPanel
-        jobs={jobs}
-        stays={stays}
-        onSaveManual={(job) => mutate(() => repo.saveManualJob(job))}
-        onSaveAndSendManual={saveAndSendManual}
-        hostReady={isHostComplete(data.host)}
-        properties={lookups.properties}
-        cleaners={lookups.cleaners}
-        send={send}
-        conflicts={conflicts}
-        doubleBooked={doubleBooked}
-        editingJobId={editingJobId}
-        setEditingJobId={setEditingJobId}
-        onToggleDone={toggleDone}
-        onSend={(job) => requestSend(job)}
-        onSendTo={(job, cleanerId) => requestSend(job, cleanerId)}
-        onCancel={cancelJob}
-        onUpdate={updateJob}
-        unread={unread}
-        onMessage={(job) => setChatJobId(job.id)}
-      />
+      {!hostReady && <HostDetailsCard host={data.host} onSave={(host) => mutate(() => repo.saveHost(host))} />}
 
-      <HostDetailsCard host={data.host} onSave={(host) => mutate(() => repo.saveHost(host))} />
+      {shownProperties.length === 0 ? (
+        <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-sm text-gray-500">
+          No properties yet. Add one on the Properties page, with its Airbnb iCal link, to start scheduling cleans.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {shownProperties.map((p) => (
+            <PropertyWeek
+              key={p.id}
+              property={p}
+              jobs={jobs.filter((j) => j.propertyId === p.id && j.date >= week[0] && j.date <= week[6])}
+              bookings={data.bookings[p.id] ?? []}
+              week={week}
+              today={today}
+              cleaners={lookups.cleaners}
+              sync={sync[p.id]}
+              unread={unread}
+              conflicts={conflicts}
+              doubleBooked={doubleBooked}
+              onOpenJob={(job) => setPanel({ kind: "job", jobId: job.id })}
+              onAddClean={addClean}
+              onSettings={(property) => setPanel({ kind: "settings", propertyId: property.id })}
+              onSync={syncProperty}
+            />
+          ))}
+        </div>
+      )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
-        <PropertySettings
-          properties={data.properties}
-          cleaners={data.cleaners}
-          bookings={data.bookings}
-          sync={sync}
-          onSave={saveProperty}
-          onDelete={(id) => mutate(() => repo.deleteProperty(id))}
-          onSync={syncProperty}
-          propertyLimit={propertyLimit}
-          onUpgrade={openBilling}
-        />
-        <CleanersManager
-          cleaners={data.cleaners}
-          onSave={(cleaner) => mutate(() => repo.saveCleaner(cleaner))}
-          onDelete={(id) => mutate(() => repo.deleteCleaner(id))}
-        />
+      <Legend />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <UsageBadge usage={emailUsage.usage} />
+        {notConfigured && <p className="text-xs text-gray-400">Cleaner responses aren&apos;t connected yet (Supabase keys missing).</p>}
       </div>
 
+      {panel?.kind === "job" && panelJob && (
+        <SidePanel
+          title={panelProperty?.name ?? "Clean"}
+          subtitle={formatDate(panelJob.date)}
+          onClose={() => setPanel(null)}
+        >
+          <JobDetails
+            key={`${panelJob.id}:${panel.edit ? 1 : 0}`}
+            job={panelJob}
+            startEditing={panel.edit}
+            properties={lookups.properties}
+            cleaners={lookups.cleaners}
+            send={send}
+            hostReady={hostReady}
+            responses={responses}
+            unread={unread}
+            conflicts={conflicts}
+            doubleBooked={doubleBooked}
+            allJobs={data.jobs}
+            onMessage={(job) => setChatJobId(job.id)}
+            onToggleDone={toggleDone}
+            onSend={(job) => requestSend(job)}
+            onSendTo={(job, cleanerId) => requestSend(job, cleanerId)}
+            onCancel={cancelJob}
+            onUpdate={updateJob}
+          />
+        </SidePanel>
+      )}
+
+      {panel?.kind === "add" && (
+        <SidePanel title="Add clean" onClose={() => setPanel(null)}>
+          <ManualJobForm
+            key={`${panel.propertyId}:${panel.date}`}
+            initial={null}
+            preset={{ propertyId: panel.propertyId, date: panel.date }}
+            properties={shownProperties}
+            cleaners={data.cleaners}
+            hostReady={hostReady}
+            onSave={async (job) => {
+              await mutate(() => repo.saveManualJob(job));
+              setPanel(null);
+            }}
+            onSaveAndSend={async (job) => {
+              if (await saveAndSendManual(job)) setPanel(null);
+            }}
+            onCancel={() => setPanel(null)}
+          />
+        </SidePanel>
+      )}
+
+      {panel?.kind === "settings" && panelProperty && (
+        <SidePanel title="Cleaning settings" subtitle={panelProperty.name} onClose={() => setPanel(null)}>
+          <CleaningSettings key={panelProperty.id} property={panelProperty} cleaners={data.cleaners} onSave={saveProperty} defaultOpen />
+        </SidePanel>
+      )}
+
+      {panel?.kind === "cleaners" && (
+        <SidePanel title="Cleaners" onClose={() => setPanel(null)}>
+          <div className="space-y-5">
+            <CleanersManager
+              cleaners={data.cleaners}
+              onSave={(cleaner) => mutate(() => repo.saveCleaner(cleaner))}
+              onDelete={(id) => mutate(() => repo.deleteCleaner(id))}
+            />
+            <HostDetailsCard host={data.host} onSave={(host) => mutate(() => repo.saveHost(host))} />
+          </div>
+        </SidePanel>
+      )}
+
       {(() => {
-        const job = chatJobId ? jobs.find((j) => j.id === chatJobId) : undefined;
+        const job = chatJobId ? data.jobs.find((j) => j.id === chatJobId) : undefined;
         const property = job ? lookups.properties[job.propertyId] : undefined;
         const cleaner = job?.cleanerId ? lookups.cleaners[job.cleanerId] : undefined;
-        if (!job || !property || !cleaner || !isHostComplete(data.host)) return null;
+        if (!job || !property || !cleaner || !hostReady) return null;
         return (
           <ChatPanel
             key={job.id}
             job={job}
             property={property}
             cleaner={cleaner}
-            host={data.host}
+            host={data.host!}
             onClose={() => setChatJobId(null)}
             onSent={recordChat}
             emailUsage={emailUsage.usage}
@@ -378,93 +556,8 @@ export default function CleaningScheduler() {
       })()}
 
       {pendingSend && (
-        <ConfirmSendDialog
-          cleaner={pendingSend.cleaner}
-          onCancel={() => answerSend(false)}
-          onSend={() => answerSend(true)}
-        />
+        <ConfirmSendDialog cleaner={pendingSend.cleaner} onCancel={() => answerSend(false)} onSend={() => answerSend(true)} />
       )}
     </div>
-  );
-}
-
-// Everything about upcoming cleans that needs the host: problems worked
-// out from the schedule (unconfirmed, declined, no cleaner, won't fit,
-// double bookings, cleaner clashes), then notices from the calendar sync
-// (cancelled, moved...), which stay until dismissed.
-function CleaningAlerts({
-  alerts,
-  notices,
-  cleaners,
-  properties,
-  jobs,
-  onAct,
-  onDismiss,
-}: {
-  alerts: CleaningAlert[];
-  notices: CleaningData["notices"];
-  cleaners: Record<string, Cleaner>;
-  properties: SchedulerProperty[];
-  jobs: CleaningJob[];
-  onAct: (alert: CleaningAlert) => void;
-  onDismiss: (id: number) => void;
-}) {
-  if (alerts.length === 0 && notices.length === 0) return null;
-  const actionLabel = (a: CleaningAlert) => {
-    if (a.action === "backup") {
-      const job = jobs.find((j) => j.id === a.jobKey);
-      const backup = properties.find((p) => p.id === job?.propertyId)?.backupCleanerId;
-      return `Send to backup${backup && cleaners[backup] ? ` (${cleaners[backup].name})` : ""}`;
-    }
-    if (a.action === "send") return "Send now";
-    if (a.action === "assign") return "Assign a cleaner";
-    return null;
-  };
-  return (
-    <section aria-label="Cleaning alerts" className="space-y-2">
-      {alerts.map((a) => {
-        const label = actionLabel(a);
-        const danger = a.severity === "danger";
-        return (
-          <div
-            key={a.key}
-            role={danger ? "alert" : "status"}
-            className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2.5 text-sm ${
-              danger ? "bg-red-50 border-red-200 text-red-900" : "bg-amber-50 border-amber-200 text-amber-900"
-            }`}
-          >
-            {danger ? <AlertTriangle size={16} className="shrink-0" /> : <BellRing size={16} className="shrink-0" />}
-            <p className="flex-1">{a.message}</p>
-            {label && (
-              <button
-                onClick={() => onAct(a)}
-                className={`self-start sm:self-auto shrink-0 font-display font-semibold text-xs px-3.5 py-2 rounded-full ${
-                  danger ? "bg-red-600 text-white hover:bg-red-700" : "bg-gray-900 text-white hover:bg-gray-800"
-                }`}
-              >
-                {label}
-              </button>
-            )}
-          </div>
-        );
-      })}
-      {notices.map((n) => (
-        <div
-          key={n.id}
-          role="status"
-          className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 flex items-start gap-2.5 text-sm text-sky-950"
-        >
-          <Info size={16} className="shrink-0 mt-0.5" />
-          <p className="flex-1">{n.message}</p>
-          <button
-            onClick={() => onDismiss(n.id)}
-            className="-m-2 p-2 shrink-0 text-sky-700 hover:text-sky-950"
-            aria-label="Dismiss"
-          >
-            <X size={16} />
-          </button>
-        </div>
-      ))}
-    </section>
   );
 }

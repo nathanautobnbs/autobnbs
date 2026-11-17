@@ -358,7 +358,7 @@ function DashboardContent({
               </div>
             )}
 
-            {view !== "overview" && view !== "properties" && <p className="text-gray-500 text-sm -mt-1 mb-6">{current.blurb}</p>}
+            {view !== "overview" && view !== "properties" && view !== "cleaning" && <p className="text-gray-500 text-sm -mt-1 mb-6">{current.blurb}</p>}
 
             {view === "profile" && selected ? (
               <PropertyProfile key={selected.id} property={selected} onOpenTool={setActive} onDeleted={() => setActive("properties")} />

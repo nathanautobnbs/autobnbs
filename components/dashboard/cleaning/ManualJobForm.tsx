@@ -14,6 +14,7 @@ type Draft = { propertyId: string; date: string; time: string; cleanerId: string
 // shows); "Save without sending" just logs the clean.
 export default function ManualJobForm({
   initial,
+  preset,
   properties,
   cleaners,
   hostReady,
@@ -22,6 +23,8 @@ export default function ManualJobForm({
   onCancel,
 }: {
   initial: ManualJob | null;
+  // A new clean's property and date, e.g. from a day on the week board.
+  preset?: { propertyId: string; date: string };
   properties: SchedulerProperty[];
   cleaners: Cleaner[];
   hostReady: boolean;
@@ -39,10 +42,10 @@ export default function ManualJobForm({
         note: initial.note,
       };
     }
-    const first = properties[0];
+    const first = properties.find((p) => p.id === preset?.propertyId) ?? properties[0];
     return {
       propertyId: first?.id ?? "",
-      date: todayISO(),
+      date: preset?.date ?? todayISO(),
       time: "",
       cleanerId: first?.defaultCleanerId ?? "",
       note: "",
