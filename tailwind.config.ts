@@ -63,5 +63,8 @@ const config: Config = {
     },
   },
   plugins: [],
+  // Hover styles only on devices that really hover: on touch screens a
+  // tapped item otherwise stays "hovered" (grey) after moving elsewhere.
+  future: { hoverOnlyWhenSupported: true },
 };
 export default config;

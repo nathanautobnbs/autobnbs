@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   House,
@@ -163,6 +163,7 @@ export default function Dashboard({
             paymentDueBy={paymentDueBy}
             cardDeclined={cardDeclined}
             initialPropertyLimit={propertyLimit}
+            linkedProperty={!!initialPropertyId}
             initialView={
               initialSection === "profile" && initialPropertyId
                 ? "profile"
@@ -184,6 +185,7 @@ function DashboardContent({
   cardDeclined,
   initialPropertyLimit,
   initialView,
+  linkedProperty,
 }: {
   notice: string | null;
   onDismissNotice: () => void;
@@ -191,6 +193,8 @@ function DashboardContent({
   cardDeclined?: boolean;
   initialPropertyLimit: number;
   initialView: View;
+  // The page was opened for one property (?property= or a property's page).
+  linkedProperty: boolean;
 }) {
   const { selectedId, selected, select } = usePropertySelection();
   // A profile needs a property: with "All properties" it's the list instead.
@@ -199,6 +203,13 @@ function DashboardContent({
   const [propertyLimit, setPropertyLimit] = useState(initialPropertyLimit);
   const [supportOpen, setSupportOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Whether the next tool opened should stay on the selected property (from
+  // a property's page or a link for one property) rather than its default.
+  const keepProperty = useRef(linkedProperty);
+  const openFromMenu = (id: SectionId) => {
+    keepProperty.current = false;
+    setActive(id);
+  };
 
   // Keeps the address bar on /dashboard/account or a profile's address
   // while they're open, and Back/Forward moving between them and the tools.
@@ -261,6 +272,7 @@ function DashboardContent({
       if (url.pathname !== "/dashboard") return window.location.assign(link);
       const property = url.searchParams.get("property");
       if (property) select(property);
+      keepProperty.current = !!property;
       const section = url.searchParams.get("section");
       setActive(sections.some((s) => s.id === section) ? (section as SectionId) : "overview");
       window.scrollTo({ top: 0 });
@@ -287,7 +299,7 @@ function DashboardContent({
        <div className="mx-auto max-w-[1800px] lg:flex">
         {/* Sidebar: sticky just below the header on wide screens. */}
         <aside className="hidden lg:flex sticky top-20 h-[calc(100vh-5rem)] w-60 shrink-0 flex-col border-r border-gray-200 bg-white">
-          <Sidebar active={active} onSelect={setActive} badges={badges} onSupport={() => setSupportOpen(true)} />
+          <Sidebar active={active} onSelect={openFromMenu} badges={badges} onSupport={() => setSupportOpen(true)} />
         </aside>
 
         {/* Phones and tablets: the same sidebar, sliding in from the menu button. */}
@@ -300,7 +312,7 @@ function DashboardContent({
                 badges={badges}
                 onClose={() => setMenuOpen(false)}
                 onSelect={(id) => {
-                  setActive(id);
+                  openFromMenu(id);
                   setMenuOpen(false);
                   window.scrollTo({ top: 0 });
                 }}
@@ -361,7 +373,15 @@ function DashboardContent({
             {view !== "overview" && view !== "properties" && view !== "cleaning" && <p className="text-gray-500 text-sm -mt-1 mb-6">{current.blurb}</p>}
 
             {view === "profile" && selected ? (
-              <PropertyProfile key={selected.id} property={selected} onOpenTool={setActive} onDeleted={() => setActive("properties")} />
+              <PropertyProfile
+                key={selected.id}
+                property={selected}
+                onOpenTool={(tool) => {
+                  keepProperty.current = true;
+                  setActive(tool);
+                }}
+                onDeleted={() => setActive("properties")}
+              />
             ) : active === "overview" ? (
               <Overview paymentDueBy={paymentDueBy} onOpenTool={setActive} onSeeActivity={() => setActive("activity")} />
             ) : active === "activity" ? (
@@ -369,7 +389,7 @@ function DashboardContent({
             ) : active === "properties" ? (
               <PropertiesPanel onOpenProfile={openProfile} />
             ) : active === "cleaning" ? (
-              <CleaningScheduler />
+              <CleaningScheduler keepProperty={keepProperty} />
             ) : active === "listing" ? (
               <ListingOptimiser onAddProperty={() => setActive("properties")} />
             ) : active === "images" ? (

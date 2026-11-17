@@ -34,7 +34,10 @@ type Panel =
 const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (iso: string) => `${Number(iso.slice(8))} ${MONTH[Number(iso.slice(5, 7)) - 1]}`;
 
-export default function CleaningScheduler() {
+// Whether the scheduler has been opened since the dashboard loaded.
+let openedBefore = false;
+
+export default function CleaningScheduler({ keepProperty }: { keepProperty?: React.MutableRefObject<boolean> }) {
   const [data, setData] = useState<CleaningData | null>(null);
   const [sync, setSync] = useState<Record<string, SyncState>>({});
   const [send, setSend] = useState<Record<string, SendState>>({});
@@ -48,7 +51,16 @@ export default function CleaningScheduler() {
   const [weekOffset, setWeekOffset] = useState(0);
   const { unread } = useUnreadMessages();
   // The property switcher: one property's cleans, or all of them.
-  const { selectedId, refresh: refreshSwitcher } = usePropertySelection();
+  const { selectedId, select, refresh: refreshSwitcher } = usePropertySelection();
+  // The first time it's opened it shows every property's week, unless it
+  // was opened for one property (from its page, or a link for it).
+  useEffect(() => {
+    if (openedBefore) return;
+    openedBefore = true;
+    if (!keepProperty?.current) select(null);
+    // Once, when the scheduler first opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Job and chat emails to cleaners are limited per month (counted by the server).
   const emailUsage = useUsage("emails");
 

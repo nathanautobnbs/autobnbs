@@ -7,7 +7,10 @@ import { SECTION_IDS, type SectionId } from "@/lib/listing/types";
 import {
   DEMO_LISTING_RESULTS,
   DEMO_PROPERTIES,
+  DEMO_UNREAD,
   demoBookings,
+  demoUnreadJobKey,
+  plannedClean,
   demoEvents,
   demoPhotoAdvice,
   icalUrlFor,
@@ -83,23 +86,34 @@ async function guestAction(body: Record<string, string>) {
   }
 }
 
-// Cleaners confirm jobs within the next few days; later ones are waiting.
+// The cleaners' answers to this week's cleans (lib/demo/data.ts THIS_WEEK):
+// confirmed ones, and Ana's "can't make it" with her reason.
 function cleanerResponses(jobIds: string[]) {
-  const today = nzToday();
-  const soon = addDays(today, 4);
-  const names: Record<string, string> = { "demo-bach": "Ana", "demo-studio": "Ben", "demo-cottage": "Lucy" };
+  const names: Record<string, string> = { "demo-bach": "Ana Tupou", "demo-studio": "Ben Hartley", "demo-cottage": "Lucy Ngata" };
   const responses: Record<string, unknown> = {};
   for (const id of jobIds) {
-    const [propertyId, date] = id.split(":");
-    if (!names[propertyId] || !date || date < today || date > soon) continue;
+    const plan = plannedClean(id);
+    if (!plan || (plan.status !== "confirmed" && plan.status !== "declined")) continue;
     responses[id] = {
-      action: "confirm",
-      message: date === today ? "On my way after lunch!" : "",
-      cleanerName: names[propertyId],
-      respondedAt: new Date(Date.now() - 20 * 3_600_000).toISOString(),
+      action: plan.status === "confirmed" ? "confirm" : "decline",
+      message: plan.message ?? "",
+      cleanerName: names[id.split(":")[0]] ?? "Your cleaner",
+      // Answered after the job was sent (two days ago).
+      respondedAt: new Date(Date.now() - 29 * 3_600_000).toISOString(),
     };
   }
   return responses;
+}
+
+// Ana's message about Thursday's turnover: unread until the chat is opened.
+let unreadSeen = false;
+const sentAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+function demoThread(jobId: string) {
+  if (jobId !== demoUnreadJobKey()) return [];
+  return [
+    { id: 1, sender: "host", name: "Kiri", message: "Hi Ana, Thursday is a quick turnaround, the next guests arrive at 3.", sentAt: sentAgo(30), readAt: null },
+    { id: 2, sender: "cleaner", name: DEMO_UNREAD.name, message: DEMO_UNREAD.message, sentAt: sentAgo(2), readAt: unreadSeen ? sentAgo(0) : null },
+  ];
 }
 
 export async function demoApi(url: URL, init?: RequestInit): Promise<Response> {
@@ -122,12 +136,21 @@ export async function demoApi(url: URL, init?: RequestInit): Promise<Response> {
     return json({ syncs: [] });
   }
   if (path === "/api/cleaning/responses") return json({ responses: cleanerResponses(body?.jobIds ?? []) });
-  if (path === "/api/cleaning/messages/unread") return json({ unread: {} });
+  if (path === "/api/cleaning/messages/unread") {
+    const key = demoUnreadJobKey();
+    const asked = (body?.jobIds ?? []) as string[];
+    return json({
+      unread: !unreadSeen && asked.includes(key) ? { [key]: { count: 1, latestName: DEMO_UNREAD.name, latestAt: sentAgo(2) } } : {},
+    });
+  }
   if (path === "/api/cleaning/messages/thread") {
     const responses = cleanerResponses([body?.jobId]);
-    return json({ responses: Object.values(responses), messages: [] });
+    return json({ responses: Object.values(responses), messages: demoThread(body?.jobId) });
   }
-  if (path === "/api/cleaning/messages/read") return json({ ok: true });
+  if (path === "/api/cleaning/messages/read") {
+    if (body?.jobId === demoUnreadJobKey()) unreadSeen = true;
+    return json({ ok: true });
+  }
   if (path === "/api/cleaning/messages/send") {
     return json({ message: { id: Date.now(), sender: "host", name: "Kiri", message: body?.message ?? "", sentAt: new Date().toISOString(), readAt: null }, emailed: true });
   }

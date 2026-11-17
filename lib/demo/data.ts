@@ -1,4 +1,4 @@
-import { addDays, todayISO } from "@/lib/cleaning/dates";
+import { addDays, todayISO, weekdayMondayFirst } from "@/lib/cleaning/dates";
 import type { ISODate } from "@/lib/cleaning/types";
 import type { EventCategory, EventSize, LocalEvent } from "@/lib/events/types";
 import type { ListingInput, SectionResults } from "@/lib/listing/types";
@@ -42,29 +42,60 @@ const CLEANERS = [
   { id: "demo-lucy", name: "Lucy Ngata", email: "lucy.ngata@example.com", phone: "027 555 0115" },
 ];
 
-// Stays as [check-in, checkout] days from today. Back-to-back stays make
-// same-day turnovers.
+// Stays as [check-in, checkout] days from this week's Monday (0 = Monday,
+// 6 = Sunday), so this week always looks like a busy host's. Back-to-back
+// stays make same-day turnovers.
 const STAYS: Record<string, [number, number][]> = {
-  "demo-bach": [[-9, -5], [-1, 2], [2, 6], [9, 12], [13, 15], [17, 21], [24, 27], [28, 32]],
-  "demo-studio": [[-6, -3], [-3, 0], [1, 3], [4, 7], [9, 10], [12, 16], [19, 20], [22, 26], [29, 33]],
-  "demo-cottage": [[-8, -4], [-4, 1], [5, 9], [14, 18], [21, 23], [27, 30]],
+  "demo-bach": [[-9, -5], [-2, 0], [1, 3], [3, 5], [7, 10], [14, 17], [18, 22], [25, 28], [30, 33]],
+  "demo-studio": [[-6, -3], [-1, 1], [2, 4], [5, 6], [9, 12], [14, 15], [19, 23], [26, 30]],
+  "demo-cottage": [[-8, -4], [-3, 2], [4, 9], [12, 16], [19, 21], [25, 28]],
 };
 const BLOCKED: Record<string, [number, number][]> = { "demo-studio": [[16, 18]] };
 
 // A booking that only arrives on the first calendar sync, so the
 // scheduler visibly picks up a new stay (and its clean).
-export const NEW_BOOKING = { propertyId: "demo-bach", stay: [6, 8] as [number, number] };
+export const NEW_BOOKING = { propertyId: "demo-bach", stay: [11, 13] as [number, number] };
+
+// This week's cleans, by property and checkout day (from Monday): every
+// status a busy host sees. Anything not listed is "not sent" (future) or
+// done (before this week).
+type PlannedClean = { status: "confirmed" | "sent" | "declined" | "not_sent"; message?: string };
+const THIS_WEEK: Record<string, Record<number, PlannedClean>> = {
+  "demo-bach": {
+    0: { status: "confirmed", message: "All done, see you Thursday!" },
+    3: { status: "sent" }, // same-day turnover; Ana has messaged about it
+    5: { status: "declined", message: "Sorry, I've got a family thing that day." },
+  },
+  "demo-studio": { 1: { status: "confirmed" }, 4: { status: "not_sent" }, 6: { status: "sent" } },
+  "demo-cottage": { 2: { status: "confirmed" } },
+};
+// Ana's unread message about Thursday's same-day turnover.
+export const DEMO_UNREAD = { propertyId: "demo-bach", day: 3, name: "Ana Tupou", message: "The next guests arrive at 3, so I'll start at 10 sharp. Is the spare linen still in the hall cupboard?" };
+
+export const demoMonday = () => {
+  const today = todayISO();
+  return addDays(today, -weekdayMondayFirst(today));
+};
 
 export type DemoBooking = { uid: string; start: ISODate; end: ISODate; kind: "reserved" | "blocked" };
 
 export function demoBookings(propertyId: string, includeNew: boolean): DemoBooking[] {
-  const today = todayISO();
+  const monday = demoMonday();
   const stays = [...(STAYS[propertyId] ?? []), ...(includeNew && propertyId === NEW_BOOKING.propertyId ? [NEW_BOOKING.stay] : [])];
   return [
-    ...stays.map(([a, b], i) => ({ uid: `${propertyId}-r${i}-${a}`, start: addDays(today, a), end: addDays(today, b), kind: "reserved" as const })),
-    ...(BLOCKED[propertyId] ?? []).map(([a, b], i) => ({ uid: `${propertyId}-b${i}`, start: addDays(today, a), end: addDays(today, b), kind: "blocked" as const })),
+    ...stays.map(([a, b], i) => ({ uid: `${propertyId}-r${i}-${a}`, start: addDays(monday, a), end: addDays(monday, b), kind: "reserved" as const })),
+    ...(BLOCKED[propertyId] ?? []).map(([a, b], i) => ({ uid: `${propertyId}-b${i}`, start: addDays(monday, a), end: addDays(monday, b), kind: "blocked" as const })),
   ].sort((x, y) => x.start.localeCompare(y.start));
 }
+
+// The planned status of a booking clean (by its job key), if it's this week's.
+export function plannedClean(jobKey: string): PlannedClean | null {
+  const [propertyId, date] = jobKey.split(":");
+  const day = Math.round((Date.parse(date ?? "") - Date.parse(demoMonday())) / 86_400_000);
+  return THIS_WEEK[propertyId]?.[day] ?? null;
+}
+
+export const demoUnreadJobKey = () => `${DEMO_UNREAD.propertyId}:${addDays(demoMonday(), DEMO_UNREAD.day)}`;
 
 export const icalUrlFor = (propertyId: string) => `https://www.airbnb.co.nz/calendar/ical/demo-${propertyId}.ics?s=demo`;
 
@@ -210,19 +241,31 @@ export function demoTables(): Tables {
     demoBookings(p.id, false).map((b, i) => ({ id: `${p.id}-${i}`, user_id, property_id: p.id, uid: b.uid, start_date: b.start, end_date: b.end, kind: b.kind })),
   );
 
-  // Past cleans are done; the next few have been sent to the cleaner.
+  const monday = demoMonday();
+  // Cleans before this week are done; this week's follow THIS_WEEK (sent a
+  // couple of days ago); later ones haven't been sent yet.
   const statuses = DEMO_PROPERTIES.flatMap((p) =>
     demoBookings(p.id, false)
       .filter((b) => b.kind === "reserved")
       .map((b) => b.end)
       .filter((end, i, all) => all.indexOf(end) === i)
       .flatMap((end) => {
+        const key = `${p.id}:${end}`;
         const offset = Math.round((Date.parse(end) - Date.parse(today)) / 86_400_000);
-        if (offset < 0) return [{ user_id, job_id: `${p.id}:${end}`, done: true, sent_at: at(offset - 3), chat_at: null }];
-        if (offset <= 7) return [{ user_id, job_id: `${p.id}:${end}`, done: false, sent_at: at(-1, -3), chat_at: null }];
+        if (end < monday) return [{ user_id, job_id: key, done: true, sent_at: at(offset - 3), chat_at: null }];
+        const plan = plannedClean(key);
+        if (plan && plan.status !== "not_sent") return [{ user_id, job_id: key, done: false, sent_at: at(-2, -3), chat_at: null }];
         return [];
       }),
   );
+  const confirmOf = (key: string, sent: boolean, done: boolean) => {
+    if (!sent) return null;
+    if (done) return "confirmed";
+    const plan = plannedClean(key);
+    return plan?.status === "confirmed" ? "confirmed" : plan?.status === "declined" ? "declined" : "sent";
+  };
+  // The pre-arrival clean nobody has been asked to do yet.
+  const unassigned = { id: "demo-pre-arrival", date: addDays(monday, 3), note: "Pre-arrival freshen up: air the rooms and make the beds." };
 
   return {
     host_details: [{ user_id, name: "Kiri Walsh", email: DEMO_USER.email, phone: "021 555 0199" }],
@@ -234,13 +277,15 @@ export function demoTables(): Tables {
       address: p.address,
       notes: p.notes,
       default_cleaner_id: p.cleaner,
+      backup_cleaner_id: p.id === "demo-bach" ? "demo-lucy" : null,
       last_synced_at: at(0, -2),
       created_at: `2026-0${i + 1}-01T00:00:00Z`,
     })),
     cleaners: CLEANERS.map((c, i) => ({ ...c, user_id, created_at: `2026-0${i + 1}-01T00:00:00Z` })),
     bookings,
     manual_jobs: [
-      { id: "demo-deep-clean", user_id, property_id: "demo-cottage", date: addDays(today, 11), time: "10:00", cleaner_id: "demo-lucy", note: "Deep clean before summer: windows, oven and deck.", created_at: "2026-01-01T00:00:00Z" },
+      { id: "demo-deep-clean", user_id, property_id: "demo-cottage", date: addDays(monday, 18), time: "10:00", cleaner_id: "demo-lucy", note: "Deep clean before summer: windows, oven and deck.", created_at: "2026-01-01T00:00:00Z" },
+      { id: unassigned.id, user_id, property_id: "demo-cottage", date: unassigned.date, time: "11:00", cleaner_id: null, note: unassigned.note, created_at: "2026-01-01T00:00:00Z" },
     ],
     job_statuses: statuses,
     // The cleans themselves (cleaning_jobs), one per checkout plus the deep clean.
@@ -258,14 +303,23 @@ export function demoTables(): Tables {
               start_time: null, duration_minutes: null, cleaner_id: null, note: "", next_check_in: next, status: "scheduled",
               cancelled_reason: null, cancelled_at: null, urgent: false, done: status?.done ?? false, sent_at: status?.sent_at ?? null,
               sent_cleaner_id: status?.sent_at ? p.cleaner : null, sent_date: status?.sent_at ? b.end : null, sent_start_time: null,
-              confirm_status: status?.sent_at ? (status.done ? "confirmed" : "sent") : null, responded_at: null, reminder_sent_at: null,
+              confirm_status: confirmOf(key, !!status?.sent_at, !!status?.done),
+              responded_at: ["confirmed", "declined"].includes(confirmOf(key, !!status?.sent_at, !!status?.done) ?? "") ? at(-1, -5) : null,
+              reminder_sent_at: null,
               chat_at: null, created_at: "2026-01-01T00:00:00Z",
             };
           });
       }),
       {
+        id: `job-${unassigned.id}`, user_id, job_key: `manual:${unassigned.id}`, source: "manual", booking_uid: null, property_id: "demo-cottage",
+        date: unassigned.date, start_time: "11:00", duration_minutes: 120, cleaner_id: null, note: unassigned.note,
+        next_check_in: addDays(monday, 4), status: "scheduled", cancelled_reason: null, cancelled_at: null, urgent: false, done: false,
+        sent_at: null, sent_cleaner_id: null, sent_date: null, sent_start_time: null, confirm_status: null, responded_at: null,
+        reminder_sent_at: null, chat_at: null, created_at: "2026-01-01T00:00:00Z",
+      },
+      {
         id: "job-demo-deep-clean", user_id, job_key: "manual:demo-deep-clean", source: "manual", booking_uid: null, property_id: "demo-cottage",
-        date: addDays(today, 11), start_time: "10:00", duration_minutes: 300, cleaner_id: "demo-lucy",
+        date: addDays(monday, 18), start_time: "10:00", duration_minutes: 300, cleaner_id: "demo-lucy",
         note: "Deep clean before summer: windows, oven and deck.", next_check_in: null, status: "scheduled", cancelled_reason: null,
         cancelled_at: null, urgent: false, done: false, sent_at: null, sent_cleaner_id: null, sent_date: null, sent_start_time: null,
         confirm_status: null, responded_at: null, reminder_sent_at: null, chat_at: null, created_at: "2026-01-01T00:00:00Z",
