@@ -23,7 +23,8 @@ export interface SignupSource {
   signUp(details: SignupDetails): Promise<SignupResult>;
 }
 
-export const MIN_PASSWORD_LENGTH = 8;
+// Signup, reset and change all use this (and Supabase's own minimum should match).
+export const MIN_PASSWORD_LENGTH = 10;
 
 export const supabaseSignupSource: SignupSource = {
   async signUp(details) {

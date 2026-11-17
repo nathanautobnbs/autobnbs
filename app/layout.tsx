@@ -3,6 +3,7 @@ import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
+import { turnstileSiteKey } from "@/lib/turnstile";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -74,6 +75,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="scroll-smooth">
+      {/* Cloudflare Turnstile's site key (public by design), for the bot check
+          on the sign-in and support forms (components/TurnstileWidget.tsx). */}
+      <head>{turnstileSiteKey() && <meta name="turnstile-site-key" content={turnstileSiteKey()!} />}</head>
       <body
         className={`${inter.variable} ${plusJakarta.variable} font-sans bg-navy-900 text-gray-800 antialiased`}
       >
