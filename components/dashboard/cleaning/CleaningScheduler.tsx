@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, AlertTriangle, BellRing, HelpCircle, Info, Loader2, MessageCircle, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, BellRing, Info, Loader2, MessageCircle, X } from "lucide-react";
+import { ICalHelp } from "./ICalHelp";
 import { cleaningRepository as repo } from "@/lib/cleaning/repository";
 import { cleaningJobAction, dismissCleaningNotice } from "@/lib/cleaning/supabaseRepository";
 import { buildStays, cleanerConflicts, cleaningAlerts, overlappingStays, type CleaningAlert } from "@/lib/cleaning/jobs";
@@ -465,35 +466,5 @@ function CleaningAlerts({
         </div>
       ))}
     </section>
-  );
-}
-
-export function ICalHelp() {
-  return (
-    <details className="group rounded-2xl bg-gold-600 border border-pink-200 px-6 py-4">
-      <summary className="flex items-center gap-3 cursor-pointer list-none text-sm font-semibold text-gray-900">
-        <HelpCircle size={18} className="shrink-0" />
-        Where do I find my Airbnb iCal link?
-        <span className="ml-auto text-xs font-normal text-gray-600 group-open:hidden">Show</span>
-        <span className="ml-auto text-xs font-normal text-gray-600 hidden group-open:inline">Hide</span>
-      </summary>
-      <div className="mt-3 pl-[30px] text-sm text-gray-700 space-y-2">
-        <ol className="list-decimal pl-4 space-y-1">
-          <li>On Airbnb (desktop), go to <strong>Listings</strong> and open the listing.</li>
-          <li>
-            Open the <strong>Availability</strong> settings and choose <strong>Connect calendars</strong> (under
-            calendar sync).
-          </li>
-          <li>
-            Copy the <strong>Airbnb calendar link</strong> it gives you. It ends in <code>.ics</code>, e.g.{" "}
-            <code className="break-all">https://www.airbnb.co.nz/calendar/ical/12345678.ics?s=…</code>
-          </li>
-        </ol>
-        <p className="text-xs text-gray-600">
-          Paste it into the property below. We check it every hour and keep your cleans up to date. Treat it like a
-          password: anyone with the link can see your booked dates.
-        </p>
-      </div>
-    </details>
   );
 }

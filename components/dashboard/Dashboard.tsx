@@ -358,10 +358,10 @@ function DashboardContent({
               </div>
             )}
 
-            {view !== "overview" && <p className="text-gray-500 text-sm -mt-1 mb-6">{current.blurb}</p>}
+            {view !== "overview" && view !== "properties" && <p className="text-gray-500 text-sm -mt-1 mb-6">{current.blurb}</p>}
 
             {view === "profile" && selected ? (
-              <PropertyProfile key={selected.id} property={selected} onOpenTool={setActive} />
+              <PropertyProfile key={selected.id} property={selected} onOpenTool={setActive} onDeleted={() => setActive("properties")} />
             ) : active === "overview" ? (
               <Overview paymentDueBy={paymentDueBy} onOpenTool={setActive} onSeeActivity={() => setActive("activity")} />
             ) : active === "activity" ? (

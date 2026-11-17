@@ -7,7 +7,6 @@ import {
   CalendarDays,
   CheckCircle2,
   House,
-  LayoutDashboard,
   Link2,
   Loader2,
   MapPin,
@@ -17,23 +16,18 @@ import {
   RefreshCw,
   StickyNote,
   Trash2,
-  X,
 } from "lucide-react";
-import { DEFAULT_PROPERTY_SETTINGS, type Booking, type Cleaner, type SchedulerProperty } from "@/lib/cleaning/types";
-import { validateICalUrl } from "@/lib/cleaning/icalUrl";
+import { type Booking, type Cleaner, type SchedulerProperty } from "@/lib/cleaning/types";
 import { nextCheckIn } from "@/lib/cleaning/properties";
 import { HOST_TOOLS_PLAN, formatPrice, gstLabel } from "@/lib/billing/plans";
 import { formatDate, formatDateTime, formatTime, isTime, todayISO } from "@/lib/cleaning/dates";
-import { PROPERTY_TYPES } from "@/lib/listing/propertyTypes";
-import { deriveArea, propertyLabel } from "@/lib/properties/labels";
-import CoverPhoto from "../properties/CoverPhoto";
-import { iconButton, inputClass, labelClass, primaryButton, secondaryButton, sectionHeading, smallButton } from "./ui";
+import { propertyLabel } from "@/lib/properties/labels";
+import PropertyForm from "../properties/PropertyForm";
+import { iconButton, primaryButton, secondaryButton, sectionHeading, smallButton } from "./ui";
 
 export type SyncState = { status: "idle" | "syncing" | "error"; error?: string };
 
-type Draft = { id: string | null; name: string; icalUrl: string; address: string; area: string; propertyType: string; notes: string };
-
-function syncedAgo(iso: string): string {
+export function syncedAgo(iso: string): string {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (mins < 1) return "just now";
   if (mins < 60) return `${mins} min ago`;
@@ -52,7 +46,6 @@ export default function PropertySettings({
   onSync,
   propertyLimit,
   onUpgrade,
-  onOpen,
 }: {
   properties: SchedulerProperty[];
   cleaners: Cleaner[];
@@ -65,58 +58,14 @@ export default function PropertySettings({
   // How many properties the plan covers. The database enforces it too.
   propertyLimit: number;
   onUpgrade: () => void;
-  // Opens the property's profile page, when shown.
-  onOpen?: (id: string) => void;
 }) {
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // The property being edited, "new" while adding one, or null.
+  const [editing, setEditing] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const atLimit = properties.length >= propertyLimit;
   const today = todayISO();
-
-  const startEdit = (p: SchedulerProperty | null) => {
-    setDraft(
-      p
-        ? { id: p.id, name: p.name, icalUrl: p.icalUrl, address: p.address, area: p.area, propertyType: p.propertyType, notes: p.notes }
-        : { id: null, name: "", icalUrl: "", address: "", area: "", propertyType: "", notes: "" }
-    );
-    setError(null);
-  };
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!draft) return;
-    const name = draft.name.trim();
-    const icalUrl = draft.icalUrl.trim();
-    if (!name) return setError("Add a property name.");
-    if (!draft.address.trim()) return setError("Add the property's street address so cleaners can find it.");
-    if (icalUrl) {
-      const check = validateICalUrl(icalUrl);
-      if (!check.ok) return setError(check.error);
-    }
-    const existing = properties.find((p) => p.id === draft.id);
-    const property: SchedulerProperty = {
-      ...DEFAULT_PROPERTY_SETTINGS,
-      ...existing,
-      id: existing?.id ?? crypto.randomUUID(),
-      name,
-      icalUrl,
-      address: draft.address.trim(),
-      area: draft.area.trim(),
-      propertyType: draft.propertyType.trim(),
-      notes: draft.notes.trim(),
-      defaultCleanerId: existing?.defaultCleanerId ?? null,
-      // A new link means the cached bookings are for a different calendar.
-      lastSyncedAt: existing && existing.icalUrl === icalUrl ? existing.lastSyncedAt : null,
-    };
-    try {
-      await onSave(property);
-      setDraft(null);
-      if (icalUrl && icalUrl !== existing?.icalUrl) onSync(property);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save the property.");
-    }
-  };
+  const draft = editing;
+  const startEdit = (p: SchedulerProperty | null) => setEditing(p ? p.id : "new");
 
   return (
     <div className="glass-card rounded-2xl p-6">
@@ -134,7 +83,7 @@ export default function PropertySettings({
         )}
       </div>
 
-      {atLimit && !draft?.id && (
+      {atLimit && (!draft || draft === "new") && (
         <div className="rounded-xl bg-gold-600/40 border border-pink-200 p-4 mb-4 flex flex-wrap items-center gap-3 text-sm">
           <p className="flex-1 min-w-[12rem] text-gray-700">
             Your plan covers {propertyLimit} {propertyLimit === 1 ? "property" : "properties"}. To add another,
@@ -146,89 +95,16 @@ export default function PropertySettings({
         </div>
       )}
 
-      {draft && (
-        <form onSubmit={submit} className="rounded-xl bg-gold-600/40 border border-pink-200 p-4 mb-4 space-y-3">
-          <label className="block">
-            <span className={labelClass}>Property name</span>
-            <input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="e.g. Harbour View Loft" className={inputClass} />
-          </label>
-          <label className="block">
-            <span className={labelClass}>Airbnb iCal link</span>
-            <input
-              value={draft.icalUrl}
-              onChange={(e) => setDraft({ ...draft, icalUrl: e.target.value })}
-              placeholder="https://www.airbnb.co.nz/calendar/ical/….ics?s=…"
-              className={inputClass}
-            />
-          </label>
-          <label className="block">
-            <span className={labelClass}>Street address</span>
-            <input
-              value={draft.address}
-              onChange={(e) => setDraft({ ...draft, address: e.target.value })}
-              placeholder="e.g. 12 Harbour Road, Lyttelton 8082"
-              maxLength={200}
-              autoComplete="street-address"
-              className={inputClass}
-            />
-          </label>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <label className="block">
-              <span className={labelClass}>
-                Suburb or town <span className="font-normal text-gray-400">(optional)</span>
-              </span>
-              <input
-                value={draft.area}
-                onChange={(e) => setDraft({ ...draft, area: e.target.value })}
-                placeholder={deriveArea(draft.address) || "e.g. Frankton"}
-                maxLength={100}
-                className={inputClass}
-              />
-              <span className="block text-xs text-gray-500 mt-1">Shown after the name in the property switcher.</span>
-            </label>
-            <label className="block">
-              <span className={labelClass}>
-                Property type <span className="font-normal text-gray-400">(optional)</span>
-              </span>
-              <input
-                value={draft.propertyType}
-                onChange={(e) => setDraft({ ...draft, propertyType: e.target.value })}
-                list="property-types"
-                placeholder="e.g. Apartment"
-                maxLength={100}
-                className={inputClass}
-              />
-              <datalist id="property-types">
-                {PROPERTY_TYPES.map((t) => (
-                  <option key={t} value={t} />
-                ))}
-              </datalist>
-            </label>
-          </div>
-          <label className="block">
-            <span className={labelClass}>
-              Notes for cleaner <span className="font-normal text-gray-400">(optional)</span>
-            </span>
-            <textarea
-              value={draft.notes}
-              onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
-              placeholder="e.g. Lockbox code 4821 by the side gate. Spare linen and supplies in the hallway cupboard."
-              rows={3}
-              maxLength={1000}
-              className={`${inputClass} resize-y`}
-            />
-            <span className="block text-xs text-gray-500 mt-1">Included in every job email sent to the cleaner.</span>
-          </label>
-          {error &&<p className="text-sm text-red-700">{error}</p>}
-          <div className="flex gap-2">
-            <button type="submit" className={primaryButton}>
-              {draft.id ? "Save changes" : "Add property"}
-            </button>
-            <button type="button" onClick={() => setDraft(null)} className={iconButton} aria-label="Cancel">
-              <X size={18} />
-            </button>
-          </div>
-        </form>
+      {editing && (
+        <PropertyForm
+          key={editing}
+          property={properties.find((p) => p.id === editing) ?? null}
+          onSave={onSave}
+          onSync={onSync}
+          onCancel={() => setEditing(null)}
+          onSaved={() => setEditing(null)}
+          className="rounded-xl bg-gold-600/40 border border-pink-200 p-4 mb-4"
+        />
       )}
 
       {properties.length === 0 && !draft ? (
@@ -244,24 +120,8 @@ export default function PropertySettings({
             return (
               <li key={p.id} className="py-4">
                 <div className="flex items-start justify-between gap-3">
-                  {/* The Properties page (not the Cleaning Scheduler's copy) shows each cover. */}
-                  {onOpen && (
-                    <button type="button" onClick={() => onOpen(p.id)} className="shrink-0 rounded-xl overflow-hidden" aria-label={`Open ${p.name}`}>
-                      <CoverPhoto propertyId={p.id} name={p.name} className="w-20 h-16 sm:w-28 sm:h-20 rounded-xl" />
-                    </button>
-                  )}
                   <div className="min-w-0 flex-1">
-                    {onOpen ? (
-                      <button
-                        type="button"
-                        onClick={() => onOpen(p.id)}
-                        className="font-semibold text-gray-900 text-sm text-left underline-offset-2 hover:underline"
-                      >
-                        {propertyLabel(p)}
-                      </button>
-                    ) : (
-                      <p className="font-semibold text-gray-900 text-sm">{propertyLabel(p)}</p>
-                    )}
+                    <p className="font-semibold text-gray-900 text-sm">{propertyLabel(p)}</p>
                     {p.address ? (
                       <p className="flex items-center gap-1.5 text-xs text-gray-500 mt-0.5">
                         <MapPin size={12} className="shrink-0" />
@@ -315,16 +175,6 @@ export default function PropertySettings({
                     </div>
                   )}
                 </div>
-
-                {onOpen && (
-                  <button
-                    type="button"
-                    onClick={() => onOpen(p.id)}
-                    className={`${smallButton} mt-2 bg-gray-900/8 border border-gray-900/15 text-gray-900 hover:bg-gray-900/15`}
-                  >
-                    <LayoutDashboard size={13} /> Open property profile
-                  </button>
-                )}
 
                 <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2">
                   <label className="flex items-center gap-2 text-xs text-gray-600 sm:flex-1">
@@ -389,14 +239,16 @@ export const formatDuration = (minutes: number) => {
 const SETTINGS_KEYS = ["checkoutTime", "checkinTime", "cleanDurationMinutes", "backupCleanerId", "bookingMode", "confirmWithinHours"] as const;
 type Settings = Pick<SchedulerProperty, (typeof SETTINGS_KEYS)[number]>;
 
-function CleaningSettings({
+export function CleaningSettings({
   property,
   cleaners,
   onSave,
+  defaultOpen = false,
 }: {
   property: SchedulerProperty;
   cleaners: Cleaner[];
   onSave: (property: SchedulerProperty) => Promise<void>;
+  defaultOpen?: boolean;
 }) {
   const pick = (p: SchedulerProperty): Settings =>
     Object.fromEntries(SETTINGS_KEYS.map((k) => [k, p[k]])) as Settings;
@@ -426,7 +278,7 @@ function CleaningSettings({
   };
 
   return (
-    <details className="group mt-3 rounded-xl border border-pink-200 bg-white/60">
+    <details open={defaultOpen} className="group mt-3 rounded-xl border border-pink-200 bg-white/60">
       <summary className="flex items-center gap-2 px-3 py-2 cursor-pointer list-none text-xs font-semibold text-gray-700 [&::-webkit-details-marker]:hidden">
         <Settings2 size={13} className="shrink-0" />
         Cleaning settings

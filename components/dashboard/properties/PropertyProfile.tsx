@@ -3,24 +3,25 @@
 import { useEffect, useState } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   BookOpen,
   CalendarCheck,
   CheckCircle2,
-  CircleDashed,
   Flame,
-  House,
   Image as ImageIcon,
   Loader2,
   MapPin,
   MessageSquareText,
   PartyPopper,
+  Pencil,
   RefreshCw,
   Route,
   Sparkles,
+  Trash2,
   type LucideIcon,
 } from "lucide-react";
 import { cleaningRepository } from "@/lib/cleaning/repository";
-import { syncPropertyCalendar } from "@/lib/cleaning/properties";
+import { nextCheckIn, saveProperty, syncPropertyCalendar } from "@/lib/cleaning/properties";
 import { formatDate, formatDateTime, formatTime, todayISO } from "@/lib/cleaning/dates";
 import type { Cleaner, CleaningJob, SchedulerProperty } from "@/lib/cleaning/types";
 import { guestRepliesRepository } from "@/lib/guest-replies/repository";
@@ -35,11 +36,15 @@ import { searchEvents } from "@/lib/events/source";
 import { busiestDates, demandByDate, type DayDemand } from "@/lib/events/demand";
 import { useGuestReplies } from "../guests/GuestRepliesContext";
 import { usePropertySelection } from "../PropertyContext";
+import { CleaningSettings, syncedAgo } from "../cleaning/PropertySettings";
 import { sectionHeading, smallButton } from "../cleaning/ui";
 import { FittedVideo } from "../FittedVideo";
+import PropertyForm from "./PropertyForm";
+import { StatusDot, calendarStatus, guestStatus, type Status } from "./status";
 
-// /dashboard/properties/<id>: one property at a glance, with links into
-// each tool (already switched to this property).
+// /dashboard/properties/<id>: everything about one property. Its details,
+// cleaning set-up and guest replies are edited here; each section links
+// into its tool (already switched to this property).
 
 type Tool = "cleaning" | "listing" | "images" | "walkthrough" | "events" | "guests" | "properties";
 
@@ -66,22 +71,28 @@ function useLoad<T>(load: () => Promise<T>, key: string): Load<T> {
 const UPCOMING_CLEANS = 5;
 const PHOTOS_SHOWN = 6;
 
-type Cleans = { jobs: CleaningJob[]; cleaners: Record<string, Cleaner> };
+type Cleans = { jobs: CleaningJob[]; cleaners: Cleaner[]; nextCheckIn: string | null };
 type Photos = { cover: string | null; thumbs: { id: string; url: string; name: string }[]; total: number };
 type Videos = { latest: (SavedVideo & { src: string | null }) | null; total: number };
+
+const selectClass =
+  "w-full rounded-lg border border-pink-200 px-2.5 py-1.5 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900/20";
 
 export default function PropertyProfile({
   property,
   onOpenTool,
+  onDeleted,
 }: {
   property: SchedulerProperty;
   onOpenTool: (tool: Tool) => void;
+  onDeleted: () => void;
 }) {
   const id = property.id;
   const { refresh: refreshProperties } = usePropertySelection();
-  const { snapshot } = useGuestReplies();
+  const { snapshot, settings } = useGuestReplies();
   const [sync, setSync] = useState<{ status: "idle" | "syncing" | "error"; error?: string }>({ status: "idle" });
   const [cleansKey, setCleansKey] = useState(0);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const cleans = useLoad<Cleans>(async () => {
     const data = await cleaningRepository.load();
@@ -90,7 +101,7 @@ export default function PropertyProfile({
       .filter((j) => j.propertyId === id && j.status === "scheduled" && j.date >= today)
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, UPCOMING_CLEANS);
-    return { jobs, cleaners: Object.fromEntries(data.cleaners.map((c) => [c.id, c])) };
+    return { jobs, cleaners: data.cleaners, nextCheckIn: nextCheckIn(data.bookings[id], today) };
   }, `${id}:${cleansKey}`);
 
   const photos = useLoad<Photos>(async () => {
@@ -124,27 +135,54 @@ export default function PropertyProfile({
     return result ? busiestDates(demandByDate(result.events, result.from, result.to), 3) : [];
   }, `${id}:${location}`);
 
-  const runSync = async () => {
+  // Saves a change to this property; every tool's list follows it.
+  const save = async (next: SchedulerProperty) => {
+    try {
+      await saveProperty(next, property);
+      setSaveError(null);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Couldn't save your changes.");
+      throw err;
+    } finally {
+      await refreshProperties().catch(() => {});
+    }
+  };
+
+  const runSync = async (p: SchedulerProperty = property) => {
+    if (!p.icalUrl) return;
     setSync({ status: "syncing" });
     try {
-      await syncPropertyCalendar(property);
+      await syncPropertyCalendar(p);
       setSync({ status: "idle" });
-      setCleansKey((k) => k + 1);
-      await refreshProperties();
     } catch (err) {
       setSync({ status: "error", error: err instanceof Error ? err.message : "Sync failed." });
     }
+    setCleansKey((k) => k + 1);
+    await refreshProperties().catch(() => {});
   };
 
   const connected = snapshot?.connections[id] === "connected";
   const needsYou = (snapshot?.conversations ?? []).filter((c) => c.propertyId === id && c.flag);
   const unanswered = (snapshot?.unanswered ?? []).filter((q) => q.propertyId === id);
+  const ai = settings[id];
+  const syncing = sync.status === "syncing";
+  const syncError = sync.status === "error" ? sync.error : sync.status === "idle" && !syncing ? property.lastSyncError : null;
+
+  const cleaner = cleans.status === "done" ? cleans.data.cleaners.find((c) => c.id === property.defaultCleanerId) : undefined;
+  const statusLines: Status[] = [
+    calendarStatus(property),
+    ...(cleans.status === "done" ? [cleaner ? { ok: true, label: `Cleaner: ${cleaner.name}` } : { ok: false, label: "No cleaner set" }] : []),
+    ...(guestStatus(id, snapshot) ? [guestStatus(id, snapshot)!] : []),
+    ...(houseInfo.status === "done"
+      ? [{ ok: houseInfo.data.filled === houseInfo.data.total, label: `House info ${houseInfo.data.filled} of ${houseInfo.data.total} sections` }]
+      : []),
+  ];
 
   return (
     <div className="space-y-6">
-      {/* Overview */}
-      <section className="glass-card rounded-2xl overflow-hidden grid grid-cols-1 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-        <div className="relative aspect-[4/3] md:aspect-auto md:min-h-[240px] bg-gray-100">
+      {/* At a glance */}
+      <section className="rounded-2xl border border-gray-200 bg-white overflow-hidden grid grid-cols-1 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+        <div className="relative aspect-[16/10] md:aspect-auto md:min-h-[240px] bg-gold-gradient">
           {photos.status === "done" && photos.data.cover ? (
             // eslint-disable-next-line @next/next/no-img-element -- signed storage link
             <img src={photos.data.cover} alt={`${property.name} cover photo`} className="absolute inset-0 w-full h-full object-cover" />
@@ -152,7 +190,7 @@ export default function PropertyProfile({
             <button
               type="button"
               onClick={() => onOpenTool("images")}
-              className="absolute inset-0 w-full h-full flex flex-col items-center justify-center gap-2 text-sm text-gray-500 hover:bg-gray-200/60"
+              className="absolute inset-0 w-full h-full flex flex-col items-center justify-center gap-2 text-sm text-gray-600 hover:bg-white/30"
             >
               {photos.status === "loading" ? (
                 <Loader2 size={22} className="animate-spin" />
@@ -167,74 +205,34 @@ export default function PropertyProfile({
         </div>
         <div className="p-6 space-y-4 min-w-0">
           <div>
-            <p className="flex items-start gap-1.5 text-sm text-gray-700">
+            <p className="font-display font-bold text-xl text-gray-900 break-words">{property.name}</p>
+            <p className="flex items-start gap-1.5 text-sm text-gray-500 mt-1">
               <MapPin size={15} className="shrink-0 mt-0.5" />
-              <span className="break-words">{property.address || "No address yet"}</span>
+              <span className="break-words">
+                {property.address || "No address yet"}
+                {property.propertyType && ` · ${property.propertyType}`}
+              </span>
             </p>
-            {(property.propertyType || areaOf(property)) && (
-              <p className="flex items-center gap-1.5 text-sm text-gray-500 mt-1">
-                <House size={15} className="shrink-0" />
-                {[property.propertyType, areaOf(property)].filter(Boolean).join(" in ")}
-              </p>
-            )}
-            {photos.status === "done" && photos.data.total > 0 && (
-              <p className="text-xs text-gray-500 mt-2">
-                The cover is the first photo in the{" "}
-                <button type="button" onClick={() => onOpenTool("images")} className="underline hover:text-gray-900">
-                  Image Refinery
-                </button>
-                . Move another to the front there to change it.
-              </p>
-            )}
           </div>
-
-          <ul className="space-y-2 text-sm">
-            <StatusRow
-              ok={!!property.icalUrl && !!property.lastSyncedAt}
-              label={
-                !property.icalUrl
-                  ? "No Airbnb calendar linked"
-                  : property.lastSyncedAt
-                    ? `Airbnb calendar synced ${formatDateTime(property.lastSyncedAt)}`
-                    : "Airbnb calendar not synced yet"
-              }
-              action={
-                property.icalUrl ? (
-                  <button
-                    type="button"
-                    onClick={runSync}
-                    disabled={sync.status === "syncing"}
-                    className={`${smallButton} bg-gray-900 text-white hover:bg-gray-800`}
-                  >
-                    {sync.status === "syncing" ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-                    {sync.status === "syncing" ? "Syncing…" : "Sync now"}
-                  </button>
-                ) : (
-                  <LinkButton onClick={() => onOpenTool("properties")}>Add link</LinkButton>
-                )
-              }
-            />
-            {sync.status === "error" && <li className="text-xs text-red-700 pl-6">{sync.error}</li>}
-            <StatusRow
-              ok={connected}
-              label={connected ? "Connected to Airbnb messages (Hospitable)" : "Not connected to Airbnb messages yet"}
-              action={!connected && <LinkButton onClick={() => onOpenTool("guests")}>How to connect</LinkButton>}
-            />
-            <StatusRow
-              ok={houseInfo.status === "done" && houseInfo.data.filled === houseInfo.data.total}
-              label={
-                houseInfo.status === "done"
-                  ? `House info ${houseInfo.data.filled} of ${houseInfo.data.total} sections filled`
-                  : houseInfo.status === "loading"
-                    ? "House info…"
-                    : "Couldn't load house info"
-              }
-              action={
-                houseInfo.status === "done" &&
-                houseInfo.data.filled < houseInfo.data.total && <LinkButton onClick={() => onOpenTool("guests")}>Fill in</LinkButton>
-              }
-            />
+          <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+            {statusLines.map((l) => (
+              <li key={l.label} className="flex items-center gap-2 min-w-0">
+                <StatusDot ok={l.ok} />
+                <span className="text-gray-700 truncate">{l.label}</span>
+              </li>
+            ))}
           </ul>
+          {cleans.status === "done" && (
+            <p className="text-sm text-gray-700 border-t border-gray-100 pt-3">
+              {cleans.data.nextCheckIn ? (
+                <>
+                  Next check-in <span className="font-semibold text-gray-900">{formatDate(cleans.data.nextCheckIn)}</span>
+                </>
+              ) : (
+                "No check-ins coming up"
+              )}
+            </p>
+          )}
         </div>
       </section>
 
@@ -254,7 +252,7 @@ export default function PropertyProfile({
             key={tool}
             type="button"
             onClick={() => onOpenTool(tool)}
-            className="glass-card rounded-2xl min-h-12 px-3 py-3 flex flex-col items-center justify-center gap-1.5 text-xs font-display font-semibold text-gray-900 hover:bg-gold-600"
+            className="rounded-2xl border border-gray-200 bg-white min-h-12 px-3 py-3 flex flex-col items-center justify-center gap-1.5 text-xs font-display font-semibold text-gray-900 hover:bg-gold-600"
           >
             <Icon size={18} />
             {label}
@@ -262,116 +260,184 @@ export default function PropertyProfile({
         ))}
       </nav>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        <Card title="Upcoming cleans" icon={CalendarCheck} onOpen={() => onOpenTool("cleaning")} openLabel="Cleaning Scheduler">
+      {saveError && (
+        <p role="alert" className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 flex items-start gap-2.5 text-sm text-red-800">
+          <AlertCircle size={16} className="shrink-0 mt-0.5" /> {saveError}
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+        <Card title="Details" icon={Pencil} id="details">
+          <PropertyForm key={id} property={property} onSave={save} onSync={(p) => runSync(p)} />
+        </Card>
+
+        <Card title="Cleaning" icon={CalendarCheck} id="cleaning" onOpen={() => onOpenTool("cleaning")} openLabel="Cleaning Scheduler">
           <Loaded state={cleans}>
-            {({ jobs, cleaners }) =>
-              jobs.length === 0 ? (
-                <Empty>{property.icalUrl ? "No cleans coming up." : "Link the Airbnb calendar to schedule cleans."}</Empty>
-              ) : (
-                <ul className="divide-y divide-pink-100">
-                  {jobs.map((j) => (
-                    <li key={j.id} className="py-2.5 flex items-center justify-between gap-3 text-sm">
-                      <span className="text-gray-900">
-                        {formatDate(j.date)}
-                        {j.time && <span className="text-gray-500"> · {formatTime(j.time)}</span>}
-                        {j.sameDay && (
-                          <span className="ml-2 text-[10px] font-display font-bold uppercase tracking-wide bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded">
-                            Same day
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-xs text-gray-500 truncate">
-                        {j.cleanerId && cleaners[j.cleanerId] ? cleaners[j.cleanerId].name : "No cleaner"}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )
-            }
+            {({ jobs, cleaners }) => (
+              <div className="space-y-4">
+                <label className="block text-sm">
+                  <span className="block text-gray-600 font-medium mb-1.5">Default cleaner</span>
+                  <select
+                    value={property.defaultCleanerId ?? ""}
+                    onChange={(e) => save({ ...property, defaultCleanerId: e.target.value || null }).catch(() => {})}
+                    className={selectClass}
+                  >
+                    <option value="">Not assigned</option>
+                    {cleaners.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  {cleaners.length === 0 && (
+                    <span className="block text-xs text-gray-500 mt-1">
+                      Add your cleaners in the{" "}
+                      <button type="button" onClick={() => onOpenTool("cleaning")} className="underline hover:text-gray-900">
+                        Cleaning Scheduler
+                      </button>{" "}
+                      first.
+                    </span>
+                  )}
+                </label>
+
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <button
+                    type="button"
+                    onClick={() => runSync()}
+                    disabled={!property.icalUrl || syncing}
+                    className={`${smallButton} bg-gray-900 text-white hover:bg-gray-800`}
+                  >
+                    {syncing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                    {syncing ? "Syncing…" : "Sync now"}
+                  </button>
+                  {syncError ? (
+                    <span className="flex items-start gap-1.5 text-xs text-red-700">
+                      <AlertCircle size={13} className="shrink-0 mt-px" /> {syncError}
+                    </span>
+                  ) : !property.icalUrl ? (
+                    <span className="text-xs text-gray-500">Add the Airbnb iCal link in Details to sync bookings.</span>
+                  ) : property.lastSyncedAt && !syncing ? (
+                    <span className="flex items-center gap-1.5 text-xs text-gray-500">
+                      <CheckCircle2 size={13} className="shrink-0" /> Last synced {syncedAgo(property.lastSyncedAt)}
+                    </span>
+                  ) : null}
+                </div>
+
+                <CleaningSettings key={`${id}:${property.defaultCleanerId}`} property={property} cleaners={cleaners} onSave={save} defaultOpen />
+
+                <div>
+                  <h4 className="text-sm font-semibold text-gray-900 mb-1">Upcoming cleans</h4>
+                  {jobs.length === 0 ? (
+                    <Empty>{property.icalUrl ? "No cleans coming up." : "Link the Airbnb calendar to schedule cleans."}</Empty>
+                  ) : (
+                    <ul className="divide-y divide-gray-100">
+                      {jobs.map((j) => {
+                        const who = cleaners.find((c) => c.id === j.cleanerId);
+                        return (
+                          <li key={j.id} className="py-2 flex items-center justify-between gap-3 text-sm">
+                            <span className="text-gray-900">
+                              {formatDate(j.date)}
+                              {j.time && <span className="text-gray-500"> · {formatTime(j.time)}</span>}
+                              {j.sameDay && (
+                                <span className="ml-2 text-[10px] font-display font-bold uppercase tracking-wide bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded">
+                                  Same day
+                                </span>
+                              )}
+                            </span>
+                            <span className="text-xs text-gray-500 truncate">{who ? who.name : "No cleaner"}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
           </Loaded>
         </Card>
 
-        <Card title="Guest messages needing you" icon={MessageSquareText} onOpen={() => onOpenTool("guests")} openLabel="Guest inbox">
+        <Card title="Guest replies" icon={MessageSquareText} id="guest-replies" onOpen={() => onOpenTool("guests")} openLabel="AI Guest Replies">
           {!snapshot ? (
             <Spinner />
-          ) : needsYou.length === 0 && unanswered.length === 0 ? (
-            <Empty>{connected ? "Nothing needs you. The AI has it handled." : "Guest messages show here once the property is connected."}</Empty>
           ) : (
-            <ul className="divide-y divide-pink-100">
-              {needsYou.slice(0, 5).map((c) => (
-                <li key={c.id} className="py-2.5 text-sm">
-                  <p className="flex items-center gap-2 text-gray-900">
-                    <span className="font-semibold">{c.guestName}</span>
-                    <span className="text-[10px] font-display font-bold uppercase tracking-wide bg-red-50 text-red-800 px-1.5 py-0.5 rounded">
-                      {FLAG_LABELS[c.flag!.reason]}
+            <div className="space-y-3">
+              <ul className="space-y-2 text-sm">
+                <li className="flex items-center gap-2">
+                  <StatusDot ok={connected} />
+                  <span className="text-gray-700">
+                    {connected ? "Connected to Airbnb messages (Hospitable)" : "Not connected to Airbnb messages yet"}
+                  </span>
+                </li>
+                {connected && snapshot.testMode && (
+                  <li className="flex items-center gap-2">
+                    <StatusDot ok={false} />
+                    <span className="text-gray-700">Test mode: replies are recorded, not sent to guests</span>
+                  </li>
+                )}
+                {connected && ai && (
+                  <li className="flex items-center gap-2">
+                    <StatusDot ok={ai.autoReply} />
+                    <span className="text-gray-700">
+                      {!ai.autoReply ? "AI replies are off" : ai.approveFirst ? "AI drafts each reply for you to approve" : "AI replies automatically"}
                     </span>
-                    {c.unread > 0 && <span className="text-xs text-gray-500">{c.unread} unread</span>}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-0.5">{c.flag!.summary}</p>
-                </li>
-              ))}
-              {unanswered.length > 0 && (
-                <li className="py-2.5 text-sm text-gray-700">
-                  {unanswered.length} guest {unanswered.length === 1 ? "question" : "questions"} the AI couldn&apos;t answer from
-                  the house info.
-                </li>
+                  </li>
+                )}
+              </ul>
+              {needsYou.length === 0 && unanswered.length === 0 ? (
+                <Empty>{connected ? "Nothing needs you. The AI has it handled." : "Guest messages show here once the property is connected."}</Empty>
+              ) : (
+                <ul className="divide-y divide-gray-100 border-t border-gray-100">
+                  {needsYou.slice(0, 5).map((c) => (
+                    <li key={c.id} className="py-2.5 text-sm">
+                      <p className="flex items-center gap-2 text-gray-900">
+                        <span className="font-semibold">{c.guestName}</span>
+                        <span className="text-[10px] font-display font-bold uppercase tracking-wide bg-red-50 text-red-800 px-1.5 py-0.5 rounded">
+                          {FLAG_LABELS[c.flag!.reason]}
+                        </span>
+                        {c.unread > 0 && <span className="text-xs text-gray-500">{c.unread} unread</span>}
+                      </p>
+                      <p className="text-xs text-gray-500 mt-0.5">{c.flag!.summary}</p>
+                    </li>
+                  ))}
+                  {unanswered.length > 0 && (
+                    <li className="py-2.5 text-sm text-gray-700">
+                      {unanswered.length} guest {unanswered.length === 1 ? "question" : "questions"} the AI couldn&apos;t answer
+                      from the house info.
+                    </li>
+                  )}
+                </ul>
               )}
-            </ul>
+              {!connected && <LinkButton onClick={() => onOpenTool("guests")}>How to connect</LinkButton>}
+            </div>
           )}
         </Card>
 
-        {EVENTS_LIVE && (
-          <Card title="Busy dates nearby" icon={Flame} onOpen={() => onOpenTool("events")} openLabel="Event Finder">
-            <Loaded state={events}>
-              {(days) =>
-                !days ? (
-                  <Empty>Add the property&apos;s address to see events near it.</Empty>
-                ) : days.length === 0 ? (
-                  <Empty>No big events within 25 km in the next 60 days.</Empty>
-                ) : (
-                  <ul className="divide-y divide-pink-100">
-                    {days.map((d) => (
-                      <li key={d.date} className="py-2.5 text-sm">
-                        <p className="font-semibold text-gray-900">{formatDate(d.date)}</p>
-                        <p className="text-xs text-gray-500 mt-0.5 truncate">
-                          {d.events.slice(0, 3).map((e) => e.name).join(" · ")}
-                          {d.events.length > 3 && ` + ${d.events.length - 3} more`}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                )
-              }
-            </Loaded>
-          </Card>
-        )}
-
-        <Card title="Latest optimised listing" icon={Sparkles} onOpen={() => onOpenTool("listing")} openLabel="Listing Optimiser">
-          <Loaded state={listing}>
-            {(v) =>
-              !v ? (
-                <Empty>No optimised listing yet.</Empty>
-              ) : (
-                <div className="text-sm">
-                  <p className="font-semibold text-gray-900 break-words">{versionTitle(v) || "Untitled"}</p>
-                  {v.results.summary?.text && <p className="text-gray-600 mt-1 line-clamp-3">{v.results.summary.text}</p>}
-                  <p className="text-xs text-gray-500 mt-2">
-                    {formatDateTime(v.createdAt)}
-                    {typeof v.results.review?.newScore === "number" &&
-                      ` · Score ${v.results.review.oldScore} → ${v.results.review.newScore}`}
-                  </p>
+        <Card title="House info" icon={BookOpen} id="house-info" onOpen={() => onOpenTool("guests")} openLabel="Edit house info">
+          <Loaded state={houseInfo}>
+            {({ filled, total }) => (
+              <div>
+                <div className="h-2 rounded-full bg-gray-900/10 overflow-hidden">
+                  <div className="h-full bg-gray-900 rounded-full" style={{ width: `${Math.round((filled / total) * 100)}%` }} />
                 </div>
-              )
-            }
+                <p className="text-sm text-gray-700 mt-2">
+                  {filled} of {total} sections filled.{" "}
+                  {filled < total && "The AI passes questions it can't answer from these back to you."}
+                </p>
+                {filled < total && (
+                  <div className="mt-3">
+                    <LinkButton onClick={() => onOpenTool("guests")}>Fill in house info</LinkButton>
+                  </div>
+                )}
+              </div>
+            )}
           </Loaded>
         </Card>
 
-        <Card title="Photos" icon={ImageIcon} onOpen={() => onOpenTool("images")} openLabel="Image Refinery">
+        <Card title="Photos" icon={ImageIcon} id="photos" onOpen={() => onOpenTool("images")} openLabel="Image Refinery">
           <Loaded state={photos}>
             {(p) =>
               p.total === 0 ? (
-                <Empty>No saved photos yet.</Empty>
+                <Empty>No saved photos yet. The first photo in the Image Refinery becomes the cover.</Empty>
               ) : (
                 <>
                   <ul className="grid grid-cols-3 gap-2">
@@ -383,7 +449,8 @@ export default function PropertyProfile({
                     ))}
                   </ul>
                   <p className="text-xs text-gray-500 mt-2">
-                    {p.total} saved {p.total === 1 ? "photo" : "photos"}
+                    {p.total} saved {p.total === 1 ? "photo" : "photos"}. The cover is the first one; move another to the
+                    front in the Image Refinery to change it.
                   </p>
                 </>
               )
@@ -412,40 +479,113 @@ export default function PropertyProfile({
           </Loaded>
         </Card>
 
-        <Card title="House info" icon={BookOpen} onOpen={() => onOpenTool("guests")} openLabel="AI Guest Replies">
-          <Loaded state={houseInfo}>
-            {({ filled, total }) => (
-              <div>
-                <div className="h-2 rounded-full bg-gray-900/10 overflow-hidden">
-                  <div className="h-full bg-gray-900 rounded-full" style={{ width: `${Math.round((filled / total) * 100)}%` }} />
+        <Card title="Latest optimised listing" icon={Sparkles} onOpen={() => onOpenTool("listing")} openLabel="Listing Optimiser">
+          <Loaded state={listing}>
+            {(v) =>
+              !v ? (
+                <Empty>No optimised listing yet.</Empty>
+              ) : (
+                <div className="text-sm">
+                  <p className="font-semibold text-gray-900 break-words">{versionTitle(v) || "Untitled"}</p>
+                  {v.results.summary?.text && <p className="text-gray-600 mt-1 line-clamp-3">{v.results.summary.text}</p>}
+                  <p className="text-xs text-gray-500 mt-2">
+                    {formatDateTime(v.createdAt)}
+                    {typeof v.results.review?.newScore === "number" &&
+                      ` · Score ${v.results.review.oldScore} → ${v.results.review.newScore}`}
+                  </p>
                 </div>
-                <p className="text-sm text-gray-700 mt-2">
-                  {filled} of {total} sections filled.{" "}
-                  {filled < total && "The AI passes questions it can't answer from these back to you."}
-                </p>
-              </div>
-            )}
+              )
+            }
           </Loaded>
         </Card>
+
+        {EVENTS_LIVE && (
+          <Card title="Busy dates nearby" icon={Flame} onOpen={() => onOpenTool("events")} openLabel="Event Finder">
+            <Loaded state={events}>
+              {(days) =>
+                !days ? (
+                  <Empty>Add the property&apos;s address to see events near it.</Empty>
+                ) : days.length === 0 ? (
+                  <Empty>No big events within 25 km in the next 60 days.</Empty>
+                ) : (
+                  <ul className="divide-y divide-gray-100">
+                    {days.map((d) => (
+                      <li key={d.date} className="py-2.5 text-sm">
+                        <p className="font-semibold text-gray-900">{formatDate(d.date)}</p>
+                        <p className="text-xs text-gray-500 mt-0.5 truncate">
+                          {d.events.slice(0, 3).map((e) => e.name).join(" · ")}
+                          {d.events.length > 3 && ` + ${d.events.length - 3} more`}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              }
+            </Loaded>
+          </Card>
+        )}
       </div>
 
+      <DangerZone property={property} onDeleted={onDeleted} />
     </div>
   );
 }
 
-function StatusRow({ ok, label, action }: { ok: boolean; label: string; action?: React.ReactNode }) {
+function DangerZone({ property, onDeleted }: { property: SchedulerProperty; onDeleted: () => void }) {
+  const { refresh } = usePropertySelection();
+  const [confirming, setConfirming] = useState(false);
+  const [status, setStatus] = useState<"idle" | "deleting">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  const remove = async () => {
+    setStatus("deleting");
+    setError(null);
+    try {
+      await cleaningRepository.deleteProperty(property.id);
+      await refresh().catch(() => {});
+      onDeleted();
+    } catch (err) {
+      setStatus("idle");
+      setError(err instanceof Error ? err.message : "Couldn't delete the property.");
+    }
+  };
+
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <span className="flex items-center gap-2 flex-1 min-w-[12rem]">
-        {ok ? (
-          <CheckCircle2 size={16} className="shrink-0 text-green-700" />
+    <section id="danger-zone" aria-labelledby="danger-zone-title" className="rounded-2xl border border-red-200 bg-white p-6">
+      <h3 id="danger-zone-title" className={`${sectionHeading} flex items-center gap-2 text-red-800`}>
+        <AlertTriangle size={18} className="shrink-0" /> Danger zone
+      </h3>
+      <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-3">
+        <p className="flex-1 text-sm text-gray-700">
+          Delete {property.name} from every tool, with its cleans and synced bookings. This can&apos;t be undone. Your plan
+          stays the same; change how many properties you pay for in Billing.
+        </p>
+        {confirming ? (
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={remove}
+              disabled={status === "deleting"}
+              className={`${smallButton} min-h-10 px-4 bg-red-600 text-white hover:bg-red-700`}
+            >
+              {status === "deleting" && <Loader2 size={13} className="animate-spin" />} Yes, delete it
+            </button>
+            <button type="button" onClick={() => setConfirming(false)} className={`${smallButton} min-h-10 px-4 text-gray-700 hover:bg-gray-100`}>
+              Keep it
+            </button>
+          </div>
         ) : (
-          <CircleDashed size={16} className="shrink-0 text-amber-600" />
+          <button
+            type="button"
+            onClick={() => setConfirming(true)}
+            className={`${smallButton} min-h-10 px-4 shrink-0 self-start sm:self-auto border border-red-300 text-red-700 hover:bg-red-50`}
+          >
+            <Trash2 size={13} /> Delete property
+          </button>
         )}
-        <span className={ok ? "text-gray-900" : "text-gray-700"}>{label}</span>
-      </span>
-      {action}
-    </li>
+      </div>
+      {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+    </section>
   );
 }
 
@@ -460,32 +600,36 @@ function LinkButton({ onClick, children }: { onClick: () => void; children: Reac
 function Card({
   title,
   icon: Icon,
+  id,
   onOpen,
   openLabel,
   children,
 }: {
   title: string;
   icon: LucideIcon;
-  onOpen: () => void;
-  openLabel: string;
+  id?: string;
+  onOpen?: () => void;
+  openLabel?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className="glass-card rounded-2xl p-6">
+    <section id={id} className="rounded-2xl border border-gray-200 bg-white p-6 min-w-0">
       <div className="flex items-center justify-between gap-3 mb-4">
         <h3 className={`${sectionHeading} flex items-center gap-2`}>
           <Icon size={18} className="shrink-0" /> {title}
         </h3>
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-label={`Open ${openLabel}`}
-          className="shrink-0 -my-2 min-h-11 px-2 text-xs font-display font-semibold text-gray-600 hover:text-gray-900 hover:underline"
-        >
-          {/* Phones: just "Open", so the title keeps one line. */}
-          <span className="sm:hidden">Open</span>
-          <span className="hidden sm:inline">{openLabel}</span> →
-        </button>
+        {onOpen && openLabel && (
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-label={`Open ${openLabel}`}
+            className="shrink-0 -my-2 min-h-11 px-2 text-xs font-display font-semibold text-gray-600 hover:text-gray-900 hover:underline"
+          >
+            {/* Phones: just "Open", so the title keeps one line. */}
+            <span className="sm:hidden">Open</span>
+            <span className="hidden sm:inline">{openLabel}</span> →
+          </button>
+        )}
       </div>
       {children}
     </section>

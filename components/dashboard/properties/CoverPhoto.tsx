@@ -19,13 +19,13 @@ export default function CoverPhoto({ propertyId, name, className = "" }: { prope
   }, [propertyId]);
 
   return (
-    <div className={`relative overflow-hidden bg-gray-100 ${className}`}>
+    <div className={`relative overflow-hidden bg-gold-gradient ${className}`}>
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element -- signed storage link
         <img src={url} alt={`${name} cover photo`} className="absolute inset-0 w-full h-full object-cover" />
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center text-gray-400" aria-hidden>
-          <House size={22} />
+        <div className="absolute inset-0 flex items-center justify-center text-host-deep" aria-hidden>
+          <House size={28} strokeWidth={1.5} />
         </div>
       )}
     </div>
