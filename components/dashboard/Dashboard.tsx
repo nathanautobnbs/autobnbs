@@ -52,6 +52,7 @@ import PropertySwitcher from "@/components/dashboard/PropertySwitcher";
 import { PropertyProvider, usePropertySelection } from "@/components/dashboard/PropertyContext";
 import { propertyLabel } from "@/lib/properties/labels";
 import { EVENTS_LIVE } from "@/lib/events/config";
+import { dashboardPath, withoutDemoPrefix } from "@/lib/dashboardPath";
 
 type SectionId =
   | "overview"
@@ -86,11 +87,22 @@ const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string;
 ];
 
 // Account has its own address, /dashboard/account, and each property's
-// profile /dashboard/properties/<id>; the tools share /dashboard.
+// profile /dashboard/properties/<id>; the tools are /dashboard?section=<id>
+// (Overview just /dashboard), so a reload stays on the same page. In the
+// demo every address is under /demo/dashboard instead (lib/dashboardPath).
 const ACCOUNT_PATH = "/dashboard/account";
 const PROFILE_PREFIX = "/dashboard/properties/";
 const pathFor = (view: View, propertyId?: string | null) =>
-  view === "account" ? ACCOUNT_PATH : view === "profile" && propertyId ? `${PROFILE_PREFIX}${propertyId}` : "/dashboard";
+  dashboardPath(
+    view === "account"
+      ? ACCOUNT_PATH
+      : view === "profile" && propertyId
+        ? `${PROFILE_PREFIX}${propertyId}`
+        : view === "overview"
+          ? "/dashboard"
+          : `/dashboard?section=${view}`
+  );
+const here = () => window.location.pathname + window.location.search;
 
 export default function Dashboard({
   propertyLimit,
@@ -122,8 +134,8 @@ export default function Dashboard({
   );
 
   useEffect(() => {
-    if (subscribed) window.history.replaceState(null, "", "/dashboard");
-    if (cardDeclined) window.history.replaceState(null, "", "/dashboard?section=billing");
+    if (subscribed) window.history.replaceState(null, "", dashboardPath("/dashboard"));
+    if (cardDeclined) window.history.replaceState(null, "", dashboardPath("/dashboard?section=billing"));
     importBrowserData(propertyLimit)
       .then((result) => {
         if (result.status === "imported") {
@@ -215,17 +227,15 @@ function DashboardContent({
   // while they're open, and Back/Forward moving between them and the tools.
   const setActive = useCallback((id: SectionId) => {
     setView(id);
-    // A ?section= or ?property= the page opened with no longer applies.
-    if (window.location.pathname !== pathFor(id) || window.location.search) {
-      window.history.pushState({ section: id }, "", pathFor(id));
-    }
+    // A ?property= (or anything else) the page opened with no longer applies.
+    if (here() !== pathFor(id)) window.history.pushState({ section: id }, "", pathFor(id));
   }, []);
   const openProfile = useCallback(
     (propertyId: string) => {
       select(propertyId);
       setView("profile");
       const path = pathFor("profile", propertyId);
-      if (window.location.pathname !== path || window.location.search) window.history.pushState({ section: "profile" }, "", path);
+      if (here() !== path) window.history.pushState({ section: "profile" }, "", path);
     },
     [select]
   );
@@ -235,21 +245,22 @@ function DashboardContent({
     if (view !== "profile") return;
     if (!selectedId) {
       setView("properties");
-      window.history.replaceState({ section: "properties" }, "", "/dashboard");
-    } else if (window.location.pathname !== pathFor("profile", selectedId)) {
+      window.history.replaceState({ section: "properties" }, "", pathFor("properties"));
+    } else if (here() !== pathFor("profile", selectedId)) {
       window.history.replaceState({ section: "profile" }, "", pathFor("profile", selectedId));
     }
   }, [view, selectedId]);
   useEffect(() => {
     const onPop = () => {
       const state = window.history.state as { section?: View } | null;
-      const path = window.location.pathname;
+      const path = withoutDemoPrefix(window.location.pathname);
+      const fromUrl = new URLSearchParams(window.location.search).get("section");
       if (path === ACCOUNT_PATH) setView("account");
       else if (path.startsWith(PROFILE_PREFIX)) {
         select(decodeURIComponent(path.slice(PROFILE_PREFIX.length)));
         setView("profile");
       } else {
-        const back = state?.section;
+        const back = sections.some((s) => s.id === fromUrl) ? (fromUrl as View) : state?.section;
         setView(back && back !== "account" && back !== "profile" ? back : "overview");
       }
     };
@@ -267,9 +278,11 @@ function DashboardContent({
     (link: string) => {
       const url = new URL(link, window.location.origin);
       if (url.origin !== window.location.origin) return window.location.assign(link);
-      if (url.pathname === ACCOUNT_PATH) return setActive("account");
-      if (url.pathname.startsWith(PROFILE_PREFIX)) return openProfile(decodeURIComponent(url.pathname.slice(PROFILE_PREFIX.length)));
-      if (url.pathname !== "/dashboard") return window.location.assign(link);
+      // The demo's links are the real dashboard's addresses: read them the same.
+      const path = withoutDemoPrefix(url.pathname);
+      if (path === ACCOUNT_PATH) return setActive("account");
+      if (path.startsWith(PROFILE_PREFIX)) return openProfile(decodeURIComponent(path.slice(PROFILE_PREFIX.length)));
+      if (path !== "/dashboard") return window.location.assign(dashboardPath(link));
       const property = url.searchParams.get("property");
       if (property) select(property);
       keepProperty.current = !!property;

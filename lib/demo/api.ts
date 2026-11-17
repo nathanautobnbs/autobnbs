@@ -1,6 +1,7 @@
 "use client";
 
 import { addDays } from "@/lib/cleaning/dates";
+import { LIST_PRICES, monthlyTotal } from "@/lib/billing/plans";
 import { dummyGuestRepliesSource } from "@/lib/guest-replies/dummy";
 import type { GuestRepliesInbox } from "@/lib/guest-replies/types";
 import { SECTION_IDS, type SectionId } from "@/lib/listing/types";
@@ -27,6 +28,9 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // How long the made-up "work" takes, so loading states show briefly.
 const DELAY = { sync: 1600, listing: 2200, enhance: 1400, aiEnhance: 2400, advice: 1200, events: 700, walkthrough: 1800, walkthroughClip: 1500 };
+
+// Optional emails the demo host has turned off (Account > Email settings).
+const demoEmailSettings: Record<string, boolean> = {};
 
 // The demo walkthrough being "made" (one at a time, like the real one).
 let demoWalkthrough = { clips: 0, startedAt: 0 };
@@ -213,7 +217,31 @@ export async function demoApi(url: URL, init?: RequestInit): Promise<Response> {
     return json({ ok: true });
   }
 
-  if (path === "/api/billing/subscription") return json({ subscription: null });
+  // Email settings: every optional email on; changes are kept until reload.
+  if (path === "/api/account/email-settings") {
+    if (method === "POST" && typeof body?.id === "string") {
+      if (body.enabled) delete demoEmailSettings[body.id];
+      else demoEmailSettings[body.id] = false;
+    }
+    return json({ settings: { ...demoEmailSettings } });
+  }
+
+  // A made-up 3-property plan, so Billing shows what a subscriber sees (and
+  // no "Subscribe" link out to the real sign-up).
+  if (path === "/api/billing/subscription" && method === "GET") {
+    return json({
+      subscription: {
+        status: "active",
+        properties: 3,
+        slots: 3,
+        monthlyTotal: monthlyTotal(3, LIST_PRICES),
+        prices: LIST_PRICES,
+        foundingMember: false,
+        nextBillingDate: addDays(nzToday(), 12),
+        cancelAt: null,
+      },
+    });
+  }
 
   console.warn(`[demo] No demo response for ${method} ${path}`);
   return json({ error: "Not available in the demo." }, 404);

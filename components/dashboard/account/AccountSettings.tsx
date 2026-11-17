@@ -1,5 +1,6 @@
 "use client";
 
+import { dashboardPath } from "@/lib/dashboardPath";
 import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Lock, MailCheck } from "lucide-react";
 import DeleteAccountForm, { DeleteAccountExplainer } from "@/components/account/DeleteAccountForm";
@@ -59,7 +60,7 @@ export default function AccountSettings() {
     const email = params.get("email");
     if (email) {
       setEmailLink(email);
-      window.history.replaceState(null, "", "/dashboard/account");
+      window.history.replaceState(null, "", dashboardPath("/dashboard/account"));
     }
     reload();
   }, []);

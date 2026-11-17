@@ -32,7 +32,14 @@ export default function Navbar() {
   const pathname = usePathname();
   const signedIn = useSignedIn();
   // Host Tools: "Log in" for visitors, straight to the dashboard once logged in.
-  const account = signedIn ? { href: "/dashboard", label: "Dashboard" } : { href: "/login", label: "Log in" };
+  // In the demo it's the demo's own dashboard (the made-up account is
+  // always "logged in").
+  const demo = pathname?.startsWith("/demo/dashboard");
+  const account = demo
+    ? { href: "/demo/dashboard", label: "Dashboard" }
+    : signedIn
+      ? { href: "/dashboard", label: "Dashboard" }
+      : { href: "/login", label: "Log in" };
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);

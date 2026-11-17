@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LogOut, UserRound } from "lucide-react";
 import { browserSupabase } from "@/lib/supabase/browser";
+import { DEMO_DASHBOARD, isDemoDashboard } from "@/lib/dashboardPath";
 
 // Per-browser leftovers that belong to whoever was logged in.
 const SIGN_OUT_CLEARS = ["autobnbs:walkthrough:task"];
@@ -34,7 +35,8 @@ export function useAccount() {
         // Storage blocked: nothing to clear.
       }
     }
-    window.location.assign("/login");
+    // The demo account is made up: "logging out" just starts the demo again.
+    window.location.assign(isDemoDashboard() ? DEMO_DASHBOARD : "/login");
   }, []);
 
   return { email, signOut, signingOut };

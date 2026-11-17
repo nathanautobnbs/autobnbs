@@ -22,6 +22,7 @@ import { useCleanerResponses } from "./useCleanerResponses";
 import { useUnreadMessages } from "./UnreadMessages";
 import { sectionHeading } from "./ui";
 import { usePropertySelection } from "../PropertyContext";
+import { dashboardPath } from "@/lib/dashboardPath";
 import UsageBadge, { useUsage } from "../usage/UsageBadge";
 
 // What the side panel shows, if it's open.
@@ -244,7 +245,7 @@ export default function CleaningScheduler({ keepProperty }: { keepProperty?: Rea
     backupHandled.current = true;
     const key = new URLSearchParams(window.location.search).get("backup");
     if (!key) return;
-    window.history.replaceState(null, "", "/dashboard?section=cleaning");
+    window.history.replaceState(null, "", dashboardPath("/dashboard?section=cleaning"));
     const job = data.jobs.find((j) => j.id === key && j.status === "scheduled");
     const property = job && data.properties.find((p) => p.id === job.propertyId);
     if (job && property?.backupCleanerId) requestSend(job, property.backupCleanerId);
