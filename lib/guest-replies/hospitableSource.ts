@@ -29,10 +29,13 @@ export const hospitableGuestRepliesSource: GuestRepliesSource = {
   async load(properties) {
     const inbox = await call<GuestRepliesInbox>("/api/guest-replies");
     const linked = new Set(inbox.linkedPropertyIds);
+    const disconnected = new Set(inbox.disconnectedPropertyIds ?? []);
     const ids = new Set(properties.map((p) => p.id));
     return {
       properties,
-      connections: Object.fromEntries(properties.map((p) => [p.id, linked.has(p.id) ? "connected" : "not_connected"])),
+      connections: Object.fromEntries(
+        properties.map((p) => [p.id, linked.has(p.id) ? "connected" : disconnected.has(p.id) ? "disconnected" : "not_connected"])
+      ),
       conversations: inbox.conversations.filter((c) => ids.has(c.propertyId)),
       unanswered: inbox.unanswered.filter((q) => ids.has(q.propertyId)),
       stats: inbox.stats,

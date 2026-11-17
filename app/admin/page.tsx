@@ -6,6 +6,7 @@ import { isAdmin } from "@/lib/admin";
 import { adminOverview } from "@/lib/billing/adminOverview";
 import { formatPrice } from "@/lib/billing/plans";
 import { hostEmailProblems } from "@/lib/email/notices";
+import { failingSyncs } from "@/lib/cleaning/server/syncAdmin";
 import { isStripeConfigured } from "@/lib/stripe/server";
 import { getSignedInUser } from "@/lib/supabase/server";
 
@@ -45,7 +46,16 @@ export default async function AdminPage({ searchParams }: { searchParams: { refr
     console.error("Admin: loading email problems failed:", err);
     return null;
   });
-  const emailProblems = <HostEmailProblems problems={problems} />;
+  const failing = await failingSyncs().catch((err) => {
+    console.error("Admin: loading failing calendar syncs failed:", err);
+    return null;
+  });
+  const emailProblems = (
+    <>
+      <FailingSyncs rows={failing} />
+      <HostEmailProblems problems={problems} />
+    </>
+  );
 
   if (!isStripeConfigured()) {
     return shell(
@@ -126,6 +136,61 @@ function HostEmailProblems({ problems }: { problems: Awaited<ReturnType<typeof h
                   <td className="px-4 py-2">{p.status === "complained" ? "Marked as spam" : "Bounced"}</td>
                   <td className="px-4 py-2 text-gray-600">{p.kind}</td>
                   <td className="px-4 py-2 text-gray-600">{p.error ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const ERROR_TYPES: Record<string, string> = {
+  link_invalid: "Link invalid or reset",
+  unreachable: "Calendar site unreachable",
+  not_calendar: "Not a calendar",
+  empty: "Came back empty",
+  other: "Other",
+};
+
+function FailingSyncs({ rows }: { rows: Awaited<ReturnType<typeof failingSyncs>> | null }) {
+  const when = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleString("en-NZ", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Pacific/Auckland" }) : "Never";
+  return (
+    <section className="mt-10">
+      <h2 className="font-display font-bold text-lg text-gray-900">Calendar syncs failing</h2>
+      <p className="text-sm text-gray-500 mt-0.5">
+        Properties whose calendar hasn&apos;t synced (3 failures in a row, or nothing for 12 hours). The host has been emailed the steps to paste a fresh link.
+      </p>
+      {rows === null ? (
+        <p className="mt-3 text-sm text-red-700">Couldn&apos;t load these (has supabase/sync_health.sql been run?).</p>
+      ) : rows.length === 0 ? (
+        <p className="mt-3 text-sm text-gray-600">None.</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto rounded-2xl border border-gray-200">
+          <table className="min-w-full text-sm">
+            <thead className="bg-gray-50 text-left text-xs text-gray-500">
+              <tr>
+                <th className="px-4 py-2 font-semibold">Property</th>
+                <th className="px-4 py-2 font-semibold">Host</th>
+                <th className="px-4 py-2 font-semibold">Problem</th>
+                <th className="px-4 py-2 font-semibold">Fails in a row</th>
+                <th className="px-4 py-2 font-semibold">Last good sync</th>
+                <th className="px-4 py-2 font-semibold">Host told</th>
+                <th className="px-4 py-2 font-semibold">Last error</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {rows.map((r) => (
+                <tr key={r.propertyId}>
+                  <td className="px-4 py-2">{r.propertyName}</td>
+                  <td className="px-4 py-2">{r.hostEmail}</td>
+                  <td className="px-4 py-2 whitespace-nowrap">{r.errorType ? ERROR_TYPES[r.errorType] ?? r.errorType : ""}</td>
+                  <td className="px-4 py-2">{r.failsInARow}</td>
+                  <td className="px-4 py-2 whitespace-nowrap">{when(r.lastSyncedAt)}</td>
+                  <td className="px-4 py-2 whitespace-nowrap">{r.alertedAt ? when(r.alertedAt) : "Not yet"}</td>
+                  <td className="px-4 py-2 text-gray-600">{r.lastError ?? ""}</td>
                 </tr>
               ))}
             </tbody>

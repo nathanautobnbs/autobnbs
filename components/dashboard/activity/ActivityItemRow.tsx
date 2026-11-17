@@ -25,6 +25,8 @@ function iconFor(type: string): { Icon: LucideIcon; tone: string } {
   if (type === "cleaning.confirmed") return { Icon: CheckCircle2, tone: "text-green-700" };
   if (type === "cleaning.sent") return { Icon: Send, tone: "text-gray-700" };
   if (type === "cleaning.undeliverable") return { Icon: MailWarning, tone: "text-red-700" };
+  if (type === "cleaning.sync_failed") return { Icon: CalendarX, tone: "text-red-700" };
+  if (type === "cleaning.sync_fixed") return { Icon: CheckCircle2, tone: "text-green-700" };
   if (type.startsWith("cleaning.")) return { Icon: CalendarCheck, tone: "text-gray-700" };
   if (type === "walkthrough.failed") return { Icon: XCircle, tone: "text-red-700" };
   if (type.startsWith("walkthrough.")) return { Icon: Route, tone: "text-gray-700" };

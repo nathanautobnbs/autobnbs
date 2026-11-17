@@ -16,6 +16,8 @@ export type ActivityType =
   | "cleaning.no_response"
   | "cleaning.alert"
   | "cleaning.undeliverable"
+  | "cleaning.sync_failed"
+  | "cleaning.sync_fixed"
   | "walkthrough.ready"
   | "walkthrough.failed"
   | "listing.optimised"

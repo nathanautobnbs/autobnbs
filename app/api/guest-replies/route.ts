@@ -24,7 +24,10 @@ export async function GET() {
 
   try {
     const [links, rows, unanswered, aiMessages] = await Promise.all([
-      read<{ property_id: string }[]>(user, "hospitable_links?select=property_id"),
+      read<{ property_id: string; needs_unlink_at: string | null; needs_unlink_reason: string | null }[]>(
+        user,
+        "hospitable_links?select=property_id,needs_unlink_at,needs_unlink_reason"
+      ),
       read<ConversationRow[]>(
         user,
         `guest_conversations?select=*&order=last_message_at.desc.nullslast&limit=${CONVERSATION_LIMIT}`
@@ -71,7 +74,9 @@ export async function GET() {
     });
 
     const inbox: GuestRepliesInbox = {
-      linkedPropertyIds: links.map((l) => l.property_id),
+      // A link waiting to be unlinked gets no replies, so it isn't "connected".
+      linkedPropertyIds: links.filter((l) => !l.needs_unlink_at).map((l) => l.property_id),
+      disconnectedPropertyIds: links.filter((l) => l.needs_unlink_reason === "host").map((l) => l.property_id),
       conversations,
       unanswered: unanswered.map(
         (q): UnansweredQuestion => ({

@@ -40,6 +40,7 @@ export async function GET() {
         propertyName: properties.find((p) => p.id === link.property_id)?.name ?? "",
         status: host?.subscription_status ?? "none",
         since: link.needs_unlink_at,
+        reason: link.needs_unlink_reason ?? null,
       }))
       .sort((a, b) => (a.since ?? "").localeCompare(b.since ?? ""));
     const data: AdminHospitableData = {

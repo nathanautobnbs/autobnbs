@@ -12,8 +12,10 @@ export type LinkRow = {
   user_id: string;
   property_id: string;
   linked_at: string;
-  // Set when the owner's subscription ended; see guest_replies.sql.
+  // Set when the owner's subscription ended, or the host pressed
+  // Disconnect; see guest_replies.sql and sync_health.sql.
   needs_unlink_at: string | null;
+  needs_unlink_reason?: "ended" | "host" | null;
 };
 
 export type ConversationRow = {
@@ -85,16 +87,38 @@ export async function unmarkedLinksFor(userId: string): Promise<LinkRow[]> {
 }
 
 // Marks (or, when they resubscribe, clears) every one of the host's links
-// as needing unlinking.
+// as needing unlinking because the subscription ended. A property the host
+// disconnected themselves stays disconnected either way.
 export async function setNeedsUnlink(userId: string, needsUnlink: boolean): Promise<void> {
   await supabaseRest(
-    `hospitable_links?user_id=eq.${enc(userId)}&needs_unlink_at=${needsUnlink ? "is.null" : "not.is.null"}`,
+    needsUnlink
+      ? `hospitable_links?user_id=eq.${enc(userId)}&needs_unlink_at=is.null`
+      : `hospitable_links?user_id=eq.${enc(userId)}&needs_unlink_at=not.is.null&or=(needs_unlink_reason.is.null,needs_unlink_reason.eq.ended)`,
     {
       method: "PATCH",
       headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ needs_unlink_at: needsUnlink ? new Date().toISOString() : null }),
+      body: JSON.stringify(
+        needsUnlink ? { needs_unlink_at: new Date().toISOString(), needs_unlink_reason: "ended" } : { needs_unlink_at: null, needs_unlink_reason: null }
+      ),
     }
   );
+}
+
+// The host pressed Disconnect on one property: guest replies stop straight
+// away (sync.ts skips marked links) and it waits under "To unlink" until we
+// leave the co-host role. Returns the link, or null if it wasn't linked.
+export async function disconnectProperty(userId: string, propertyId: string): Promise<LinkRow | null> {
+  const rows = await json<LinkRow[]>(
+    await supabaseRest(
+      `hospitable_links?user_id=eq.${enc(userId)}&property_id=eq.${enc(propertyId)}&select=*`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ needs_unlink_at: new Date().toISOString(), needs_unlink_reason: "host" }),
+      }
+    )
+  );
+  return rows[0] ?? null;
 }
 
 export async function saveLink(link: Omit<LinkRow, "linked_at" | "needs_unlink_at">): Promise<void> {
@@ -106,7 +130,7 @@ export async function saveLink(link: Omit<LinkRow, "linked_at" | "needs_unlink_a
   await supabaseRest("hospitable_links?on_conflict=hospitable_property_id", {
     method: "POST",
     headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: JSON.stringify({ ...link, linked_at: new Date().toISOString(), needs_unlink_at: null }),
+    body: JSON.stringify({ ...link, linked_at: new Date().toISOString(), needs_unlink_at: null, needs_unlink_reason: null }),
   });
 }
 

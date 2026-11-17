@@ -3,6 +3,7 @@ import { buildChatEmail, buildChatEmailText, chatEmailSubject, cleanMultiline } 
 import { insertMessage } from "@/lib/cleaning/messagesStore";
 import { clientKey, mailbox, siteUrl, supabaseMissing, verifyChatToken } from "@/lib/cleaning/http";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+import { CLOSED_TEXT, publicJobState } from "@/lib/cleaning/publicJob";
 import { isEmailConfigured, sendEmail } from "@/lib/email/send";
 
 export const runtime = "nodejs";
@@ -16,6 +17,9 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const verified = verifyChatToken(body?.token);
   if ("error" in verified) return verified.error;
+  // Closed once the clean is cancelled, finished or past.
+  const state = await publicJobState(verified.payload.jobId).catch(() => "cancelled" as const);
+  if (state !== "open") return NextResponse.json({ error: CLOSED_TEXT[state].title + ".", code: "closed" }, { status: 410 });
   const p = verified.payload;
 
   // Per link and per IP, so one leaked link can't be used to flood the host.

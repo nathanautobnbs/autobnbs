@@ -176,6 +176,41 @@ export async function markNoticeEmailed(userId: string, kind: string, ref: strin
   );
 }
 
+// Hides a property's dashboard notices of one kind (e.g. "Calendar sync
+// failed" once syncing works again).
+export async function dismissNotices(userId: string, propertyId: string, kind: string): Promise<void> {
+  await supabaseRest(
+    `cleaning_notices?user_id=eq.${userId}&property_id=eq.${propertyId}&kind=eq.${encodeURIComponent(kind)}&dismissed_at=is.null`,
+    { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ dismissed_at: new Date().toISOString() }) }
+  );
+}
+
+// One calendar sync, in the 30-day log (supabase/sync_health.sql).
+export async function logSync(
+  userId: string,
+  s: { propertyId: string; at: string; ok: boolean; errorType?: string | null; error?: string | null; bookings?: number | null }
+): Promise<void> {
+  await supabaseRest("calendar_syncs", {
+    method: "POST",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({
+      user_id: userId,
+      property_id: s.propertyId,
+      synced_at: s.at,
+      ok: s.ok,
+      error_type: s.errorType ?? null,
+      error: s.error ? s.error.slice(0, 500) : null,
+      bookings: s.bookings ?? null,
+    }),
+  });
+}
+
+// Drops sync log rows older than `days`.
+export async function pruneSyncLog(days: number, now = Date.now()): Promise<void> {
+  const before = new Date(now - days * 86_400_000).toISOString();
+  await supabaseRest(`calendar_syncs?synced_at=lt.${encodeURIComponent(before)}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+}
+
 // Hosts whose subscription is in good standing, for the hourly run.
 export async function subscribedHostIds(): Promise<string[]> {
   const rows = await get<{ id: string }>(`profiles?subscription_status=in.(active,trialing,past_due)&select=id`);

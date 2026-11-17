@@ -6,7 +6,8 @@ export type PropertyRef = { id: string; name: string };
 // Whether AutoBNBs can read and send the property's Airbnb messages:
 // through Hospitable, once CO_HOST_EMAIL (lib/legal.ts) is a co-host on
 // the listing with messaging access.
-export type ConnectionStatus = "connected" | "not_connected";
+// "disconnected": the host pressed Disconnect; we're leaving the co-host role.
+export type ConnectionStatus = "connected" | "not_connected" | "disconnected";
 
 export type MessageSender = "guest" | "host" | "ai";
 
@@ -98,6 +99,8 @@ export type GuestRepliesSnapshot = {
 // a snapshot over the host's scheduler properties.
 export type GuestRepliesInbox = {
   linkedPropertyIds: string[];
+  // Disconnected by the host, waiting for us to leave the co-host role.
+  disconnectedPropertyIds?: string[];
   conversations: Conversation[];
   unanswered: UnansweredQuestion[];
   stats: ReplyStats;
@@ -120,7 +123,9 @@ export type AdminHospitableData = {
     hostName: string;
     propertyName: string;
     status: string;
-    since: string | null; // when the webhook marked it
+    since: string | null; // when it was marked
+    // "host": the host pressed Disconnect, whatever their subscription.
+    reason: "ended" | "host" | null;
   }[];
 };
 

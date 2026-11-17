@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { formatDate, formatTime } from "@/lib/cleaning/dates";
 import { LinkSecretMissingError, verifyResponseToken, type VerifyResult } from "@/lib/cleaning/responseToken";
+import { CLOSED_TEXT, publicJobState, type PublicJobState } from "@/lib/cleaning/publicJob";
 import CleanerChat from "./CleanerChat";
 
 export const metadata: Metadata = {
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 // Opened from the Reply button in a host's message email. No login: the
 // signed chat token in the link is the proof, and it only opens this job.
-export default function CleanerChatPage({ searchParams }: { searchParams: { t?: string } }) {
+export default async function CleanerChatPage({ searchParams }: { searchParams: { t?: string } }) {
   let result: VerifyResult | "unavailable";
   try {
     result = verifyResponseToken(searchParams.t ?? "");
@@ -21,6 +22,29 @@ export default function CleanerChatPage({ searchParams }: { searchParams: { t?: 
   } catch (err) {
     if (!(err instanceof LinkSecretMissingError)) throw err;
     result = "unavailable";
+  }
+  // A cancelled, finished or past clean's chat (which may hold a door or
+  // lockbox code) isn't shown any more (lib/cleaning/publicJob.ts).
+  let state: PublicJobState = "open";
+  if (result !== "unavailable" && result.ok) {
+    try {
+      state = await publicJobState(result.payload.jobId);
+    } catch (err) {
+      console.error("Cleaner chat page: checking the clean failed:", err);
+      result = "unavailable";
+    }
+  }
+  if (state !== "open") {
+    return (
+      <section className="pt-28 lg:pt-32 pb-16 bg-navy-800 min-h-screen">
+        <div className="max-w-lg mx-auto px-4 sm:px-6">
+          <div className="glass-card rounded-2xl p-8 text-center">
+            <h1 className="font-display font-bold text-2xl text-gray-900 mb-2">{CLOSED_TEXT[state].title}</h1>
+            <p className="text-gray-600 text-sm">{CLOSED_TEXT[state].body}</p>
+          </div>
+        </div>
+      </section>
+    );
   }
 
   if (result === "unavailable" || !result.ok) {

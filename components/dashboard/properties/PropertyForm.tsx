@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { DEFAULT_PROPERTY_SETTINGS, type SchedulerProperty } from "@/lib/cleaning/types";
-import { validateICalUrl } from "@/lib/cleaning/icalUrl";
+import { calendarPlatformOf, validateICalUrl } from "@/lib/cleaning/icalUrl";
 import { PROPERTY_TYPES } from "@/lib/listing/propertyTypes";
 import { deriveArea } from "@/lib/properties/labels";
 import { ICalHelp } from "../cleaning/ICalHelp";
@@ -151,6 +151,30 @@ export default function PropertyForm({
             className={inputClass}
           />
         </label>
+        <p className="text-xs text-gray-500 mt-1">
+          Airbnb can take a few hours to update this calendar, so very recent changes may appear later.
+        </p>
+        {calendarPlatformOf(draft.icalUrl) === "vrbo" && (
+          <p className="text-xs text-gray-600 mt-1">
+            <span className="font-semibold">Other calendars (beta):</span> VRBO calendars work, but Airbnb is the one we
+            fully support. Check your first few cleans come out right.
+          </p>
+        )}
+        {property?.icalUrl && (
+          draft.icalUrl.trim() ? (
+            <button
+              type="button"
+              onClick={() => set({ icalUrl: "" })}
+              className="mt-1 text-xs font-semibold text-red-700 underline-offset-2 hover:underline min-h-9"
+            >
+              Remove calendar link
+            </button>
+          ) : (
+            <p className="text-xs text-amber-800 mt-1">
+              When you save, syncing stops. Cleans already scheduled stay as they are, and you can add a link again any time.
+            </p>
+          )
+        )}
         <ICalHelp compact />
       </div>
       <label className="block">

@@ -29,7 +29,7 @@ import {
 } from "@/lib/events/types";
 import { inputClass, labelClass, sectionHeading, smallButton } from "../cleaning/ui";
 import { usePropertySelection } from "../PropertyContext";
-import { propertyLabel } from "@/lib/properties/labels";
+import { areaOf, propertyLabel } from "@/lib/properties/labels";
 import EventCalendar, { HighDemandTag, LEVEL_CLASSES } from "./EventCalendar";
 
 const RADII = [10, 25, 50] as const;
@@ -84,7 +84,7 @@ export default function EventFinder() {
   }, [typed]);
 
   const property = properties.find((p) => p.id === propertyId);
-  const locationText = mode === "property" ? (property ? property.address || property.name : null) : debouncedTyped;
+  const locationText = mode === "property" ? (property ? property.address || areaOf(property) || property.name : null) : debouncedTyped;
 
   useEffect(() => {
     if (locationText === null) return;

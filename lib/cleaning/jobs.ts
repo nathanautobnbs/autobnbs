@@ -54,6 +54,7 @@ export const propertyTimes = (p: SchedulerProperty) => ({
   checkoutTime: p.checkoutTime,
   checkinTime: p.checkinTime,
   durationMinutes: p.cleanDurationMinutes,
+  timeZone: p.timeZone,
 });
 
 export function toCleaningJob(row: JobRow, property: SchedulerProperty): CleaningJob {

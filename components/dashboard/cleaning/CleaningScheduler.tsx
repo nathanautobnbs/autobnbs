@@ -23,6 +23,7 @@ import { useUnreadMessages } from "./UnreadMessages";
 import { sectionHeading } from "./ui";
 import { usePropertySelection } from "../PropertyContext";
 import { dashboardPath } from "@/lib/dashboardPath";
+import { noticeStillApplies } from "@/lib/cleaning/syncHealth";
 import UsageBadge, { useUsage } from "../usage/UsageBadge";
 
 // What the side panel shows, if it's open.
@@ -225,7 +226,10 @@ export default function CleaningScheduler({ keepProperty }: { keepProperty?: Rea
     [data, jobs, shownProperties]
   );
   const notices = useMemo(
-    () => (data?.notices ?? []).filter((n) => !n.propertyId || shownIds.has(n.propertyId)),
+    () =>
+      (data?.notices ?? []).filter(
+        (n) => (!n.propertyId || shownIds.has(n.propertyId)) && noticeStillApplies(n, data?.properties ?? [])
+      ),
     [data, shownIds]
   );
 
@@ -325,6 +329,19 @@ export default function CleaningScheduler({ keepProperty }: { keepProperty?: Rea
   // Alerts (most urgent first), then notices from calendar syncs and email
   // bounces, which stay until dismissed.
   const attention: AttentionItem[] = [
+    // A failing calendar first: new bookings get no cleans until it's fixed.
+    ...notices
+      .filter((n) => n.kind === "sync_failing")
+      .map(
+        (n): AttentionItem => ({
+          key: `notice:${n.id}`,
+          tone: "danger",
+          message: n.message,
+          action: n.propertyId
+            ? { label: "Fix it", run: () => window.location.assign(dashboardPath(`/dashboard/properties/${n.propertyId}`)) }
+            : undefined,
+        })
+      ),
     ...alerts.map((a): AttentionItem => {
       const job = a.jobKey ? jobs.find((j) => j.id === a.jobKey) : undefined;
       const backupId = job && data.properties.find((p) => p.id === job.propertyId)?.backupCleanerId;
@@ -340,7 +357,7 @@ export default function CleaningScheduler({ keepProperty }: { keepProperty?: Rea
                 : null;
       return { key: a.key, tone: a.severity, message: a.message, action: label ? { label, run: () => actOnAlert(a) } : undefined };
     }),
-    ...notices.map((n): AttentionItem => {
+    ...notices.filter((n) => n.kind !== "sync_failing").map((n): AttentionItem => {
       const job = n.jobKey ? jobs.find((j) => j.id === n.jobKey) : undefined;
       return {
         key: `notice:${n.id}`,

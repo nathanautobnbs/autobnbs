@@ -45,9 +45,15 @@ export async function notifyAdminsOfDeletedAccount(host: { id: string; name: str
   await emailAdmins(host, { kind: "deleted" }, links);
 }
 
+// The host disconnected one property (its Guest replies section). Replies
+// already stopped; admins are told to leave the co-host role and unlink it.
+export async function notifyAdminsOfDisconnect(host: { id: string; name: string; email: string }, link: store.LinkRow): Promise<void> {
+  await emailAdmins(host, { kind: "disconnected" }, [link]);
+}
+
 async function emailAdmins(
   host: { id: string; name: string; email: string },
-  reason: { kind: "ended"; status: string } | { kind: "deleted" },
+  reason: { kind: "ended"; status: string } | { kind: "deleted" } | { kind: "disconnected" },
   links: store.LinkRow[]
 ): Promise<void> {
   const to = adminEmails();
@@ -71,18 +77,24 @@ async function emailAdmins(
     .join("");
   const deleted = reason.kind === "deleted";
   // A deleted account's links are gone, so there's nothing left to unlink here.
-  const whatHtml = deleted ? "account has been <strong>deleted</strong>" : `subscription is now <strong>${escapeHtml(reason.status)}</strong>`;
-  const whatText = deleted ? "account has been deleted" : `subscription is now ${reason.status}`;
+  const whatHtml =
+    reason.kind === "deleted"
+      ? "account has been <strong>deleted</strong>"
+      : reason.kind === "disconnected"
+        ? "guest replies were <strong>disconnected</strong> by the host"
+        : `subscription is now <strong>${escapeHtml(reason.status)}</strong>`;
+  const whatText =
+    reason.kind === "deleted" ? "account has been deleted" : reason.kind === "disconnected" ? "guest replies were disconnected by the host" : `subscription is now ${reason.status}`;
   const them = links.length === 1 ? "it" : "them";
 
   await sendEmail({
-    kind: deleted ? "admin.unlink_deleted" : "admin.unlink_ended",
+    kind: deleted ? "admin.unlink_deleted" : reason.kind === "disconnected" ? "admin.unlink_disconnected" : "admin.unlink_ended",
     audience: "admin",
     // A deleted account's id is gone by the time this is logged.
     userId: null,
     category: "essential",
     to,
-    subject: `Remove co-host: ${host.email}'s ${deleted ? "account was deleted" : "subscription ended"}`,
+    subject: `Remove co-host: ${host.email}'s ${deleted ? "account was deleted" : reason.kind === "disconnected" ? "property was disconnected" : "subscription ended"}`,
     html: `<p>${escapeHtml(who)}'s Host Tools ${whatHtml}.</p>
 <p>AI Guest Replies has stopped for ${links.length === 1 ? "this property" : "these properties"}. Please remove us as co-host on Airbnb${deleted ? "" : `, then unlink ${them}`}:</p>
 <ul>${list}</ul>

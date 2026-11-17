@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { cleaningRepository } from "@/lib/cleaning/repository";
 import { cleaningAlerts } from "@/lib/cleaning/jobs";
+import { noticeStillApplies } from "@/lib/cleaning/syncHealth";
 import { addDays, formatDate, formatTime, todayISO } from "@/lib/cleaning/dates";
 import type { CleaningData, CleaningJob } from "@/lib/cleaning/types";
 import { usageRepository, type MetricUsage, type UsageMetric } from "@/lib/billing/usage";
@@ -245,11 +246,18 @@ function NeedsAttention({
       });
     }
     if (data) {
+      // A failing calendar first: new bookings get no cleans until it's fixed.
+      for (const n of data.notices) {
+        if (n.kind === "sync_failing" && noticeStillApplies(n, data.properties) && inScope(n.propertyId)) {
+          list.push({ key: `notice:${n.id}`, message: n.message, tool: "cleaning", action: "Open", danger: true });
+        }
+      }
       const alerts = cleaningAlerts({ jobs: data.jobs, properties: data.properties, cleaners: data.cleaners, bookings: data.bookings });
       for (const a of [...alerts.filter((x) => x.severity === "danger"), ...alerts.filter((x) => x.severity !== "danger")]) {
         if (inScope(a.propertyId)) list.push({ key: a.key, message: a.message, tool: "cleaning", action: "Sort it out", danger: a.severity === "danger" });
       }
       for (const n of data.notices) {
+        if (n.kind === "sync_failing" || !noticeStillApplies(n, data.properties)) continue;
         if (inScope(n.propertyId)) list.push({ key: `notice:${n.id}`, message: n.message, tool: "cleaning", action: "Open", danger: false });
       }
     }

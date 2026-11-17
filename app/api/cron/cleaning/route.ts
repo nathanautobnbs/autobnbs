@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { siteUrl } from "@/lib/cleaning/http";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { runHost } from "@/lib/cleaning/server/engine";
-import { subscribedHostIds } from "@/lib/cleaning/server/store";
+import { pruneSyncLog, subscribedHostIds } from "@/lib/cleaning/server/store";
+import { SYNC_LOG_DAYS } from "@/lib/cleaning/syncHealth";
 import { isCronRequest } from "@/lib/cron";
 import { sendEmailChangeNotices } from "@/lib/email/notices";
 import { kickWorker, stalledJobIds } from "@/lib/walkthrough/jobs";
@@ -44,6 +45,8 @@ export async function GET(req: NextRequest) {
       }
     })
   );
+  // The calendar sync log keeps 30 days.
+  await pruneSyncLog(SYNC_LOG_DAYS).catch((err) => console.error("Cleaning cron: pruning the sync log failed:", err));
   // Also restarts the worker for any walkthrough video that has stalled
   // (lib/walkthrough/jobs.ts), so it still finishes and the host is emailed.
   const walkthroughs = await stalledJobIds().catch((err) => {

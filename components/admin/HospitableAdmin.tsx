@@ -129,7 +129,7 @@ export default function HospitableAdmin() {
                   </p>
                   <p className="text-xs text-gray-600">
                     {u.hostEmail || "Unknown host"}
-                    {u.hostName ? ` (${u.hostName})` : ""} · {u.status}
+                    {u.hostName ? ` (${u.hostName})` : ""} · {u.reason === "host" ? "disconnected by the host" : u.status}
                     {u.since ? ` since ${new Date(u.since).toLocaleDateString("en-NZ")}` : ""}
                   </p>
                 </div>

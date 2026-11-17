@@ -100,6 +100,14 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 11. [ ] `supabase/walkthrough_clips.sql`: the Walkthrough Builder's one-clip-per-photo videos (`walkthrough_jobs.clips`, `lease_until`, `notified_at`, `error`). Run after `usage.sql` and `property_profiles.sql`. Already run on production (10 November 2026).
 12. [ ] `supabase/emails.sql`: customer emails (`email_log`: the send-once record and bounces; `profiles.email_settings`; `email_changes` and the updated email-change trigger, for "Your email was changed"; the AI Guest Replies `safety` and `lockout` flag reasons). Run after `accounts.sql` and `guest_replies.sql`. Already run on production (16 November 2026).
 13. [ ] `supabase/activity.sql`: the dashboard activity feed (the bell, the Activity page and Recent activity on the Overview): the `activity` table (hosts read their own rows and can only mark them read) and the trigger that records properties added and removed. Run after `accounts.sql`. Already run on production (16 November 2026).
+14. [ ] `supabase/sync_health.sql`: integrations and data. Adds `properties.time_zone` (default Pacific/Auckland), the calendar sync health columns (`sync_fail_count`, `sync_alerted_at`), the 30-day `calendar_syncs` log (hosts read their own rows) and `hospitable_links.needs_unlink_reason` (a host's own Disconnect isn't undone by a subscription change). Run after `cleaning_reliability.sql` and `guest_replies.sql`. Already run on production (17 November 2026).
+
+### Backups
+
+- [ ] The project is on the **Free plan, which has no backups** (Database > Backups:
+      "Free Plan does not include project backups"). Upgrade to Pro on launch day
+      for daily backups kept 7 days; add Point in Time Recovery if you want restores
+      to any moment.
 
 If you ever re-run `cleaning_responses.sql` or `cleaning_messages.sql`, run
 `accounts.sql` again afterwards. Otherwise hosts lose access to their cleaners'

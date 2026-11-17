@@ -18,6 +18,7 @@ import {
   Route,
   Sparkles,
   Trash2,
+  Unplug,
   type LucideIcon,
 } from "lucide-react";
 import { cleaningRepository } from "@/lib/cleaning/repository";
@@ -40,6 +41,8 @@ import { CleaningSettings, syncedAgo } from "../cleaning/PropertySettings";
 import { sectionHeading, smallButton } from "../cleaning/ui";
 import { FittedVideo } from "../FittedVideo";
 import PropertyForm from "./PropertyForm";
+import { CoHostSteps } from "../guests/ConnectionsPanel";
+import { FRESH_LINK_STEPS, showsSyncFailed } from "@/lib/cleaning/syncHealth";
 import { StatusDot, calendarStatus, guestStatus, type Status } from "./status";
 
 // /dashboard/properties/<id>: everything about one property. Its details,
@@ -166,7 +169,9 @@ export default function PropertyProfile({
   const unanswered = (snapshot?.unanswered ?? []).filter((q) => q.propertyId === id);
   const ai = settings[id];
   const syncing = sync.status === "syncing";
-  const syncError = sync.status === "error" ? sync.error : sync.status === "idle" && !syncing ? property.lastSyncError : null;
+  // The server's flag (cleared by a good sync, which refreshes the property).
+  const failing = showsSyncFailed(property) && !syncing;
+  const syncError = sync.status === "error" ? sync.error : failing ? property.lastSyncError : null;
 
   const cleaner = cleans.status === "done" ? cleans.data.cleaners.find((c) => c.id === property.defaultCleanerId) : undefined;
   const statusLines: Status[] = [
@@ -268,6 +273,20 @@ export default function PropertyProfile({
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
         <Card title="Details" icon={Pencil} id="details">
+          {failing && (
+            <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+              <p className="font-semibold flex items-center gap-1.5">
+                <AlertTriangle size={15} className="shrink-0" /> Calendar sync failed
+              </p>
+              {property.lastSyncError && <p className="mt-1">{property.lastSyncError}</p>}
+              <p className="mt-2">New bookings won&apos;t get cleans until it&apos;s fixed. To get a fresh link:</p>
+              <ol className="mt-1 list-decimal pl-5 space-y-0.5">
+                {FRESH_LINK_STEPS.map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
+              </ol>
+            </div>
+          )}
           <PropertyForm key={id} property={property} onSave={save} onSync={(p) => runSync(p)} />
         </Card>
 
@@ -407,7 +426,11 @@ export default function PropertyProfile({
                   )}
                 </ul>
               )}
-              {!connected && <LinkButton onClick={() => onOpenTool("guests")}>How to connect</LinkButton>}
+              <GuestConnection
+                propertyId={id}
+                status={snapshot.connections[id] ?? "not_connected"}
+                onOpenGuests={() => onOpenTool("guests")}
+              />
             </div>
           )}
         </Card>
@@ -527,6 +550,99 @@ export default function PropertyProfile({
       </div>
 
       <DangerZone property={property} onDeleted={onDeleted} />
+    </div>
+  );
+}
+
+// Disconnect (AI replies stop now; we're told to leave the co-host role) or,
+// once disconnected or never connected, the co-host steps to connect.
+function GuestConnection({
+  propertyId,
+  status,
+  onOpenGuests,
+}: {
+  propertyId: string;
+  status: "connected" | "not_connected" | "disconnected";
+  onOpenGuests: () => void;
+}) {
+  const { refresh } = useGuestReplies();
+  const [confirming, setConfirming] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showSteps, setShowSteps] = useState(false);
+
+  const disconnect = async () => {
+    setWorking(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/guest-replies/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ propertyId }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error || "Couldn't disconnect. Please try again.");
+      setConfirming(false);
+      await refresh().catch(() => {});
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't disconnect. Please try again.");
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  if (status === "connected") {
+    return (
+      <div className="border-t border-gray-100 pt-3">
+        {confirming ? (
+          <div className="space-y-2">
+            <p className="text-sm text-gray-700">
+              The AI stops replying to guests for this property straight away, and we&apos;ll remove our co-host access on
+              Airbnb. You can reconnect any time.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={disconnect}
+                disabled={working}
+                className={`${smallButton} min-h-10 px-4 bg-red-600 text-white hover:bg-red-700`}
+              >
+                {working && <Loader2 size={13} className="animate-spin" />} Yes, disconnect
+              </button>
+              <button type="button" onClick={() => setConfirming(false)} className={`${smallButton} min-h-10 px-4 text-gray-700 hover:bg-gray-100`}>
+                Keep it connected
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setConfirming(true)} className={`${smallButton} min-h-10 px-3 -ml-3 text-red-700 hover:bg-red-50`}>
+            <Unplug size={13} /> Disconnect guest replies
+          </button>
+        )}
+        {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="border-t border-gray-100 pt-3 space-y-3">
+      {status === "disconnected" && (
+        <p className="text-sm text-gray-700">
+          Disconnected: the AI isn&apos;t replying to guests here. We&apos;re removing our co-host access on Airbnb.
+        </p>
+      )}
+      {showSteps ? (
+        <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+          <CoHostSteps />
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <LinkButton onClick={() => setShowSteps(true)}>{status === "disconnected" ? "Reconnect" : "How to connect"}</LinkButton>
+          <button type="button" onClick={onOpenGuests} className="text-xs font-semibold text-gray-600 hover:text-gray-900 hover:underline min-h-9">
+            AI Guest Replies →
+          </button>
+        </div>
+      )}
     </div>
   );
 }

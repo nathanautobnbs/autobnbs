@@ -50,9 +50,14 @@ export function zonedMs(date: ISODate, time: string, tz = TIME_ZONE): number {
   return ms;
 }
 
-// Today's date in New Zealand (the server runs in UTC).
+// Today's date in a time zone (never the server's own: Vercel runs in UTC).
+export function todayIn(tz: string, now = Date.now()): ISODate {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(now));
+}
+
+// Today's date in New Zealand.
 export function nzToday(now = Date.now()): ISODate {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(new Date(now));
+  return todayIn(TIME_ZONE, now);
 }
 
 // "14:30" + 90 minutes -> { date, time } (may run past midnight).
@@ -69,6 +74,8 @@ export type PropertyTimes = {
   checkoutTime: string;
   checkinTime: string;
   durationMinutes: number;
+  // The property's time zone; New Zealand when not given.
+  timeZone?: string;
 };
 
 export type JobTimes = {
@@ -93,9 +100,10 @@ export function jobTimes(
   const startTime = job.startTime ?? property.checkoutTime;
   const durationMinutes = job.durationMinutes ?? property.durationMinutes;
   const end = addMinutes(job.date, startTime, durationMinutes);
-  const startMs = zonedMs(job.date, startTime);
+  const tz = property.timeZone || TIME_ZONE;
+  const startMs = zonedMs(job.date, startTime, tz);
   const endMs = startMs + durationMinutes * MINUTE_MS;
-  const mustBeDoneByMs = job.nextCheckIn ? zonedMs(job.nextCheckIn, property.checkinTime) : null;
+  const mustBeDoneByMs = job.nextCheckIn ? zonedMs(job.nextCheckIn, property.checkinTime, tz) : null;
   return {
     startTime,
     durationMinutes,

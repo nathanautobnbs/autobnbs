@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { formatDate, formatTime } from "@/lib/cleaning/dates";
 import { LinkSecretMissingError, verifyResponseToken, type VerifyResult } from "@/lib/cleaning/responseToken";
+import { CLOSED_TEXT, publicJobState, type PublicJobState } from "@/lib/cleaning/publicJob";
 import RespondForm from "./RespondForm";
 
 export const metadata: Metadata = {
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
 // token in the link is the proof. Opening the page sends nothing — the
 // cleaner has to press the button, because email scanners and link
 // previews open links on their own.
-export default function RespondPage({ searchParams }: { searchParams: { t?: string } }) {
+export default async function RespondPage({ searchParams }: { searchParams: { t?: string } }) {
   let result: VerifyResult | "unavailable";
   try {
     result = verifyResponseToken(searchParams.t ?? "");
@@ -24,6 +25,28 @@ export default function RespondPage({ searchParams }: { searchParams: { t?: stri
   } catch (err) {
     if (!(err instanceof LinkSecretMissingError)) throw err;
     result = "unavailable";
+  }
+  // A cancelled, finished or past clean shows nothing about it (lib/cleaning/publicJob.ts).
+  let state: PublicJobState = "open";
+  if (result !== "unavailable" && result.ok) {
+    try {
+      state = await publicJobState(result.payload.jobId);
+    } catch (err) {
+      console.error("Respond page: checking the clean failed:", err);
+      result = "unavailable";
+    }
+  }
+  if (state !== "open") {
+    return (
+      <section className="pt-28 lg:pt-32 pb-16 bg-navy-800 min-h-screen">
+        <div className="max-w-lg mx-auto px-4 sm:px-6">
+          <div className="glass-card rounded-2xl p-8 text-center">
+            <h1 className="font-display font-bold text-2xl text-gray-900 mb-2">{CLOSED_TEXT[state].title}</h1>
+            <p className="text-gray-600 text-sm">{CLOSED_TEXT[state].body}</p>
+          </div>
+        </div>
+      </section>
+    );
   }
 
   return (

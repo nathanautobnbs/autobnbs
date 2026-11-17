@@ -19,10 +19,13 @@ export type PropertyRow = {
   booking_mode?: string | null;
   confirm_within_hours?: number | null;
   last_sync_error?: string | null;
+  time_zone?: string | null;
+  sync_fail_count?: number | null;
+  sync_alerted_at?: string | null;
 };
 
 export const PROPERTY_COLUMNS =
-  "id,name,ical_url,address,notes,area,property_type,default_cleaner_id,last_synced_at,checkout_time,checkin_time,clean_duration_minutes,backup_cleaner_id,booking_mode,confirm_within_hours,last_sync_error";
+  "id,name,ical_url,address,notes,area,property_type,default_cleaner_id,last_synced_at,checkout_time,checkin_time,clean_duration_minutes,backup_cleaner_id,booking_mode,confirm_within_hours,last_sync_error,time_zone,sync_fail_count,sync_alerted_at";
 
 // Before supabase/cleaning_reliability.sql is run, the newer columns don't
 // exist; the dashboard falls back to these.
@@ -45,4 +48,7 @@ export const toProperty = (p: PropertyRow): SchedulerProperty => ({
   bookingMode: p.booking_mode === "automatic" ? "automatic" : "manual",
   confirmWithinHours: p.confirm_within_hours ?? DEFAULT_PROPERTY_SETTINGS.confirmWithinHours,
   lastSyncError: p.last_sync_error ?? null,
+  timeZone: p.time_zone || DEFAULT_PROPERTY_SETTINGS.timeZone,
+  syncFailCount: p.sync_fail_count ?? 0,
+  syncAlertedAt: p.sync_alerted_at ?? null,
 });

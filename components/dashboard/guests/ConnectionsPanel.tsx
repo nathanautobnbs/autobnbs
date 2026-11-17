@@ -65,7 +65,7 @@ export default function ConnectionsPanel({ onOpenHouseInfo }: { onOpenHouseInfo:
                     }`}
                   >
                     {connected ? <CheckCircle2 size={12} /> : <PlugZap size={12} />}
-                    {connected ? "Connected" : "Not connected"}
+                    {connected ? "Connected" : connections[p.id] === "disconnected" ? "Disconnected" : "Not connected"}
                   </span>
                 </div>
                 {thin && (
@@ -102,20 +102,27 @@ export default function ConnectionsPanel({ onOpenHouseInfo }: { onOpenHouseInfo:
         <div className="glass-card rounded-2xl p-6">
           <h3 className={sectionHeading}>Connect {notConnected.length === 1 ? notConnected[0].name : "your other properties"}</h3>
           <p className="text-gray-500 text-sm mt-0.5 mb-5">Do this once for each listing.</p>
-          <ol className="space-y-4">
-            <Step n={1} title="Add us as a co-host in Airbnb">
-              In Airbnb, open the listing, go to <strong>Co-hosts</strong> and invite <CopyEmail />.
-            </Step>
-            <Step n={2} title="Give us messaging access">
-              When choosing permissions, allow access to <strong>guest messaging</strong>.
-            </Step>
-            <Step n={3} title="We'll confirm the connection">
-              We accept the invite and check that messages come through, then the property shows as Connected here.
-            </Step>
-          </ol>
+          <CoHostSteps />
         </div>
       )}
     </div>
+  );
+}
+
+// How to connect a listing (also "Reconnect" on a property's page).
+export function CoHostSteps() {
+  return (
+    <ol className="space-y-4">
+      <Step n={1} title="Add us as a co-host in Airbnb">
+        In Airbnb, open the listing, go to <strong>Co-hosts</strong> and invite <CopyEmail />.
+      </Step>
+      <Step n={2} title="Give us messaging access">
+        When choosing permissions, allow access to <strong>guest messaging</strong>.
+      </Step>
+      <Step n={3} title="We'll confirm the connection">
+        We accept the invite and check that messages come through, then the property shows as Connected here.
+      </Step>
+    </ol>
   );
 }
 

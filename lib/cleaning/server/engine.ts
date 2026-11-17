@@ -36,14 +36,19 @@ import {
   dayPossessive,
   describeWhen,
   hostAlertDueMs,
-  nzToday,
   reminderDueMs,
+  TIME_ZONE,
+  todayIn,
 } from "../schedule";
+import { FRESH_LINK_STEPS, syncIsFailing } from "../syncHealth";
+import { calendarPlatformOf } from "../icalUrl";
 import type { Booking, Cleaner, CleaningJob, SchedulerProperty } from "../types";
 import { supabaseRest } from "../supabase";
-import { fetchBookings } from "./icalFetch";
+import { fetchBookings, ICalFetchError, type SyncErrorType } from "./icalFetch";
 import {
   claimNotice,
+  dismissNotices,
+  logSync,
   insertJob,
   jobOf,
   loadContext,
@@ -135,6 +140,7 @@ const ACTIVITY_TYPES: Record<string, ActivityType> = {
   cancelled: "cleaning.cancelled",
   moved: "cleaning.moved",
   restored: "cleaning.restored",
+  sync_failing: "cleaning.sync_failed",
 };
 
 // The host alert email (and dashboard notice when `dashboard`), once per
@@ -392,7 +398,7 @@ export async function updateJob(
 
 // ---------- Calendar sync ----------
 
-export type SyncResult = { propertyId: string; ok: boolean; error?: string; bookings?: number };
+export type SyncResult = { propertyId: string; ok: boolean; error?: string; errorType?: SyncErrorType; bookings?: number };
 
 export async function syncProperty(
   ctx: Ctx,
@@ -406,27 +412,19 @@ export async function syncProperty(
     bookings = await fetcher(p.icalUrl);
   } catch (err) {
     const error = err instanceof Error ? err.message : "Sync failed.";
-    await patchProperty(ctx.userId, p.id, { last_sync_error: error, last_sync_attempt_at: attemptAt }).catch(() => {});
-    // Tell the host once a day while it keeps failing.
-    await alertHost(
-      ctx,
-      { kind: "sync_failed", ref: `${p.id}:${nzToday(ctx.now)}`, propertyId: p.id, message: `Couldn't sync ${p.name}'s Airbnb calendar: ${error}`, dashboard: true },
-      null
-    );
-    return { propertyId: p.id, ok: false, error };
+    const type: SyncErrorType = err instanceof ICalFetchError ? err.type : "other";
+    return syncFailed(ctx, p, attemptAt, type, error);
   }
 
   const previous = ctx.bookings[p.id] ?? [];
-  const today = nzToday(ctx.now);
+  const today = todayIn(p.timeZone, ctx.now);
   const futureJobs = ctx.rows.filter((r) => r.property_id === p.id && r.status === "scheduled" && r.booking_uid && r.date >= today);
   const reserved = bookings.filter((b) => b.kind === "reserved");
   // A calendar that suddenly comes back empty is more likely an Airbnb
   // hiccup than every booking being cancelled at once: keep the cleans.
   if (reserved.filter((b) => b.end >= today).length === 0 && futureJobs.length >= 2) {
-    const error = "Airbnb's calendar came back empty, so your cleans were left as they were. If your bookings really were all cancelled, cancel the cleans yourself.";
-    await patchProperty(ctx.userId, p.id, { last_sync_error: error, last_sync_attempt_at: attemptAt }).catch(() => {});
-    await alertHost(ctx, { kind: "sync_empty", ref: `${p.id}:${today}`, propertyId: p.id, message: `${p.name}: ${error}`, dashboard: true }, null);
-    return { propertyId: p.id, ok: false, error };
+    const error = "The calendar came back empty, so your cleans were left as they were. If your bookings really were all cancelled, cancel the cleans yourself.";
+    return syncFailed(ctx, p, attemptAt, "empty", error);
   }
 
   await replaceBookings(ctx.userId, p.id, bookings);
@@ -435,14 +433,99 @@ export async function syncProperty(
   // "cancelled" alerts about bookings that were there all along.
   const firstSync = !p.lastSyncedAt && !ctx.rows.some((r) => r.property_id === p.id && r.source === "ical");
   await reconcile(ctx, p, bookings, previous, firstSync);
-  await patchProperty(ctx.userId, p.id, { last_synced_at: attemptAt, last_sync_attempt_at: attemptAt, last_sync_error: null });
+  await patchProperty(ctx.userId, p.id, {
+    last_synced_at: attemptAt,
+    last_sync_attempt_at: attemptAt,
+    last_sync_error: null,
+    sync_fail_count: 0,
+    sync_alerted_at: null,
+  });
+  await logSync(ctx.userId, { propertyId: p.id, at: attemptAt, ok: true, bookings: bookings.length }).catch((err) =>
+    console.error(`Sync log for ${p.id} failed:`, err)
+  );
+  if (p.syncAlertedAt) await syncRecovered(ctx, p, attemptAt);
   p.lastSyncedAt = attemptAt;
   p.lastSyncError = null;
+  p.syncFailCount = 0;
+  p.syncAlertedAt = null;
   return { propertyId: p.id, ok: true, bookings: bookings.length };
 }
 
+// A failed sync: logged, counted, and once it counts as failing
+// (lib/cleaning/syncHealth.ts) the host is told once.
+async function syncFailed(ctx: Ctx, p: SchedulerProperty, attemptAt: string, type: SyncErrorType, error: string): Promise<SyncResult> {
+  p.syncFailCount += 1;
+  p.lastSyncError = error;
+  await patchProperty(ctx.userId, p.id, { last_sync_error: error, last_sync_attempt_at: attemptAt, sync_fail_count: p.syncFailCount }).catch(() => {});
+  await logSync(ctx.userId, { propertyId: p.id, at: attemptAt, ok: false, errorType: type, error }).catch((err) =>
+    console.error(`Sync log for ${p.id} failed:`, err)
+  );
+  if (!p.syncAlertedAt && syncIsFailing(p, ctx.now)) {
+    p.syncAlertedAt = attemptAt;
+    await patchProperty(ctx.userId, p.id, { sync_alerted_at: attemptAt }).catch(() => {});
+    const site = calendarPlatformOf(p.icalUrl) === "vrbo" ? "VRBO" : "Airbnb";
+    const why =
+      type === "link_invalid"
+        ? `${site} doesn't recognise the calendar link any more (it may have been reset).`
+        : type === "unreachable"
+          ? `${site} hasn't answered for a while.`
+          : type === "not_calendar"
+            ? "The calendar link doesn't return a calendar."
+            : error;
+    await alertHost(
+      ctx,
+      {
+        kind: "sync_failing",
+        ref: `${p.id}:${attemptAt}`,
+        propertyId: p.id,
+        message: `Calendar sync failed for ${p.name}: ${why} New bookings won't get cleans until it's fixed. Paste a fresh calendar link on the property's page.`,
+        dashboard: true,
+      },
+      {
+        tone: "danger",
+        badge: "Calendar sync failed",
+        headline: `We can't sync ${p.name}'s calendar`,
+        body: `${why} Until it's fixed, new bookings won't get cleans scheduled and changes won't reach your cleaners. Getting a fresh link from ${site} usually fixes it:`,
+        details: [
+          ["Property", p.name],
+          ["Last good sync", p.lastSyncedAt ? describeInstant(p.lastSyncedAt) : "Never"],
+          ...FRESH_LINK_STEPS.map((s, i): [string, string] => [`Step ${i + 1}`, s]),
+        ],
+        buttons: [{ label: "Open the property", url: `${ctx.siteUrl}/dashboard/properties/${p.id}` }],
+      }
+    );
+  }
+  return { propertyId: p.id, ok: false, error, errorType: type };
+}
+
+// Syncing works again: the "failed" notice goes, and the feed says so.
+async function syncRecovered(ctx: Ctx, p: SchedulerProperty, at: string): Promise<void> {
+  await dismissNotices(ctx.userId, p.id, "sync_failing").catch(() => {});
+  await recordActivity({
+    userId: ctx.userId,
+    propertyId: p.id,
+    type: "cleaning.sync_fixed",
+    title: `Calendar sync for ${p.name} is working again`,
+    link: toolLink("cleaning", p.id),
+    key: `cleaning.sync_fixed:${p.id}:${at}`,
+  });
+}
+
+// "Tue 17 Nov 2026, 9:05 pm" in New Zealand, for emails.
+const describeInstant = (iso: string) =>
+  new Intl.DateTimeFormat("en-NZ", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: TIME_ZONE }).format(new Date(iso));
+
+// A property whose link was removed: nothing to sync, so nothing is failing.
+async function clearSyncHealth(ctx: Ctx, p: SchedulerProperty): Promise<void> {
+  if (!p.syncFailCount && !p.syncAlertedAt) return;
+  await patchProperty(ctx.userId, p.id, { sync_fail_count: 0, sync_alerted_at: null, last_sync_error: null }).catch(() => {});
+  await dismissNotices(ctx.userId, p.id, "sync_failing").catch(() => {});
+  p.syncFailCount = 0;
+  p.syncAlertedAt = null;
+}
+
 async function reconcile(ctx: Ctx, p: SchedulerProperty, bookings: Booking[], previous: Booking[], firstSync: boolean) {
-  const today = nzToday(ctx.now);
+  const today = todayIn(p.timeZone, ctx.now);
   const reserved = bookings.filter((b) => b.kind === "reserved").sort((a, b) => a.end.localeCompare(b.end));
   const rowsHere = () => ctx.rows.filter((r) => r.property_id === p.id);
   const liveOn = (date: string) => rowsHere().find((r) => r.status === "scheduled" && r.date === date);
@@ -867,7 +950,10 @@ export async function runHost(
   const syncs: SyncResult[] = [];
   for (const p of ctx.properties) {
     if (opts.propertyIds && !opts.propertyIds.includes(p.id)) continue;
-    if (!p.icalUrl) continue;
+    if (!p.icalUrl) {
+      await clearSyncHealth(ctx, p);
+      continue;
+    }
     syncs.push(await syncProperty(ctx, p, opts.fetcher).catch((err) => ({ propertyId: p.id, ok: false, error: String(err) })));
   }
   await processJobs(ctx);

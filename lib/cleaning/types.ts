@@ -31,6 +31,12 @@ export type SchedulerProperty = {
   // How long a cleaner has to confirm before they're reminded.
   confirmWithinHours: number;
   lastSyncError: string | null;
+  // IANA time zone for clean times and "today" (supabase/sync_health.sql).
+  timeZone: string;
+  // Calendar sync failures in a row, and when the host was told it's
+  // failing (null while it works). See lib/cleaning/syncHealth.ts.
+  syncFailCount: number;
+  syncAlertedAt: string | null;
 };
 
 // The cleaning settings with their defaults, for properties saved before
@@ -43,6 +49,9 @@ export const DEFAULT_PROPERTY_SETTINGS = {
   bookingMode: "manual",
   confirmWithinHours: 12,
   lastSyncError: null,
+  timeZone: "Pacific/Auckland",
+  syncFailCount: 0,
+  syncAlertedAt: null,
 } as const satisfies Partial<SchedulerProperty>;
 
 export type Cleaner = {

@@ -16,10 +16,12 @@ function fromUTC(ms: number): ISODate {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
-// The host's local "today", not UTC's.
-export function todayISO(): ISODate {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+// Every host is in New Zealand (properties.time_zone): "today" there,
+// never the browser's or the server's own time zone (Vercel runs in UTC).
+const NZ = "Pacific/Auckland";
+
+export function todayISO(now: Date | number = Date.now()): ISODate {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: NZ }).format(new Date(now));
 }
 
 export function addDays(iso: ISODate, days: number): ISODate {
@@ -49,11 +51,19 @@ export function formatDate(iso: ISODate): string {
   return `${WEEKDAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-// A timestamp in the viewer's local time, e.g. "Sat 17 Oct 2026, 9:05 am"
+// A timestamp in New Zealand time, e.g. "Sat 17 Oct 2026, 9:05 am"
 export function formatDateTime(timestamp: string | number | Date): string {
-  const d = new Date(timestamp);
-  const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  return `${formatDate(day)}, ${formatTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`)}`;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: NZ,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).formatToParts(new Date(timestamp));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
+  return `${formatDate(`${get("year")}-${get("month")}-${get("day")}`)}, ${formatTime(`${get("hour")}:${get("minute")}`)}`;
 }
 
 // e.g. "October 2026" (month is 0-based)

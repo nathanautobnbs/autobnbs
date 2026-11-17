@@ -4,6 +4,7 @@ import { AlertCircle, Loader2, LogIn, LogOut, MessageCircle, Plus, RefreshCw } f
 import type { Booking, Cleaner, CleaningJob, SchedulerProperty, UnreadSummary } from "@/lib/cleaning/types";
 import { formatTime } from "@/lib/cleaning/dates";
 import { areaOf } from "@/lib/properties/labels";
+import { showsSyncFailed } from "@/lib/cleaning/syncHealth";
 import CoverPhoto from "../properties/CoverPhoto";
 import { TONE_CLASS, TONE_DOT, jobStatus, type Tone } from "./JobDetails";
 import { syncedAgo, type SyncState } from "./PropertySettings";
@@ -65,7 +66,10 @@ export function PropertyWeek({
   const cleaner = property.defaultCleanerId ? cleaners[property.defaultCleanerId] : undefined;
   const backup = property.backupCleanerId ? cleaners[property.backupCleanerId] : undefined;
   const syncing = sync?.status === "syncing";
-  const syncError = sync?.status === "error" ? sync.error : sync?.status !== "idle" ? property.lastSyncError : null;
+  // A "Sync now" that just failed says why straight away; otherwise only a
+  // sync that has really failed (lib/cleaning/syncHealth.ts) shows.
+  const failing = showsSyncFailed(property) && !syncing;
+  const syncError = sync?.status === "error" ? sync.error : failing ? property.lastSyncError : null;
   const area = areaOf(property);
   const chipProps = { cleaners, unread, conflicts, doubleBooked, onOpen: onOpenJob };
   const canAdd = (date: string) => date >= today;
@@ -131,9 +135,14 @@ export function PropertyWeek({
               </>
             )}
           </div>
-          {syncError && (
+          {(failing || syncError) && (
             <p className="mt-1 flex items-start gap-1 text-xs text-red-700">
-              <AlertCircle size={12} className="shrink-0 mt-px" /> {syncError}
+              <AlertCircle size={12} className="shrink-0 mt-px" />
+              <span>
+                {failing && <strong className="font-semibold">Calendar sync failed. </strong>}
+                {syncError}
+                {failing && " Paste a fresh calendar link on the property's page."}
+              </span>
             </p>
           )}
         </div>
