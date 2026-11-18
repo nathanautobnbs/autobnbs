@@ -180,8 +180,9 @@ export function accessEndedEmail(p: Profile, status: SubscriptionStatus, siteUrl
     : { label: "Subscribe again", url: `${siteUrl}/subscribe` };
   const after = [
     unpaid
-      ? "Update your card and we'll take the overdue payment, and everything picks up where you left off."
-      : "Subscribe again any time and everything picks up where you left off.",
+      ? "Update your card within 30 days and we'll take the overdue payment, and everything picks up where you left off."
+      : "Subscribe again within 30 days and everything picks up where you left off.",
+    KEPT_30_DAYS,
   ];
   return {
     subject: "Your Host Tools access has ended",
@@ -191,6 +192,10 @@ export function accessEndedEmail(p: Profile, status: SubscriptionStatus, siteUrl
 }
 
 const billingPath = "/dashboard?section=billing";
+
+// How long an ended account's data is kept (lib/retention.ts, Privacy Policy).
+const KEPT_30_DAYS =
+  "We keep your account and data for 30 days in case you come back, then delete them for good. (Billing records stay with Stripe for 7 years, as tax law requires.)";
 
 // The founding member price, as the cancel email words it: "$119/month".
 const perMonth = (dollars: number) =>
@@ -212,6 +217,7 @@ export function cancelScheduledEmail(
     `Your Host Tools subscription is cancelled. You'll keep access until ${ends}.`,
     ...founding,
     "Changed your mind? Resume anytime from Billing before then, and nothing changes.",
+    `After ${ends}, we keep your account and data for 30 days in case you come back, then delete them for good.`,
   ];
   const button = { label: "Go to Billing", url: `${siteUrl}${billingPath}` };
   return {
@@ -236,12 +242,13 @@ export function resumedEmail(p: Profile, nextBilling: string | null, siteUrl: st
   };
 }
 
-// The end of a subscription the host cancelled. "12 months" matches the
-// Privacy Policy (app/privacy, "How long we keep it").
+// The end of a subscription the host cancelled. "30 days" matches the
+// Privacy Policy and lib/retention.ts.
 export function cancelledEndedEmail(p: Profile, siteUrl: string): Email {
   const lines = [
     "Your Host Tools access has ended. Thanks for using Host Tools.",
-    "Your account and property details are kept for 12 months in case you come back. Subscribe again any time in that window and everything picks up where you left off.",
+    "Subscribe again within 30 days and everything picks up where you left off.",
+    KEPT_30_DAYS,
   ];
   const button = { label: "Subscribe again", url: `${siteUrl}/subscribe` };
   return {

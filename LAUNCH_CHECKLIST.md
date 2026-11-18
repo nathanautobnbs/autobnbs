@@ -102,6 +102,23 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 13. [ ] `supabase/activity.sql`: the dashboard activity feed (the bell, the Activity page and Recent activity on the Overview): the `activity` table (hosts read their own rows and can only mark them read) and the trigger that records properties added and removed. Run after `accounts.sql`. Already run on production (16 November 2026).
 14. [ ] `supabase/sync_health.sql`: integrations and data. Adds `properties.time_zone` (default Pacific/Auckland), the calendar sync health columns (`sync_fail_count`, `sync_alerted_at`), the 30-day `calendar_syncs` log (hosts read their own rows) and `hospitable_links.needs_unlink_reason` (a host's own Disconnect isn't undone by a subscription change). Run after `cleaning_reliability.sql` and `guest_replies.sql`. Already run on production (17 November 2026).
 
+15. [ ] `supabase/security.sql`: `profiles.access_ended_at` (an account is deleted 30 days after its access ends; see `lib/retention.ts`) and a rule on every table and on stored files that a host with two-step verification on must have entered their code. Run last; run again after adding any table. Already run on production (18 November 2026).
+
+### Security settings in Supabase (Authentication)
+
+- [ ] **Sign In / Providers > Email > Minimum password length: 10** (it's 6). The
+      app asks for 10, but sign up and reset go straight to Supabase.
+- [ ] **Attack Protection > Enable CAPTCHA protection**: Turnstile, with the same
+      `TURNSTILE_SECRET_KEY`. Only **after** the Turnstile code is deployed (log in,
+      sign up and forgot password send the token), or everyone's login fails. Add
+      `localhost` and `127.0.0.1` to the Turnstile widget's hostnames in Cloudflare
+      first if you use the dev server against production.
+- [ ] Attack Protection > Prevent use of leaked passwords (needs Pro).
+- [x] Multi-Factor > TOTP enabled, AAL1 sessions limited to 15 minutes (already on).
+- Current auth rate limits (17 November 2026): emails 30/hour; sign-ups and
+  sign-ins 30 per 5 minutes per IP; token refreshes 150 per 5 minutes per IP;
+  OTP/magic link verifications 30 per 5 minutes per IP.
+
 ### Backups
 
 - [ ] The project is on the **Free plan, which has no backups** (Database > Backups:

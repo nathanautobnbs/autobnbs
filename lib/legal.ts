@@ -9,6 +9,8 @@ export const COMPANY = {
   nzbn: "9429053690036",
   email: "contact@autobnbs.com",
   location: "Christchurch, New Zealand",
+  // Named in the Privacy Policy (Privacy Act 2020 s 201).
+  privacyOfficer: "Nathan",
 } as const;
 
 // The Airbnb account hosts invite as a co-host for AI Guest Replies. Shown
@@ -18,9 +20,10 @@ export const CO_HOST_EMAIL = "autobnbshosttools@gmail.com";
 // Shown as "21 October 2026".
 export const LEGAL_LAST_UPDATED = "2026-10-21";
 
-// The Privacy Policy changed on its own (support requests). A policy
-// update like this one doesn't change TERMS_VERSION, so nobody re-accepts.
-export const PRIVACY_LAST_UPDATED = "2026-11-08";
+// The Privacy Policy changed on its own (Privacy Officer, every provider and
+// where it holds data, retention periods, two-step verification). A policy
+// update like this doesn't change TERMS_VERSION, so nobody re-accepts.
+export const PRIVACY_LAST_UPDATED = "2026-11-18";
 
 // The Terms of Service changed on their own (photo accuracy wording in
 // section 11: a clarification, so TERMS_VERSION stays the same).

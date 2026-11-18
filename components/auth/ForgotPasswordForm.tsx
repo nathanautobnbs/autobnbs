@@ -1,17 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, MailCheck } from "lucide-react";
 import { browserSupabase } from "@/lib/supabase/browser";
 import { authCallbackUrl } from "@/lib/supabase/redirects";
 import { inputClass, labelClass, spinner, submitClass } from "./styles";
+import TurnstileWidget, { useTurnstileRequired, type TurnstileHandle } from "../TurnstileWidget";
 
 export default function ForgotPasswordForm({ initialError = "" }: { initialError?: string }) {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(initialError);
   const [sent, setSent] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const turnstile = useRef<TurnstileHandle>(null);
+  const captchaRequired = useTurnstileRequired();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,8 +24,10 @@ export default function ForgotPasswordForm({ initialError = "" }: { initialError
     try {
       const { error } = await browserSupabase().auth.resetPasswordForEmail(email.trim(), {
         redirectTo: authCallbackUrl("/reset-password"),
+        captchaToken: captchaToken || undefined,
       });
-      if (error) throw error;
+      turnstile.current?.reset();
+      if (error) throw error.code === "captcha_failed" ? new Error("The bot check didn't go through. Please try again.") : error;
       setSent(true);
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : "Couldn't send the email. Please try again.");
@@ -72,7 +78,9 @@ export default function ForgotPasswordForm({ initialError = "" }: { initialError
         </p>
       )}
 
-      <button type="submit" disabled={loading} className={submitClass}>
+      <TurnstileWidget ref={turnstile} onToken={setCaptchaToken} className="mb-4 flex justify-center" />
+
+      <button type="submit" disabled={loading || (captchaRequired && !captchaToken)} className={submitClass}>
         {loading ? (
           <>
             <span className={spinner} />

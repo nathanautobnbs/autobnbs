@@ -80,4 +80,9 @@ const TurnstileWidget = forwardRef<TurnstileHandle, { onToken: (token: string) =
 export default TurnstileWidget;
 
 // Whether a form has to wait for a token (there's a site key on the page).
-export const turnstileRequired = () => !!turnstileSiteKeyFromPage();
+// Read after mounting, so the server and browser render the same.
+export function useTurnstileRequired(): boolean {
+  const [required, setRequired] = useState(false);
+  useEffect(() => setRequired(!!turnstileSiteKeyFromPage()), []);
+  return required;
+}

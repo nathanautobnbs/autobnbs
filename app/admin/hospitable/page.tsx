@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import HospitableAdmin from "@/components/admin/HospitableAdmin";
-import { isAdmin } from "@/lib/admin";
+import { ADMIN_2FA_SETUP_PATH, adminAccess, isAdmin } from "@/lib/admin";
 import { getSignedInUser } from "@/lib/supabase/server";
 
 // Non-admins get the site's default title, as on any page that doesn't exist.
@@ -14,7 +14,10 @@ export async function generateMetadata(): Promise<Metadata> {
 // Admin only (ADMIN_EMAILS): link each Hospitable property to the host who
 // owns it. Anyone else gets a 404.
 export default async function HospitableAdminPage() {
-  if (!isAdmin(await getSignedInUser())) notFound();
+  // Admins must use two-step verification: set it up first.
+  const access = await adminAccess(await getSignedInUser());
+  if (access === "setup_2fa") redirect(ADMIN_2FA_SETUP_PATH);
+  if (access === "no") notFound();
   return (
     <div className="bg-white">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-32 pb-24">

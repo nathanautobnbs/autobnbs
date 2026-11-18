@@ -81,6 +81,22 @@ export async function middleware(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const signedIn = !!data?.claims.sub;
 
+  // Two-step verification is on but this session hasn't passed its code
+  // yet: nothing behind the login until it has (lib/supabase/mfa.ts).
+  let mfaPending = false;
+  if (signedIn && data?.claims.aal !== "aal2") {
+    const { data: level } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    mfaPending = level?.nextLevel === "aal2";
+  }
+  if (mfaPending && isProtectedApi) {
+    return NextResponse.json({ error: "Enter your two-step verification code first.", code: "mfa_required" }, { status: 401 });
+  }
+  if (mfaPending && (isProtectedPage || isSessionPage || isAuthPage)) {
+    const verify = new URL("/verify-2fa", request.url);
+    verify.searchParams.set("next", isAuthPage ? "/dashboard" : `${pathname}${request.nextUrl.search}`);
+    return redirectWithCookies(verify, response);
+  }
+
   if (!signedIn && isProtectedApi) {
     return NextResponse.json({ error: "Please log in again.", code: "unauthenticated" }, { status: 401 });
   }

@@ -36,8 +36,10 @@ export async function POST(req: NextRequest) {
   if (!user.email) return fail("Your account has no email address, so the password can't be checked.", 400);
 
   try {
-    const ok = await checkPassword(user.id, user.email, current);
+    const captchaToken = typeof body?.captchaToken === "string" && body.captchaToken.length <= 2048 ? body.captchaToken : undefined;
+    const ok = await checkPassword(user.id, user.email, current, captchaToken);
     if (ok === "rate_limited") return fail("Too many attempts. Please wait a few minutes and try again.", 429);
+    if (ok === "captcha_failed") return fail("The bot check didn't go through. Please try again.", 400);
     if (!ok) return fail("Your current password isn't right.", 400);
 
     const { error } = await serverSupabase().auth.updateUser({ password: next });

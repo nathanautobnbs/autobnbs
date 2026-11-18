@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { browserSupabase } from "@/lib/supabase/browser";
@@ -8,6 +8,9 @@ import { authCallbackUrl } from "@/lib/supabase/redirects";
 import GoogleButton, { OrDivider } from "./GoogleButton";
 import { GOOGLE_AUTH_ENABLED } from "@/lib/supabase/config";
 import PasswordInput from "./PasswordInput";
+import MfaCodeForm from "./MfaCodeForm";
+import TurnstileWidget, { useTurnstileRequired, type TurnstileHandle } from "../TurnstileWidget";
+import { needsCode } from "@/lib/supabase/mfa";
 import { inputClass, labelClass, spinner, submitClass } from "./styles";
 
 export default function LoginForm({
@@ -25,6 +28,12 @@ export default function LoginForm({
   const [error, setError] = useState(initialError);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [notice, setNotice] = useState(initialNotice);
+  // Cloudflare Turnstile: Supabase checks it (CAPTCHA protection) once that's on.
+  const [captchaToken, setCaptchaToken] = useState("");
+  const turnstile = useRef<TurnstileHandle>(null);
+  const captchaRequired = useTurnstileRequired();
+  // Two-step verification is on: the password was right, now the code.
+  const [codeStep, setCodeStep] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,14 +42,25 @@ export default function LoginForm({
     setNotice("");
     setUnconfirmed(false);
     try {
-      const { error } = await browserSupabase().auth.signInWithPassword({ email: email.trim(), password });
+      const { error } = await browserSupabase().auth.signInWithPassword({
+        email: email.trim(),
+        password,
+        options: captchaToken ? { captchaToken } : undefined,
+      });
+      turnstile.current?.reset();
       if (error) {
+        if (error.code === "captcha_failed") throw new Error("The bot check didn't go through. Please try again.");
         if (error.code === "email_not_confirmed") {
           setUnconfirmed(true);
           throw new Error("Please confirm your email first. Check your inbox for the link we sent.");
         }
         if (error.code === "invalid_credentials") throw new Error("That email and password don't match.");
         throw error;
+      }
+      if (await needsCode()) {
+        setCodeStep(true);
+        setLoading(false);
+        return;
       }
       // A full page load, so the middleware sees the new session cookie.
       window.location.assign(next);
@@ -60,6 +80,14 @@ export default function LoginForm({
     if (error) setError(error.message);
     else setNotice("Sent. Check your inbox for a new confirmation link.");
   };
+
+  if (codeStep) {
+    return (
+      <div className="glass-card rounded-2xl p-8">
+        <MfaCodeForm next={next} />
+      </div>
+    );
+  }
 
   return (
     <div className="glass-card rounded-2xl p-8">
@@ -124,7 +152,9 @@ export default function LoginForm({
           </p>
         )}
 
-        <button type="submit" disabled={loading} className={submitClass}>
+        <TurnstileWidget ref={turnstile} onToken={setCaptchaToken} className="mb-4 flex justify-center" />
+
+        <button type="submit" disabled={loading || (captchaRequired && !captchaToken)} className={submitClass}>
           {loading ? (
             <>
               <span className={spinner} />

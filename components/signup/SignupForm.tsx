@@ -12,6 +12,7 @@ import { HOST_TOOLS_PLAN, formatPrice, gstLabel, monthlyTotal, priceBreakdown } 
 import { INCLUDED_TOOLS } from "@/lib/billing/includedTools";
 import { TERMS_VERSION } from "@/lib/legal";
 import { MIN_PASSWORD_LENGTH, signupSource } from "@/lib/signup/source";
+import TurnstileWidget, { useTurnstileRequired, type TurnstileHandle } from "@/components/TurnstileWidget";
 
 // The number of properties is chosen on /subscribe, straight after this;
 // initialProperties (from the /pricing calculator) is carried over as the
@@ -22,6 +23,9 @@ export default function SignupForm({ initialProperties: properties }: { initialP
   const [error, setError] = useState("");
   const [checkEmail, setCheckEmail] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const turnstile = useRef<TurnstileHandle>(null);
+  const captchaRequired = useTurnstileRequired();
   const { active: founding, prices } = useFoundingOffer();
   const agreeRef = useRef<HTMLInputElement>(null);
 
@@ -43,7 +47,7 @@ export default function SignupForm({ initialProperties: properties }: { initialP
     setLoading(true);
     setError("");
     try {
-      const result = await signupSource.signUp({ ...form, properties });
+      const result = await signupSource.signUp({ ...form, properties, captchaToken }).finally(() => turnstile.current?.reset());
       if (result.status === "signed_in") {
         // A full page load, so the middleware sees the new session cookie.
         window.location.assign(result.redirectTo);
@@ -187,9 +191,11 @@ export default function SignupForm({ initialProperties: properties }: { initialP
           </p>
         )}
 
+        <TurnstileWidget ref={turnstile} onToken={setCaptchaToken} className="mb-4 flex justify-center" />
+
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || (captchaRequired && !captchaToken)}
           className={submitClass}
         >
           {loading ? (

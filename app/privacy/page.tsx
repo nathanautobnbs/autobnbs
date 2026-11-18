@@ -13,41 +13,75 @@ export const metadata: Metadata = {
 
 const plan = HOST_TOOLS_PLAN;
 
-const processors: { name: string; purpose: string; data: string }[] = [
+// Every service that handles personal information for us, and where it's
+// held. Keep in step with the code (lib/ai/models.ts, lib/events, lib/email,
+// app/api/contact) and SECURITY.md.
+const processors: { name: string; purpose: string; data: string; where: string }[] = [
   {
     name: "Supabase",
-    purpose: "Database and account sign-in",
-    data: "Account details, property details, booking dates, cleaner details and messages, house information, saved listing drafts, photos and walkthrough videos",
+    purpose: "Database, file storage and account sign-in",
+    data: "Account details, property details, booking dates, cleaner details and messages, house information, guest messages, saved listing drafts, photos and walkthrough videos",
+    where: "Sydney, Australia",
+  },
+  {
+    name: "Vercel",
+    purpose: "Hosting the website and app",
+    data: "Everything passing through the site, request logs including IP addresses",
+    where: "United States, with a global network",
   },
   {
     name: "Stripe",
     purpose: "Payments, subscriptions and invoices",
     data: "Name, email, billing address, card details (held by Stripe, never by us), payment history",
+    where: "United States",
   },
   {
     name: "Resend",
     purpose: "Sending emails to you and your cleaners",
     data: "Email addresses, names, cleaning job details, chat messages, and support requests with any screenshots attached",
+    where: "United States",
   },
   {
-    name: "Vercel",
-    purpose: "Hosting the website and routing AI requests (Vercel AI Gateway)",
-    data: "Everything passing through the site, request logs including IP addresses",
-  },
-  {
-    name: "OpenAI, via Vercel AI Gateway",
-    purpose: "AI listing text, photo advice, walkthrough photo checks and guest replies",
+    name: "Vercel AI Gateway, with OpenAI and Google (Gemini)",
+    purpose: "AI listing text, photo advice, walkthrough photo checks, and drafting replies to guest messages. Requests go to OpenAI, and to Google if OpenAI is unavailable",
     data: "Listing text, house information, photos, guest messages",
+    where: "United States",
   },
   {
     name: "BytePlus",
     purpose: "AI photo enhancement and walkthrough videos",
     data: "Property photos you upload",
+    where: "Malaysia",
   },
   {
     name: "Hospitable",
     purpose: "Connecting to Airbnb messaging for AI Guest Replies",
     data: "Guest names, guest messages and booking details for listings where we're a co-host",
+    where: "United States",
+  },
+  {
+    name: "Eventfinda",
+    purpose: "Finding events near your properties (Event Finder)",
+    data: "The area searched (map coordinates), not your name or address",
+    where: "New Zealand",
+  },
+  {
+    name: "OpenStreetMap (Nominatim)",
+    purpose: "Turning a property's address or a typed place into a map location for the Event Finder",
+    data: "The address or place name searched",
+    where: "Europe",
+  },
+  {
+    name: "Cloudflare Turnstile",
+    purpose: "Checking that sign-up, log-in, contact and support forms are used by people, not bots",
+    data: "Browser and device signals, IP address",
+    where: "Global network (United States company)",
+  },
+  {
+    name: "Web3Forms",
+    purpose: "Delivering messages sent through our website contact form to our inbox",
+    data: "Your name, email address, phone number and message",
+    where: "Overseas",
   },
 ];
 
@@ -70,6 +104,10 @@ export default function PrivacyPage() {
         <p>
           It covers information about you as a host, and about people whose details you give us, such as your cleaners
           and guests.
+        </p>
+        <p>
+          Our Privacy Officer is <Strong>{COMPANY.privacyOfficer}</Strong>, who you can reach at{" "}
+          <TextLink href={`mailto:${COMPANY.email}?subject=Privacy%20request`}>{COMPANY.email}</TextLink>.
         </p>
       </Section>
 
@@ -159,8 +197,14 @@ export default function PrivacyPage() {
       <Section title="5. AI processing">
         <p>
           To create AI output, we send the relevant content to our AI providers: listing text, house information and
-          guest messages to OpenAI through Vercel AI Gateway, and photos to OpenAI and BytePlus. They process it to
-          return a result to us, under their terms for business API customers. Please don&apos;t put sensitive personal
+          guest messages to OpenAI (or, if it&apos;s unavailable, Google) through Vercel AI Gateway, and photos to
+          OpenAI and BytePlus. They process it to return a result to us, under their terms for business API customers.
+        </p>
+        <p>
+          <Strong>Guest messages:</Strong> if you use AI Guest Replies, each guest message for a connected listing is
+          processed by AI, together with your house information, to draft a reply. Depending on your settings, the
+          reply is either sent to the guest or kept as a draft for you to approve. Messages the AI can&apos;t answer are
+          passed to you. Please don&apos;t put sensitive personal
           information, such as health details or passwords, into listing text, house information or photos.
         </p>
       </Section>
@@ -172,6 +216,10 @@ export default function PrivacyPage() {
             only reach its own data.
           </li>
           <li>Information travels to and from the site over encrypted HTTPS connections.</li>
+          <li>
+            You can turn on two-step verification (a code from an authenticator app) in your account settings, so a
+            password alone isn&apos;t enough to sign in.
+          </li>
           <li>
             Image Refinery photos, their enhanced versions and finished walkthrough videos are saved to the property in
             your account, in private storage that only your login can open, so they&apos;re there next time. Photos you
@@ -200,12 +248,13 @@ export default function PrivacyPage() {
           below.
         </p>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[34rem] text-sm text-left border-collapse">
+          <table className="w-full min-w-[44rem] text-sm text-left border-collapse">
             <thead>
               <tr className="border-b border-gray-900/15 text-gray-900">
                 <th scope="col" className="py-2 pr-4 font-display font-semibold">Provider</th>
                 <th scope="col" className="py-2 pr-4 font-display font-semibold">What for</th>
-                <th scope="col" className="py-2 font-display font-semibold">Information involved</th>
+                <th scope="col" className="py-2 pr-4 font-display font-semibold">Information involved</th>
+                <th scope="col" className="py-2 font-display font-semibold">Where it&apos;s held</th>
               </tr>
             </thead>
             <tbody>
@@ -213,7 +262,8 @@ export default function PrivacyPage() {
                 <tr key={p.name} className="border-b border-gray-900/10 align-top">
                   <td className="py-3 pr-4 font-medium text-gray-900">{p.name}</td>
                   <td className="py-3 pr-4">{p.purpose}</td>
-                  <td className="py-3">{p.data}</td>
+                  <td className="py-3 pr-4">{p.data}</td>
+                  <td className="py-3">{p.where}</td>
                 </tr>
               ))}
             </tbody>
@@ -227,8 +277,8 @@ export default function PrivacyPage() {
 
       <Section title="8. Information sent overseas">
         <p>
-          Most of our providers store or process information outside New Zealand, including in the United States and,
-          for BytePlus, in the Asia Pacific region (Malaysia). Before sending personal information overseas, we take
+          Most of our providers store or process information outside New Zealand: our database is in Sydney, Australia,
+          and other providers are in the United States, Europe and, for BytePlus, Malaysia (see the table above). Before sending personal information overseas, we take
           reasonable steps to make sure it will be protected in a way that, overall, gives safeguards comparable to the
           Privacy Act 2020, as Information Privacy Principle 12 requires. This includes choosing established providers
           with published security and data protection terms.
@@ -245,25 +295,39 @@ export default function PrivacyPage() {
       <Section id="retention" title="10. How long we keep it">
         <List>
           <li>
-            We keep your account and tool data, including saved photos and walkthrough videos, while you have an account
-            with us. Deleting a photo, a property or your account deletes its saved files.
+            <Strong>While you have an account:</Strong> we keep your account and tool data. Photos and walkthrough videos
+            stay until you delete them, or until your account is deleted.
           </li>
           <li>
-            If your subscription ends, we keep your account and property details for up to 12 months so you can pick up
-            where you left off if you resubscribe. After that, we delete or anonymise them. You can ask us to delete
-            them sooner.
+            <Strong>If your subscription ends:</Strong> we keep your account and data for 30 days, in case you come back.
+            After that, the account and its data are deleted automatically. We tell you this in the email confirming
+            your subscription has ended. You can ask us to delete them sooner.
           </li>
           <li>
-            We keep billing and transaction records for seven years, as New Zealand tax law requires. Stripe keeps its
-            own payment records under its own obligations.
+            <Strong>If you delete your account:</Strong> your account and data, including saved photos and videos, are
+            removed straight away. The only exception is billing records, which are kept for seven years as New
+            Zealand tax law requires; these are held by Stripe, our payment provider.
           </li>
           <li>
-            We keep support requests, and any screenshots attached, for up to two years after we last reply, so we can
-            look back if the same problem comes up again. Then we delete them. You can ask us to delete them sooner.
-            The record of when each request was sent is deleted with your account.
+            <Strong>Past cleans and cleaner chats:</Strong> deleted 12 months after the clean.
           </li>
-          <li>Technical logs are kept for a short time, usually no more than a few weeks.</li>
+          <li>
+            <Strong>Records of emails we send</Strong> (to you and your cleaners): 12 months.
+          </li>
+          <li>
+            <Strong>Calendar sync records</Strong> (when each property&apos;s calendar was checked and whether it
+            worked): 30 days.
+          </li>
+          <li>
+            <Strong>Support requests</Strong>, and any screenshots attached: up to two years after we last reply, so we
+            can look back if the same problem comes up again. Then we delete them. You can ask us to delete them
+            sooner. The record of when each request was sent is deleted with your account.
+          </li>
+          <li>
+            <Strong>Technical logs</Strong> are kept for a short time, usually no more than a few weeks.
+          </li>
         </List>
+        <p>A daily automatic cleanup deletes information once its time is up.</p>
       </Section>
 
       <Section id="your-rights" title="11. Your rights: access and correction">
@@ -288,10 +352,14 @@ export default function PrivacyPage() {
 
       <Section id="contact" title="12. Privacy questions and complaints">
         <p>
-          For any privacy question, request or complaint, contact our privacy officer at{" "}
-          <TextLink href={`mailto:${COMPANY.email}?subject=Privacy%20request`}>{COMPANY.email}</TextLink>. If
-          you&apos;re not happy with our response, you can complain to the Office of the Privacy Commissioner at{" "}
-          <TextLink href="https://www.privacy.org.nz">privacy.org.nz</TextLink>.
+          For any privacy question, request or complaint, contact our Privacy Officer, {COMPANY.privacyOfficer}, at{" "}
+          <TextLink href={`mailto:${COMPANY.email}?subject=Privacy%20request`}>{COMPANY.email}</TextLink>. Please
+          tell us what happened and what you&apos;d like us to do; we&apos;ll reply within 20 working days.
+        </p>
+        <p>
+          If you&apos;re not happy with our response, you can complain to the Office of the Privacy Commissioner. You
+          can make a complaint online at <TextLink href="https://www.privacy.org.nz">privacy.org.nz</TextLink>, and
+          it&apos;s free.
         </p>
       </Section>
 

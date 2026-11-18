@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import AdminOverviewTable from "@/components/admin/AdminOverview";
-import { isAdmin } from "@/lib/admin";
+import { ADMIN_2FA_SETUP_PATH, adminAccess, isAdmin } from "@/lib/admin";
 import { adminOverview } from "@/lib/billing/adminOverview";
 import { formatPrice } from "@/lib/billing/plans";
 import { hostEmailProblems } from "@/lib/email/notices";
@@ -21,7 +21,10 @@ export const dynamic = "force-dynamic";
 // Admin only (ADMIN_EMAILS): subscribers, revenue and every customer's
 // plan. Anyone else, logged in or not, gets a 404.
 export default async function AdminPage({ searchParams }: { searchParams: { refresh?: string } }) {
-  if (!isAdmin(await getSignedInUser())) notFound();
+  // Admins must use two-step verification: set it up first.
+  const access = await adminAccess(await getSignedInUser());
+  if (access === "setup_2fa") redirect(ADMIN_2FA_SETUP_PATH);
+  if (access === "no") notFound();
 
   const shell = (body: React.ReactNode) => (
     <div className="bg-white">

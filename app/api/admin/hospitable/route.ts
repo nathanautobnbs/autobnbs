@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdmin } from "@/lib/admin";
+import { adminAccess } from "@/lib/admin";
 import { isEntitled } from "@/lib/billing/status";
 import { isSupabaseConfigured, supabaseRest } from "@/lib/cleaning/supabase";
 import { isHospitableConfigured, isSendingEnabled, listProperties } from "@/lib/guest-replies/hospitable/api";
@@ -116,7 +116,7 @@ export async function POST(req: NextRequest) {
 // Admins only. Anyone else gets a 404, as if the route weren't there.
 async function guard(): Promise<NextResponse | null> {
   const user = await getSignedInUser();
-  if (!isAdmin(user)) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  if ((await adminAccess(user)) !== "ok") return NextResponse.json({ error: "Not found." }, { status: 404 });
   if (!isHospitableConfigured() || !isSupabaseConfigured()) {
     return NextResponse.json({ error: "HOSPITABLE_API_TOKEN or SUPABASE_SECRET_KEY is missing." }, { status: 503 });
   }

@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, ImagePlus, X } from "lucide-react";
 import { inputClass, labelClass, primaryButton, secondaryButton } from "@/components/dashboard/cleaning/ui";
 import Overlay from "./Overlay";
+import TurnstileWidget, { useTurnstileRequired, type TurnstileHandle } from "@/components/TurnstileWidget";
 
 const MAX_SCREENSHOT_BYTES = 4 * 1024 * 1024;
 
@@ -20,6 +21,9 @@ export default function SupportDialog({ onClose }: { onClose: () => void }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<{ confirmationSent: boolean } | null>(null);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const turnstile = useRef<TurnstileHandle>(null);
+  const captchaRequired = useTurnstileRequired();
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -49,7 +53,9 @@ export default function SupportDialog({ onClose }: { onClose: () => void }) {
       form.set("subject", subject.trim());
       form.set("message", message.trim());
       if (file) form.set("screenshot", file);
+      form.set("turnstileToken", captchaToken);
       const res = await fetch("/api/support", { method: "POST", body: form });
+      turnstile.current?.reset();
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "Couldn't send your message.");
       setSent({ confirmationSent: body.confirmationSent !== false });
@@ -159,7 +165,8 @@ export default function SupportDialog({ onClose }: { onClose: () => void }) {
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                <button type="submit" disabled={sending} className={primaryButton}>
+                <TurnstileWidget ref={turnstile} onToken={setCaptchaToken} className="basis-full" />
+                <button type="submit" disabled={sending || (captchaRequired && !captchaToken)} className={primaryButton}>
                   {sending ? "Sending…" : "Send message"}
                 </button>
                 <button type="button" onClick={onClose} className={secondaryButton}>

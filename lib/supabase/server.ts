@@ -30,10 +30,14 @@ export type SignedInUser = {
   email: string | null;
   // The user's JWT, for calling PostgREST as them (see supabaseRest).
   accessToken: string;
+  // "aal2" once the session passed two-step verification (lib/supabase/mfa.ts).
+  aal: "aal1" | "aal2";
 };
 
 // The verified signed-in user, or null. getClaims() checks the JWT's
-// signature, unlike getSession() alone.
+// signature, unlike getSession() alone. A session that still owes its
+// two-step verification code counts as signed out (the middleware sends
+// pages to /verify-2fa).
 export async function getSignedInUser(): Promise<SignedInUser | null> {
   if (!publicSupabaseConfig()) return null;
   const supabase = serverSupabase();
@@ -41,10 +45,18 @@ export async function getSignedInUser(): Promise<SignedInUser | null> {
   if (error || !claims?.claims.sub) return null;
   const { data } = await supabase.auth.getSession();
   if (!data.session) return null;
+  const aal = claims.claims.aal === "aal2" ? "aal2" : "aal1";
+  // nextLevel "aal2": the user has a verified authenticator right now.
+  const { data: level } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  const mfaOn = level?.nextLevel === "aal2";
+  if (aal === "aal1" && mfaOn) return null;
   return {
     id: claims.claims.sub,
     email: typeof claims.claims.email === "string" ? claims.claims.email : null,
     accessToken: data.session.access_token,
+    // A session that passed its code and still has two-step verification on
+    // (turning it off doesn't downgrade the token until it refreshes).
+    aal: aal === "aal2" && mfaOn ? "aal2" : "aal1",
   };
 }
 

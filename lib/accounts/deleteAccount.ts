@@ -49,7 +49,7 @@ export async function hasRenewingSubscription(userId: string): Promise<boolean> 
 async function jobKeys(userId: string): Promise<string[]> {
   const res = await supabaseRest(`cleaning_jobs?user_id=eq.${userId}&select=job_key`, { method: "GET" }).catch(() => null);
   if (!res) return [];
-  return ((await res.json()) as { job_key: string }[]).map((r) => r.job_key).filter((k) => /^[w:-]{1,120}$/.test(k));
+  return ((await res.json()) as { job_key: string }[]).map((r) => r.job_key).filter((k) => /^[\w:-]{1,120}$/.test(k));
 }
 
 async function ids(table: "properties" | "manual_jobs", userId: string): Promise<string[]> {

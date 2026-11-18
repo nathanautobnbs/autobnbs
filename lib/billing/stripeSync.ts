@@ -11,7 +11,7 @@ import { supabaseRest } from "@/lib/cleaning/supabase";
 import type { SignedInUser } from "@/lib/supabase/server";
 import { GST_NUMBER_FIELD, gstNumberField, stripe } from "@/lib/stripe/server";
 import { FOUNDING_OFFER } from "./plans";
-import type { Subscription, SubscriptionStatus } from "./status";
+import { isEntitled, type Subscription, type SubscriptionStatus } from "./status";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CUSTOMER_RE = /^cus_\w{1,250}$/;
@@ -274,6 +274,15 @@ export async function syncCustomer(
           payment_due_by: null,
         }
   );
+  // When access ended (supabase/retention.sql): the account and its data
+  // are deleted 30 days later unless they resubscribe (lib/retention.ts).
+  const status: SubscriptionStatus = sub && item ? profileStatus(sub.status) : "none";
+  if (isEntitled(status)) {
+    await updateProfiles(`id=eq.${userId}&access_ended_at=not.is.null`, { access_ended_at: null });
+  } else if (isEntitled(previousStatus ?? "none") || status === "cancelled" || status === "unpaid") {
+    // Keeps the first time it ended, if Stripe tells us more than once.
+    await updateProfiles(`id=eq.${userId}&access_ended_at=is.null`, { access_ended_at: new Date().toISOString() });
+  }
   return { userId, subscription: sub, previousStatus, payment };
 }
 

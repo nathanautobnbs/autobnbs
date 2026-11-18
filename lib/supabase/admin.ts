@@ -38,17 +38,21 @@ export function deleteAuthUser(userId: string): Promise<void> {
 // Whether this is the user's current password: signs in with a throwaway
 // client that keeps no session, then signs that one session out again.
 // Returns "rate_limited" when Supabase is throttling sign-ins.
+// captchaToken: from the form's Turnstile check, which Supabase verifies
+// once its CAPTCHA protection is on.
 export async function checkPassword(
   userId: string,
   email: string,
-  password: string
-): Promise<boolean | "rate_limited"> {
+  password: string,
+  captchaToken?: string
+): Promise<boolean | "rate_limited" | "captcha_failed"> {
   const { url, publishable } = config();
   const client = createClient(url, publishable, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
-  const { data, error } = await client.auth.signInWithPassword({ email, password });
+  const { data, error } = await client.auth.signInWithPassword({ email, password, options: captchaToken ? { captchaToken } : undefined });
   if (error) {
+    if (error.code === "captcha_failed") return "captcha_failed";
     if (error.code === "invalid_credentials") return false;
     if (error.status === 429 || error.code === "over_request_rate_limit") return "rate_limited";
     throw error;

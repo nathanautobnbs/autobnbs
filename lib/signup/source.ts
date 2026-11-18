@@ -8,6 +8,8 @@ export type SignupDetails = {
   email: string;
   password: string;
   properties: number;
+  // Cloudflare Turnstile, checked by Supabase (CAPTCHA protection).
+  captchaToken?: string;
 };
 
 export type SignupResult =
@@ -46,11 +48,13 @@ export const supabaseSignupSource: SignupSource = {
       options: {
         data: { name, properties: clampProperties(details.properties), terms_version: TERMS_VERSION },
         emailRedirectTo: authCallbackUrl("/subscribe"),
+        captchaToken: details.captchaToken || undefined,
       },
     });
     if (error) {
       if (error.code === "user_already_exists") throw new Error("There's already an account with that email. Try logging in.");
       if (error.code === "weak_password") throw new Error("Please choose a stronger password.");
+      if (error.code === "captcha_failed") throw new Error("The bot check didn't go through. Please try again.");
       throw new Error(error.message || "Couldn't create your account. Please try again.");
     }
     // With confirmation on, an email that's already registered comes back

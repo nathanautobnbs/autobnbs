@@ -5,6 +5,7 @@ import { isSupabaseConfigured, supabaseRest } from "@/lib/cleaning/supabase";
 import { buildSupportEmails, SUPPORT_INBOX, type SupportRequest } from "@/lib/support/emails";
 import { requireUser } from "@/lib/supabase/server";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
+import { verifyTurnstile } from "@/lib/turnstile";
 
 export const runtime = "nodejs";
 
@@ -62,6 +63,11 @@ export async function POST(req: NextRequest) {
 
   const form = await req.formData().catch(() => null);
   if (!form) return fail("Invalid request.", 400);
+  // Cloudflare Turnstile (lib/turnstile.ts), as on the contact form.
+  const captcha = await verifyTurnstile(form.get("turnstileToken"), req.headers.get("x-forwarded-for")?.split(",")[0].trim() || null);
+  if (!captcha.ok) {
+    return fail(captcha.reason === "not_configured" ? "Support messages aren't available right now. Please email contact@autobnbs.com." : "The bot check didn't go through. Please try again.", 400);
+  }
   const field = (name: keyof typeof LIMITS) => {
     const v = form.get(name);
     return typeof v === "string" ? v.trim() : "";

@@ -5,6 +5,7 @@ import { loadProfile } from "@/lib/billing/stripeSync";
 import { siteUrl } from "@/lib/cleaning/http";
 import { portalConfigurationId, stripe } from "@/lib/stripe/server";
 import { requireUser } from "@/lib/supabase/server";
+import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -16,6 +17,9 @@ export async function POST(req: NextRequest) {
   if (missing) return missing;
   const auth = await requireUser();
   if ("error" in auth) return auth.error;
+  if (isRateLimited(`billing:portal:${auth.user.id}`, { windowMs: 10 * 60 * 1000, max: 10 })) {
+    return NextResponse.json({ error: "Too many requests. Please wait a few minutes." }, { status: 429 });
+  }
 
   const body = await req.json().catch(() => null);
   const action = body?.action === "cancel" ? "cancel" : "payment_method";

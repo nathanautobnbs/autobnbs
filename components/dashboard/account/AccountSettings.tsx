@@ -1,8 +1,10 @@
 "use client";
 
 import { dashboardPath } from "@/lib/dashboardPath";
-import { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2, Lock, MailCheck } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertCircle, CheckCircle2, Loader2, Lock, MailCheck, ShieldCheck } from "lucide-react";
+import TurnstileWidget, { useTurnstileRequired, type TurnstileHandle } from "@/components/TurnstileWidget";
+import { finishEnrolment, startEnrolment, turnOff, verifiedFactor, type MfaFactor } from "@/lib/supabase/mfa";
 import DeleteAccountForm, { DeleteAccountExplainer } from "@/components/account/DeleteAccountForm";
 import PasswordInput from "@/components/auth/PasswordInput";
 import { usePlan } from "@/components/dashboard/PlanContext";
@@ -68,8 +70,9 @@ export default function AccountSettings() {
   // The "Manage email settings" link in emails: /dashboard/account#email-settings.
   // The card only exists once the account has loaded, so scroll then.
   useEffect(() => {
-    if (account && window.location.hash === "#email-settings") {
-      document.getElementById("email-settings")?.scrollIntoView({ block: "start" });
+    const hash = window.location.hash;
+    if (account && (hash === "#email-settings" || hash === "#two-step")) {
+      document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
     }
   }, [account]);
 
@@ -93,6 +96,7 @@ export default function AccountSettings() {
       <DetailsCard account={account} onSaved={reload} />
       <EmailCard account={account} linkResult={emailLink} onChanged={reload} />
       <PasswordCard />
+      <TwoStepCard />
       <EmailSettingsCard />
       <DeleteCard account={account} />
     </div>
@@ -234,6 +238,11 @@ function PasswordCard() {
   const [confirm, setConfirm] = useState("");
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<Status>(null);
+  // The current password is checked by signing in, which Supabase's bot
+  // check (CAPTCHA protection) covers too.
+  const [captchaToken, setCaptchaToken] = useState("");
+  const turnstile = useRef<TurnstileHandle>(null);
+  const captchaRequired = useTurnstileRequired();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -248,8 +257,9 @@ function PasswordCard() {
       const res = await fetch("/api/account/password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword: current, newPassword: next }),
+        body: JSON.stringify({ currentPassword: current, newPassword: next, captchaToken }),
       });
+      turnstile.current?.reset();
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "Couldn't change your password.");
       setCurrent("");
@@ -279,11 +289,157 @@ function PasswordCard() {
           <span className={labelClass}>Confirm new password</span>
           <PasswordInput value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
         </label>
-        <button type="submit" disabled={saving} className={primaryButton}>
+        <TurnstileWidget ref={turnstile} onToken={setCaptchaToken} />
+        <button type="submit" disabled={saving || (captchaRequired && !captchaToken)} className={primaryButton}>
           {saving ? "Saving…" : "Change password"}
         </button>
         <StatusLine status={status} />
       </form>
+    </Card>
+  );
+}
+
+// Two-step verification (TOTP): set up with an authenticator app, then a
+// code at every login. Required for admins (they're sent here from /admin).
+function TwoStepCard() {
+  const [factor, setFactor] = useState<MfaFactor | null | undefined>(undefined);
+  const [setup, setSetup] = useState<{ factorId: string; qrCode: string; secret: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirmOff, setConfirmOff] = useState(false);
+  const [status, setStatus] = useState<Status>(null);
+  const [forAdmin, setForAdmin] = useState(false);
+
+  const load = () =>
+    verifiedFactor()
+      .then(setFactor)
+      .catch(() => setFactor(null));
+  useEffect(() => {
+    setForAdmin(new URLSearchParams(window.location.search).get("setup2fa") === "admin");
+    load();
+  }, []);
+
+  const begin = async () => {
+    setBusy(true);
+    setStatus(null);
+    try {
+      setSetup(await startEnrolment());
+      setCode("");
+    } catch (err) {
+      setStatus({ kind: "error", text: errorText(err, "Couldn't start setting it up.") });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const finish = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!setup) return;
+    setBusy(true);
+    setStatus(null);
+    try {
+      await finishEnrolment(setup.factorId, code);
+      setSetup(null);
+      await load();
+      setStatus({ kind: "ok", text: forAdmin ? "Two-step verification is on. You can open the admin pages now." : "Two-step verification is on. You'll be asked for a code each time you log in." });
+    } catch (err) {
+      setStatus({ kind: "error", text: errorText(err, "That code didn't work.") });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const off = async () => {
+    if (!factor) return;
+    setBusy(true);
+    setStatus(null);
+    try {
+      await turnOff(factor.id);
+      setConfirmOff(false);
+      await load();
+      setStatus({ kind: "ok", text: "Two-step verification is off." });
+    } catch (err) {
+      setStatus({ kind: "error", text: errorText(err, "Couldn't turn it off.") });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card
+      id="two-step"
+      title="Two-step verification"
+      blurb="Optional: a code from an authenticator app (Google Authenticator, 1Password, Authy and the like) each time you log in."
+    >
+      {forAdmin && !factor && (
+        <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          The admin pages need two-step verification. Set it up below, then open /admin again.
+        </p>
+      )}
+      {factor === undefined ? (
+        <p className="flex items-center gap-2 text-sm text-gray-500">
+          <Loader2 size={16} className="animate-spin" /> Checking…
+        </p>
+      ) : factor ? (
+        <div className="space-y-3 text-sm">
+          <p className="flex items-center gap-2 text-green-800">
+            <ShieldCheck size={16} className="shrink-0" /> On since {new Date(factor.createdAt).toLocaleDateString("en-NZ", { day: "numeric", month: "long", year: "numeric" })}.
+          </p>
+          <p className="text-gray-600">
+            Lost your phone? Contact support from your account&apos;s email address and we&apos;ll turn it off once we&apos;ve
+            checked it&apos;s you.
+          </p>
+          {confirmOff ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-gray-700">Turn it off? Logging in will only need your password.</span>
+              <button type="button" onClick={off} disabled={busy} className={secondaryButton}>
+                {busy ? "Turning off…" : "Yes, turn it off"}
+              </button>
+              <button type="button" onClick={() => setConfirmOff(false)} className="text-sm font-semibold text-gray-600 hover:text-gray-900 min-h-11 px-2">
+                Keep it on
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setConfirmOff(true)} className={secondaryButton}>
+              Turn off
+            </button>
+          )}
+        </div>
+      ) : setup ? (
+        <form onSubmit={finish} className="max-w-md space-y-4 text-sm">
+          <p className="text-gray-700">1. Scan this QR code with your authenticator app.</p>
+          {/* eslint-disable-next-line @next/next/no-img-element -- an SVG data URL from Supabase */}
+          <img src={setup.qrCode} alt="QR code for your authenticator app" className="w-44 h-44 rounded-xl border border-gray-200 bg-white p-2" />
+          <p className="text-gray-600">
+            Can&apos;t scan it? Type this key into the app instead:{" "}
+            <code className="break-all rounded bg-gray-100 px-1.5 py-0.5 text-gray-900">{setup.secret}</code>
+          </p>
+          <label className="block">
+            <span className={labelClass}>2. Enter the 6-digit code it shows</span>
+            <input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={7}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="123 456"
+              className={`${inputClass} tracking-widest max-w-[12rem]`}
+              required
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" disabled={busy || code.replace(/\s/g, "").length !== 6} className={primaryButton}>
+              {busy ? "Checking…" : "Turn on"}
+            </button>
+            <button type="button" onClick={() => setSetup(null)} className="text-sm font-semibold text-gray-600 hover:text-gray-900 min-h-11 px-2">
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" onClick={begin} disabled={busy} className={primaryButton}>
+          {busy ? "Starting…" : "Set up two-step verification"}
+        </button>
+      )}
+      <StatusLine status={status} />
     </Card>
   );
 }
