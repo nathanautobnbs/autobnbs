@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { htmlToText, sendEmail } from "@/lib/email/send";
-import { escapeHtml } from "@/lib/cleaning/jobEmail";
+import { FONT, INK, LINE, MUTED, TINT, detailRow, emailShell, escapeHtml } from "@/lib/cleaning/jobEmail";
+import { COMPANY } from "@/lib/legal";
 import { INTEREST_OPTIONS, parseInterest } from "@/lib/contact/interest";
 import { SITE_ORIGIN } from "@/lib/site";
 import { verifyTurnstile } from "@/lib/turnstile";
@@ -183,12 +184,46 @@ function buildConfirmationEmail(firstName: string, interest: string): string {
 </html>`;
 }
 
+// The enquiry, to our inbox (contact@autobnbs.com). Reply-To is the
+// enquirer, so replying answers them directly.
+function buildEnquiryEmail(e: { title: string; rows: [string, string][]; message: string; name: string }): { html: string; text: string } {
+  const message = escapeHtml(e.message).replace(/\n/g, "<br />");
+  const content = `<tr>
+  <td style="padding:0 4px;font-family:${FONT};">
+    <h1 style="margin:0;font-size:22px;line-height:28px;font-weight:700;color:${INK};">New enquiry: ${escapeHtml(e.title)}</h1>
+    <p style="margin:8px 0 0;font-size:15px;line-height:22px;color:${MUTED};">From ${escapeHtml(e.name)}. Hit Reply to answer them.</p>
+  </td>
+</tr>
+<tr>
+  <td style="padding:20px 0 0;font-family:${FONT};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${TINT};border:1px solid ${LINE};border-radius:14px;">
+      <tr><td style="padding:20px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          ${e.rows.map(([label, value], i) => detailRow(escapeHtml(label), escapeHtml(value), i === 0)).join("")}
+          ${detailRow("Message", message)}
+        </table>
+      </td></tr>
+    </table>
+  </td>
+</tr>`;
+  const text = [
+    `New enquiry: ${e.title}`,
+    `From ${e.name}. Reply to this email to answer them.`,
+    "",
+    ...e.rows.map(([l, v]) => `${l}: ${v}`),
+    "",
+    "Message:",
+    e.message,
+  ].join("\n");
+  return { html: emailShell(`New enquiry from ${e.name}`, content), text };
+}
+
 // The public enquiry form (/contact). Abuse checks run first, in this
 // order: a per-IP rate limit, a hidden honeypot field, field validation
 // (including "What are you interested in?", lib/contact/interest.ts) and
 // Cloudflare Turnstile (lib/turnstile.ts). Only once all pass does anything
-// get sent: the Web3Forms notification to us, then the confirmation email
-// to the address they gave.
+// get sent: the enquiry to our inbox (through Resend, Reply-To the
+// enquirer), then the confirmation email to the address they gave.
 const RATE_LIMIT = { windowMs: 60 * 60 * 1000, max: 5 };
 const LIMITS = { name: 100, email: 254, phone: 40, address: 300, propertyType: 60, message: 5000 };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -249,27 +284,37 @@ export async function POST(req: NextRequest) {
     : "Not selected";
 
   try {
-    // 1. Admin notification via Web3Forms (JSON, not HTML)
+    // 1. The enquiry, to our inbox. If it can't be sent, they're told to
+    //    email us instead (and get no "we've received it" email).
+    const name = fields.name.replace(/[\r\n]/g, " ");
+    const enquiry = buildEnquiryEmail({
+      title: option.title,
+      name,
+      rows: [
+        ["Name", name],
+        ["Email", fields.email],
+        ["Phone", fields.phone || "Not provided"],
+        ["Interested in", option.summary],
+        ["Property address", fields.address || "Not provided"],
+        ["Property type", fields.propertyType || "Not specified"],
+        ...(interest === "management" ? ([["Plan", planLabel]] as [string, string][]) : []),
+      ],
+      message: fields.message || "No message provided",
+    });
     try {
-      await fetch("https://api.web3forms.com/submit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({
-          access_key: "7b4360e5-cf5c-4c48-9611-9eb251e1a7ac",
-          subject: `New AutoBNBs Enquiry: ${option.title}`,
-          from_name: fields.name,
-          name: fields.name,
-          email: fields.email,
-          interested_in: option.summary,
-          phone: fields.phone || "Not provided",
-          property_address: fields.address || "Not provided",
-          property_type: fields.propertyType || "Not specified",
-          plan: planLabel,
-          message: fields.message || "No message provided",
-        }),
+      await sendEmail({
+        to: COMPANY.email,
+        replyTo: fields.email,
+        subject: `New enquiry from ${name.slice(0, 80)}: ${option.title}`,
+        html: enquiry.html,
+        text: enquiry.text,
+        kind: "contact.enquiry",
+        audience: "admin",
+        category: "essential",
       });
-    } catch {
-      // Non-fatal
+    } catch (err) {
+      console.error("Contact form: sending the enquiry failed:", err);
+      return fail(`Sorry, your message couldn't be sent. Please email us at ${COMPANY.email}.`, 502);
     }
 
     // 2. Confirmation email to lead via Resend

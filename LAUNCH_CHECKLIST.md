@@ -177,7 +177,7 @@ Other external setup:
 - [ ] **Resend**: verify the `autobnbs.com` domain (SPF/DKIM). Every email is sent from `contact@autobnbs.com`.
 - [ ] **Airbnb co-host account** `autobnbshosttools@gmail.com` is connected to Hospitable, and someone checks it daily for invites and the "To unlink" list.
 - [ ] **Cloudflare Turnstile** widget for `autobnbs.com` (and `localhost` if you want to test it locally).
-- [ ] **Web3Forms**: the contact form's access key is hard-coded in `app/api/contact/route.ts`. That's fine, but make sure enquiries go to an inbox someone reads.
+- [ ] **Contact form enquiries** go to contact@autobnbs.com through Resend (Reply-To the enquirer): make sure someone reads that inbox.
 
 ---
 

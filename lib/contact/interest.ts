@@ -1,5 +1,5 @@
 // "What are you interested in?" on the contact form. Shared by the form,
-// /api/contact (the Web3Forms notification and confirmation email) and
+// /api/contact (the enquiry email to us and the confirmation email) and
 // the links that pre-select it: /contact?interest=host-tools.
 export const INTERESTS = ["management", "host-tools", "unsure"] as const;
 export type Interest = (typeof INTERESTS)[number];
