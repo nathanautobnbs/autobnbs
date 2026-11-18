@@ -4,7 +4,7 @@ Not public-facing. How AutoBNBs Host Tools is secured, who can reach what,
 how to restore data, and what to do if something goes wrong. Keep it up to
 date when a service, person or key changes.
 
-Privacy Officer: Nathan (contact@autobnbs.com).
+Privacy Officer: Nathan Sparrow (contact@autobnbs.com).
 
 ---
 

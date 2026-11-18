@@ -10,7 +10,7 @@ export const COMPANY = {
   email: "contact@autobnbs.com",
   location: "Christchurch, New Zealand",
   // Named in the Privacy Policy (Privacy Act 2020 s 201).
-  privacyOfficer: "Nathan",
+  privacyOfficer: "Nathan Sparrow",
 } as const;
 
 // The Airbnb account hosts invite as a co-host for AI Guest Replies. Shown

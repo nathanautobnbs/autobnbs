@@ -27,7 +27,7 @@ const processors: { name: string; purpose: string; data: string; where: string }
     name: "Vercel",
     purpose: "Hosting the website and app",
     data: "Everything passing through the site, request logs including IP addresses",
-    where: "United States, with a global network",
+    where: "Sydney, Australia (pages and files are also cached on Vercel's global network)",
   },
   {
     name: "Stripe",
@@ -79,9 +79,10 @@ const processors: { name: string; purpose: string; data: string; where: string }
   },
   {
     name: "Web3Forms",
-    purpose: "Delivering messages sent through our website contact form to our inbox",
-    data: "Your name, email address, phone number and message",
-    where: "Overseas",
+    purpose:
+      "Delivering messages sent through our website contact form to our inbox. Web3Forms keeps a copy of each message for up to three years, and may check the sender's email address with its spam filters (CleanTalk and Akismet)",
+    data: "Your name, email address, phone number, property address and type, the plan you're interested in, and your message",
+    where: "Run from India, on Amazon Web Services, Cloudflare and Hetzner servers in several regions",
   },
 ];
 
@@ -277,8 +278,9 @@ export default function PrivacyPage() {
 
       <Section title="8. Information sent overseas">
         <p>
-          Most of our providers store or process information outside New Zealand: our database is in Sydney, Australia,
-          and other providers are in the United States, Europe and, for BytePlus, Malaysia (see the table above). Before sending personal information overseas, we take
+          Most of our providers store or process information outside New Zealand: our database and servers are in
+          Sydney, Australia, and other providers are in the United States, Europe, India and, for BytePlus, Malaysia
+          (see the table above). Before sending personal information overseas, we take
           reasonable steps to make sure it will be protected in a way that, overall, gives safeguards comparable to the
           Privacy Act 2020, as Information Privacy Principle 12 requires. This includes choosing established providers
           with published security and data protection terms.
