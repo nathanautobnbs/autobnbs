@@ -21,6 +21,7 @@ import {
   Menu,
   LayoutDashboard,
   Bell,
+  BarChart3,
   type LucideIcon,
 } from "lucide-react";
 import Overview from "@/components/dashboard/overview/Overview";
@@ -36,6 +37,7 @@ import ListingOptimiser from "@/components/dashboard/listing/ListingOptimiser";
 import ImageRefinery from "@/components/dashboard/images/ImageRefinery";
 import EventFinder from "@/components/dashboard/events/EventFinder";
 import GuestReplies from "@/components/dashboard/guests/GuestReplies";
+import ReportsPage from "@/components/dashboard/reports/ReportsPage";
 import Billing from "@/components/dashboard/billing/Billing";
 import PaymentBanner from "@/components/dashboard/billing/PaymentBanner";
 import AccountSettings from "@/components/dashboard/account/AccountSettings";
@@ -64,6 +66,7 @@ type SectionId =
   | "walkthrough"
   | "events"
   | "guests"
+  | "reports"
   | "billing"
   | "account";
 
@@ -82,6 +85,7 @@ const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string;
   { id: "walkthrough", label: "Walkthrough Builder", icon: Route, blurb: "Turn your listing photos into a short video tour, one gently moving clip per room." },
   { id: "events", label: "Event Finder", icon: PartyPopper, blurb: "Spot local events that drive demand near your properties." },
   { id: "guests", label: "AI Guest Replies", icon: MessageSquareText, blurb: "Let AI answer guest questions from your house info, and flag what needs you." },
+  { id: "reports", label: "Reports", icon: BarChart3, blurb: "How your properties are doing, month by month." },
   { id: "billing", label: "Billing", icon: CreditCard, blurb: "Your Host Tools plan, usage and payment details." },
   { id: "account", label: "Account", icon: UserRound, blurb: "Your details, email, password, email settings, and deleting your account." },
 ];
@@ -383,7 +387,7 @@ function DashboardContent({
               </div>
             )}
 
-            {view !== "overview" && view !== "properties" && view !== "cleaning" && <p className="text-gray-500 text-sm -mt-1 mb-6">{current.blurb}</p>}
+            {view !== "overview" && view !== "properties" && view !== "cleaning" && view !== "reports" && <p className="text-gray-500 text-sm -mt-1 mb-6">{current.blurb}</p>}
 
             {view === "profile" && selected ? (
               <PropertyProfile
@@ -421,6 +425,14 @@ function DashboardContent({
               )
             ) : active === "guests" ? (
               <GuestReplies />
+            ) : active === "reports" ? (
+              <ReportsPage
+                onSetRate={(propertyId) => {
+                  if (!propertyId) return setActive("properties");
+                  openProfile(propertyId);
+                  window.setTimeout(() => document.getElementById("income")?.scrollIntoView({ block: "start" }), 300);
+                }}
+              />
             ) : active === "billing" ? (
               <Billing />
             ) : active === "account" ? (

@@ -4,6 +4,7 @@ import { clientKey, jpegResponse } from "@/lib/images/http";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { requireSubscriber } from "@/lib/billing/entitlement";
 import { requirePhotoAccuracy } from "@/lib/images/accuracy";
+import { recordReportEvent } from "@/lib/reports/events";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -22,6 +23,8 @@ export async function POST(req: NextRequest) {
   try {
     const input = await readPhoto(form?.get("photo"));
     const { jpeg, width, height } = await autoEnhance(input);
+    // Counted for the Reports page (the form names the property).
+    await recordReportEvent(auth.user.id, form?.get("propertyId"), "photo_enhanced");
     return jpegResponse(jpeg, width, height);
   } catch (err) {
     if (err instanceof PhotoInputError) return NextResponse.json({ error: err.message }, { status: 400 });

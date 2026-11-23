@@ -93,3 +93,32 @@ export function searchEventfinda(query: EventQuery): Promise<EventfindaResult> {
   const key = [query.centre.lat.toFixed(3), query.centre.lng.toFixed(3), query.radiusKm, query.from, query.to].join("|");
   return cached(key, () => load(query));
 }
+
+// Just how many events within the radius run on any day in [from, to] (for
+// the Reports page): one request, Eventfinda's own total. Its radius is
+// approximate at the edges. Cached like searches.
+const counted = ttlCache<number>(CACHE_MS);
+
+export function countEventfinda(query: EventQuery): Promise<number> {
+  credentials();
+  const key = [query.centre.lat.toFixed(3), query.centre.lng.toFixed(3), query.radiusKm, query.from, query.to].join("|");
+  return counted(key, async () => {
+    const url = new URL(API);
+    url.searchParams.set("point", `${query.centre.lat.toFixed(5)},${query.centre.lng.toFixed(5)}`);
+    url.searchParams.set("radius", String(query.radiusKm));
+    url.searchParams.set("start_date", `${query.from} 00:00:00`);
+    url.searchParams.set("end_date", `${query.to} 23:59:59`);
+    url.searchParams.set("rows", "1");
+    url.searchParams.set("fields", "event:(id)");
+    await waitForSlot();
+    const res = await fetch(url, {
+      headers: { Authorization: credentials(), Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) throw new EventfindaError(`Eventfinda answered ${res.status}`);
+    const count = Number((await res.json())?.["@attributes"]?.count);
+    if (!Number.isFinite(count)) throw new EventfindaError("Eventfinda gave no count");
+    return count;
+  });
+}

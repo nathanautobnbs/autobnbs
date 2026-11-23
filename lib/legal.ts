@@ -23,7 +23,7 @@ export const LEGAL_LAST_UPDATED = "2026-10-21";
 // The Privacy Policy changed on its own (Privacy Officer, every provider and
 // where it holds data, retention periods, two-step verification). A policy
 // update like this doesn't change TERMS_VERSION, so nobody re-accepts.
-export const PRIVACY_LAST_UPDATED = "2026-11-18";
+export const PRIVACY_LAST_UPDATED = "2026-11-23";
 
 // The Terms of Service changed on their own (photo accuracy wording in
 // section 11: a clarification, so TERMS_VERSION stays the same).

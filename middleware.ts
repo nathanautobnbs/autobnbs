@@ -27,6 +27,7 @@ const PROTECTED_APIS = [
   "/api/account",
   "/api/support",
   "/api/admin",
+  "/api/reports",
 ];
 // Not listed, so public: /api/hospitable/webhook (Hospitable calls it,
 // with the secret in its URL).

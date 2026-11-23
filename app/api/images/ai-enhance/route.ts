@@ -8,6 +8,7 @@ import { aiSetupError, jpegResponse } from "@/lib/images/http";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { requireSubscriber } from "@/lib/billing/entitlement";
 import { refundUsage, takeUsage, type UsageTicket } from "@/lib/billing/serverUsage";
+import { recordReportEvent } from "@/lib/reports/events";
 
 export const runtime = "nodejs";
 // Tidy up uses Seedream pro, which takes about 2 minutes.
@@ -35,8 +36,10 @@ export async function POST(req: NextRequest) {
     if ("error" in taken) return taken.error;
     ticket = taken.ticket;
     const { jpeg, width, height } = await aiEnhance(input, { tidy: form?.get("tidy") === "1" });
-    // One activity row per property per day, however many photos.
+    // One activity row per property per day, however many photos; each
+    // photo is counted for the Reports page.
     const propertyId = form?.get("propertyId");
+    await recordReportEvent(auth.user.id, propertyId, "photo_enhanced");
     const name = await ownedPropertyName(auth.user.id, propertyId);
     if (name && typeof propertyId === "string") {
       await recordActivity({

@@ -146,6 +146,11 @@ export default function PrivacyPage() {
             errors.
           </li>
           <li>
+            <Strong>Monthly reports:</Strong> totals for each property each month (nights booked, cleans, guest
+            messages answered and similar), worked out from the information above, and an optional average nightly
+            rate you can set to see an estimated income.
+          </li>
+          <li>
             <Strong>Messages to us:</Strong> anything you send us through our contact form or by email.
           </li>
           <li>
@@ -305,6 +310,10 @@ export default function PrivacyPage() {
           </li>
           <li>
             <Strong>Past cleans and cleaner chats:</Strong> deleted 12 months after the clean.
+          </li>
+          <li>
+            <Strong>Monthly reports:</Strong> kept with your account until you delete it. They hold totals, not
+            guests&apos; or cleaners&apos; details.
           </li>
           <li>
             <Strong>Records of emails we send</Strong> (to you and your cleaners): 12 months.

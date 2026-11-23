@@ -19,6 +19,7 @@ import {
   Sparkles,
   Trash2,
   Unplug,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { cleaningRepository } from "@/lib/cleaning/repository";
@@ -44,6 +45,7 @@ import PropertyForm, { type CalendarCleansDecision } from "./PropertyForm";
 import { cleaningJobAction } from "@/lib/cleaning/supabaseRepository";
 import { CoHostSteps } from "../guests/ConnectionsPanel";
 import { FRESH_LINK_STEPS, showsSyncFailed } from "@/lib/cleaning/syncHealth";
+import NightlyRate from "./NightlyRate";
 import { StatusDot, calendarStatus, guestStatus, type Status } from "./status";
 
 // /dashboard/properties/<id>: everything about one property. Its details,
@@ -448,6 +450,10 @@ export default function PropertyProfile({
               />
             </div>
           )}
+        </Card>
+
+        <Card title="Income estimate" icon={Wallet} id="income">
+          <NightlyRate propertyId={id} />
         </Card>
 
         <Card title="House info" icon={BookOpen} id="house-info" onOpen={() => onOpenTool("guests")} openLabel="Edit house info">

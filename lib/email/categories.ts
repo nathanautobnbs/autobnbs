@@ -13,6 +13,7 @@ export const OPTIONAL_EMAILS = [
     blurb: "A clean moved to a new date, or a cancelled booking that came back.",
   },
   { id: "walkthrough", label: "Walkthrough video ready", blurb: "When a walkthrough video has finished (or couldn't be made)." },
+  { id: "monthly_report", label: "Monthly report", blurb: "On the 1st of each month, when last month's report is ready." },
   { id: "tips", label: "Welcome and tips", blurb: "Getting started with Host Tools." },
 ] as const;
 

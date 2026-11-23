@@ -447,7 +447,7 @@ function PropertyImageRefinery({ property, onAccuracyRequired }: { property: Sch
   const autoEnhanceOne = async (photo: Photo) => {
     patch(photo.id, { autoStatus: { state: "working" } });
     try {
-      const blob = await postPhoto("/api/images/enhance", await blobOf(photo.original), photo.name);
+      const blob = await postPhoto("/api/images/enhance", await blobOf(photo.original), photo.name, { propertyId: property.id });
       const url = URL.createObjectURL(blob);
       const selected: Version = photosRef.current.find((p) => p.id === photo.id)?.selected === "ai" ? "ai" : "auto";
       patch(photo.id, (p) => {

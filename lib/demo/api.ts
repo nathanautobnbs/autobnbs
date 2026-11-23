@@ -16,6 +16,7 @@ import {
   demoPhotoAdvice,
   icalUrlFor,
 } from "./data";
+import { demoNightlyRates, demoReports } from "./reports";
 
 // Answers the dashboard's /api calls for the demo account, in the
 // browser, with made-up results (see ./install.ts). Nothing is sent
@@ -215,6 +216,15 @@ export async function demoApi(url: URL, init?: RequestInit): Promise<Response> {
   if (path === "/api/guest-replies/action") {
     await guestAction(body ?? {});
     return json({ ok: true });
+  }
+
+  // Reports: six made-up saved months and this month so far (./reports.ts).
+  if (path === "/api/reports") return json(demoReports());
+  if (path === "/api/reports/rate") {
+    const id = method === "POST" ? body?.propertyId : url.searchParams.get("propertyId");
+    if (!(id in demoNightlyRates)) return json({ error: "Unknown property." }, 404);
+    if (method === "POST") demoNightlyRates[id] = body?.rate ?? null;
+    return json({ rate: demoNightlyRates[id] });
   }
 
   // Email settings: every optional email on; changes are kept until reload.
