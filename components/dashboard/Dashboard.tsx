@@ -22,6 +22,7 @@ import {
   LayoutDashboard,
   Bell,
   BarChart3,
+  Newspaper,
   type LucideIcon,
 } from "lucide-react";
 import Overview from "@/components/dashboard/overview/Overview";
@@ -38,6 +39,7 @@ import ImageRefinery from "@/components/dashboard/images/ImageRefinery";
 import EventFinder from "@/components/dashboard/events/EventFinder";
 import GuestReplies from "@/components/dashboard/guests/GuestReplies";
 import ReportsPage from "@/components/dashboard/reports/ReportsPage";
+import NewsletterPage, { useNewsletterUnread } from "@/components/dashboard/newsletter/NewsletterPage";
 import Billing from "@/components/dashboard/billing/Billing";
 import PaymentBanner from "@/components/dashboard/billing/PaymentBanner";
 import AccountSettings from "@/components/dashboard/account/AccountSettings";
@@ -68,6 +70,7 @@ type SectionId =
   | "events"
   | "guests"
   | "reports"
+  | "newsletter"
   | "billing"
   | "account";
 
@@ -87,6 +90,7 @@ const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string;
   { id: "events", label: "Event Finder", icon: PartyPopper, blurb: "Spot local events that drive demand near your properties." },
   { id: "guests", label: "AI Guest Replies", icon: MessageSquareText, blurb: "Let AI answer guest questions from your house info, and flag what needs you." },
   { id: "reports", label: "Reports", icon: BarChart3, blurb: "How your properties are doing, month by month." },
+  { id: "newsletter", label: "Newsletter", icon: Newspaper, blurb: "Hosting tips, platform changes and what's new in Host Tools, newest first." },
   { id: "billing", label: "Billing", icon: CreditCard, blurb: "Your Host Tools plan, usage and payment details." },
   { id: "account", label: "Account", icon: UserRound, blurb: "Your details, email, password, email settings, and deleting your account." },
 ];
@@ -310,10 +314,12 @@ function DashboardContent({
       : section;
   const { total: unreadMessages } = useUnreadMessages();
   const guestAlerts = useGuestAlertCount();
+  const newsletterUnread = useNewsletterUnread();
   useUnreadTitle(unreadMessages + guestAlerts);
   const badges: Badges = {
     cleaning: { count: unreadMessages, noun: "message" },
     guests: { count: guestAlerts, noun: "guest message needing you" },
+    newsletter: { count: newsletterUnread ? 1 : 0, noun: "newsletter issue" },
   };
 
   return (
@@ -440,6 +446,8 @@ function DashboardContent({
                   window.setTimeout(() => document.getElementById("income")?.scrollIntoView({ block: "start" }), 300);
                 }}
               />
+            ) : active === "newsletter" ? (
+              <NewsletterPage />
             ) : active === "billing" ? (
               <Billing />
             ) : active === "account" ? (

@@ -5,8 +5,13 @@
 // clicks it and confirms on /newsletter/confirm; then they're added as a
 // Resend contact in the newsletter segment (RESEND_NEWSLETTER_SEGMENT_ID).
 // Newsletters are written and sent from Resend > Broadcasts to that
-// segment; Resend adds the unsubscribe link ({{{RESEND_UNSUBSCRIBE_URL}}})
-// and marks people who use it as unsubscribed. We keep no list of our own.
+// segment, and by /admin/newsletter when an issue is published
+// (lib/newsletter/publish.ts); Resend adds the unsubscribe link
+// ({{{RESEND_UNSUBSCRIBE_URL}}}) and marks people who use it as
+// unsubscribed. We keep no list of our own.
+//
+// Contacts and broadcasts need a Resend key with Full access:
+// RESEND_BROADCAST_API_KEY. RESEND_API_KEY is "Sending access" (emails only).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Resend } from "resend";
 import { buildNewsletterConfirmEmail } from "@/lib/email/templates";
@@ -56,7 +61,14 @@ export function normaliseEmail(value: unknown): string | null {
 }
 
 export function newsletterConfigured(): boolean {
-  return !!process.env.RESEND_API_KEY && !!process.env.RESEND_NEWSLETTER_SEGMENT_ID;
+  return !!process.env.RESEND_API_KEY && !!process.env.RESEND_BROADCAST_API_KEY && !!process.env.RESEND_NEWSLETTER_SEGMENT_ID;
+}
+
+// The Full access Resend client (contacts, segments, broadcasts).
+export function broadcastResend(): Resend {
+  const key = process.env.RESEND_BROADCAST_API_KEY;
+  if (!key) throw new NewsletterNotConfiguredError("RESEND_BROADCAST_API_KEY is missing.");
+  return new Resend(key);
 }
 
 export async function sendConfirmEmail(email: string, siteUrl: string): Promise<void> {
@@ -69,10 +81,9 @@ export async function sendConfirmEmail(email: string, siteUrl: string): Promise<
 // segment. Someone who unsubscribed earlier and confirms again is
 // subscribed again: confirming is their new consent.
 export async function addSubscriber(email: string): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY;
   const segmentId = process.env.RESEND_NEWSLETTER_SEGMENT_ID;
-  if (!apiKey || !segmentId) throw new NewsletterNotConfiguredError("RESEND_API_KEY or RESEND_NEWSLETTER_SEGMENT_ID is missing.");
-  const resend = new Resend(apiKey);
+  if (!segmentId) throw new NewsletterNotConfiguredError("RESEND_NEWSLETTER_SEGMENT_ID is missing.");
+  const resend = broadcastResend();
 
   const existing = await resend.contacts.get({ email });
   if (existing.data) {

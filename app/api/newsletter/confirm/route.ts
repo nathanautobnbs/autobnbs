@@ -2,7 +2,7 @@
 // button, not the email link itself, so email scanners that open links
 // can't subscribe anyone.
 import { NextResponse, type NextRequest } from "next/server";
-import { addSubscriber, NewsletterNotConfiguredError, verifyConfirmToken } from "@/lib/newsletter";
+import { addSubscriber, NewsletterNotConfiguredError, verifyConfirmToken } from "@/lib/newsletter/subscribers";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
 const RATE_LIMIT = { windowMs: 60 * 60 * 1000, max: 20 };

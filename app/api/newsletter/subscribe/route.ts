@@ -3,7 +3,7 @@
 // address is already subscribed, so it can't be used to look people up.
 import { NextResponse, type NextRequest } from "next/server";
 import { SITE_ORIGIN } from "@/lib/site";
-import { newsletterConfigured, normaliseEmail, sendConfirmEmail } from "@/lib/newsletter";
+import { newsletterConfigured, normaliseEmail, sendConfirmEmail } from "@/lib/newsletter/subscribers";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (!newsletterConfigured()) {
-    console.error("Newsletter: RESEND_NEWSLETTER_SEGMENT_ID (or RESEND_API_KEY) isn't set.");
+    console.error("Newsletter: RESEND_NEWSLETTER_SEGMENT_ID, RESEND_BROADCAST_API_KEY or RESEND_API_KEY isn't set.");
     return fail("Sign-up isn't available right now. Please try again later.", 503);
   }
 

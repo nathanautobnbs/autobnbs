@@ -297,3 +297,93 @@ export function buildNewsletterConfirmEmail(link: string): Email {
     }),
   };
 }
+
+// ---------- Newsletter issues (lib/newsletter/publish.ts) ----------
+
+const small = (s: string) => `<p style="margin:8px 0 0;font-size:12px;line-height:18px;color:#9ca3af;">${s}</p>`;
+const SENDER_LINE = "AutoBNBs Ltd, Christchurch, New Zealand · contact@autobnbs.com";
+
+function issueContent(o: { greeting?: string; title: string; summary: string; button: { label: string; url: string }; footer: string[] }): string {
+  const p = (s: string) => `<p style="margin:12px 0 0;font-size:16px;line-height:24px;color:#374151;">${escapeHtml(s)}</p>`;
+  return `
+        <tr>
+          <td style="padding:0 4px;">
+            <p style="margin:0 0 6px;font-size:13px;line-height:18px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:#be185d;">AutoBNBs newsletter</p>
+            <h1 style="margin:0;font-size:24px;line-height:30px;font-weight:700;color:${INK};">${escapeHtml(o.title)}</h1>
+            ${o.greeting ? p(o.greeting) : ""}
+            ${o.summary ? p(o.summary) : ""}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px 4px 0;">
+            ${button(o.button.url, o.button.label, "primary")}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 4px 0;">
+            ${o.footer.map(small).join("\n            ")}
+          </td>
+        </tr>`;
+}
+
+// To current customers: "New issue: <title>", read in the dashboard. An
+// optional email ("Newsletter" in email settings): sendEmail adds "Manage
+// email settings"; this adds a one-click unsubscribe and who it's from.
+export function newsletterIssueEmail(name: string, issue: { title: string; summary: string }, readUrl: string, unsubscribeUrl: string): Email {
+  const html = emailShell(
+    issue.summary || "A new AutoBNBs newsletter issue is out.",
+    issueContent({
+      greeting: `Hi ${firstName(name)}, a new issue is out.`,
+      title: issue.title,
+      summary: issue.summary,
+      button: { label: "Read it in your dashboard", url: readUrl },
+      footer: [
+        `You're getting this because you're an AutoBNBs Host Tools customer. <a href="${escapeHtml(unsubscribeUrl)}" style="color:#9ca3af;text-decoration:underline;">Unsubscribe from newsletter emails</a>.`,
+        escapeHtml(SENDER_LINE),
+      ],
+    })
+  );
+  const text = [
+    "AutoBNBs newsletter",
+    issue.title,
+    "",
+    `Hi ${firstName(name)}, a new issue is out.`,
+    ...(issue.summary ? ["", issue.summary] : []),
+    "",
+    `Read it in your dashboard: ${readUrl}`,
+    "",
+    "You're getting this because you're an AutoBNBs Host Tools customer.",
+    `Unsubscribe from newsletter emails: ${unsubscribeUrl}`,
+    SENDER_LINE,
+  ].join("\n");
+  return { subject: `New issue: ${issue.title}`, html, text };
+}
+
+// The Resend broadcast to the Newsletter segment (footer subscribers):
+// links to /newsletter. Resend fills in {{{RESEND_UNSUBSCRIBE_URL}}}.
+export function newsletterBroadcastEmail(issue: { title: string; summary: string }, readUrl: string): Email {
+  const html = emailShell(
+    issue.summary || "A new AutoBNBs newsletter issue is out.",
+    issueContent({
+      title: issue.title,
+      summary: issue.summary,
+      button: { label: "Read the issue", url: readUrl },
+      footer: [
+        `You're getting this because you subscribed at autobnbs.com. <a href="{{{RESEND_UNSUBSCRIBE_URL}}}" style="color:#9ca3af;text-decoration:underline;">Unsubscribe</a>.`,
+        escapeHtml(SENDER_LINE),
+      ],
+    })
+  ).replace("Sent with AutoBNBs Host Tools.", "AutoBNBs newsletter.");
+  const text = [
+    "AutoBNBs newsletter",
+    issue.title,
+    ...(issue.summary ? ["", issue.summary] : []),
+    "",
+    `Read the issue: ${readUrl}`,
+    "",
+    "You're getting this because you subscribed at autobnbs.com.",
+    "Unsubscribe: {{{RESEND_UNSUBSCRIBE_URL}}}",
+    SENDER_LINE,
+  ].join("\n");
+  return { subject: issue.title, html, text };
+}

@@ -17,6 +17,7 @@ import {
   icalUrlFor,
 } from "./data";
 import { demoNightlyRates, demoReports } from "./reports";
+import { demoNewsletter, demoNewsletterRead } from "./newsletter";
 
 // Answers the dashboard's /api calls for the demo account, in the
 // browser, with made-up results (see ./install.ts). Nothing is sent
@@ -215,6 +216,13 @@ export async function demoApi(url: URL, init?: RequestInit): Promise<Response> {
   if (path === "/api/guest-replies" && method === "GET") return json(await guestInbox());
   if (path === "/api/guest-replies/action") {
     await guestAction(body ?? {});
+    return json({ ok: true });
+  }
+
+  // Newsletter: three made-up issues, the newest unread (./newsletter.ts).
+  if (path === "/api/newsletter/issues") return json(demoNewsletter());
+  if (path === "/api/newsletter/read") {
+    demoNewsletterRead();
     return json({ ok: true });
   }
 

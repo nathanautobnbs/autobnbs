@@ -64,11 +64,12 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 | `GST_NUMBER` | Yes | Shown on every invoice. Billing stays off without it. |
 | `STRIPE_PORTAL_CONFIGURATION_ID` | Recommended | Printed by the setup script. Without it Stripe uses the account's default portal, which may not cancel at period end as the Refunds page promises. |
 | `STRIPE_RETRY_WINDOW_DAYS` | Recommended | Days Stripe retries a failed renewal (Revenue recovery > Retries, "within N days/weeks"). The failed payment emails and dashboard banner say "update your card by" Stripe's last retry, worked out from this; Stripe doesn't expose it through the API. Default 14 (8 retries within 2 weeks). Change it if the retry setting changes. |
-| `CRON_SECRET` | Yes | Long random string. Vercel sends it to the crons in `vercel.json`: `/api/cron/payment-reminders` (daily: the final reminder 3 days before access ends) and `/api/cron/cleaning` (hourly: syncs every host's Airbnb calendars, keeps cleans up to date, sends Automatic-mode jobs, reminds cleaners, alerts hosts). Without it the crons refuse to run, and walkthrough videos only move along while the host has the page open (the background worker that finishes them and emails the host uses it too). **Hourly crons need a Vercel Pro plan**; on Hobby, crons run at most once a day, so cleans would only sync daily (and when the host opens the scheduler). |
+| `CRON_SECRET` | Yes | Long random string. Vercel sends it to the crons in `vercel.json` (the full list is in section 8): `/api/cron/payment-reminders` (daily: the final reminder 3 days before access ends) and `/api/cron/cleaning` (hourly: syncs every host's Airbnb calendars, keeps cleans up to date, sends Automatic-mode jobs, reminds cleaners, alerts hosts). Without it the crons refuse to run, and walkthrough videos only move along while the host has the page open (the background worker that finishes them and emails the host uses it too). **Hourly crons need a Vercel Pro plan**; on Hobby, crons run at most once a day, so cleans would only sync daily (and when the host opens the scheduler). |
 | `CLEANING_FAKE_ICAL_DIR` | No | Development only, never set in production (it's ignored there anyway). Points `https://www.airbnb.co.nz/calendar/ical/test-<name>.ics` links at `<dir>/<name>.ics` files, for testing the scheduler with made-up calendars. |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | No | Not used by the current Checkout redirect flow. |
 | `RESEND_API_KEY` | Yes | Every email the site sends (all through `lib/email/send.ts`). |
 | `RESEND_WEBHOOK_SECRET` | Yes | Signing secret of the Resend webhook (section 5). Without it, bounces and spam complaints aren't recorded: hosts aren't told when a cleaner's email bounces, and `/admin` can't list hosts whose own email bounces. |
+| `RESEND_BROADCAST_API_KEY` | Yes, for the newsletter | A second Resend key with **Full access** (only Full access can manage contacts and broadcasts; it can't be limited to a domain). Used only for newsletter subscribers and the broadcast on publish. Keep `RESEND_API_KEY` as Sending access. |
 | `RESEND_NEWSLETTER_SEGMENT_ID` | Yes, for the newsletter | Resend > Audience > Segments > create **Newsletter** > its id. People who confirm their footer sign-up are added to it. Without it the sign-up says it isn't available. See "Newsletter" in section 8. |
 | `CLEANING_LINK_SECRET` | Yes | Long random string. Signs cleaners' confirm/decline and chat links. Never change it after launch: that breaks links already sent. |
 | `SITE_URL` | No | Leave unset in production: links in emails default to `https://autobnbs.com`. Only set it for a staging deployment. |
@@ -108,6 +109,8 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 16. [ ] `supabase/reports.sql`: the Reports page. Adds the optional `properties.average_nightly_rate` (for estimated income), `report_events` (photos enhanced per property) and `monthly_reports` (one frozen report per host and month, saved by the hourly `/api/cron/reports` on the first days of each NZ month). Server-only tables with no host access, so `security.sql` needn't be re-run for them. Run after `sync_health.sql`. Until it's run, Reports shows this month only, nightly rates can't be set, and photo enhancements aren't counted. Already run on production (24 November 2026).
 
 17. [ ] `supabase/booking_history.sql`: `booking_history`, every booking the calendar sync has seen (dates and iCal UID, listed / cancelled / completed), so Reports still counts stays after Airbnb drops them from the feed. Hosts can read their own rows; only the server writes them, inside `replace_bookings_for` (which this file redefines, so run it after `cleaning_reliability.sql` and again whenever that file is re-run). Includes the two-step-verification rule from `security.sql`. Until it's run, Reports counts nights from the live calendar. Already run on production (24 November 2026).
+
+18. [ ] `supabase/newsletter.sql`: `newsletter_issues` (issues written at `/admin/newsletter`; server-only, no host access), `profiles.newsletter_read_at` (the dashboard Newsletter red dot) and the public `newsletter-images` storage bucket for pictures in issues (5 MB, JPEG/PNG/WebP/GIF; only the server uploads). Until it's run, /newsletter and the dashboard show no issues and the admin page says to run it.
 
 ### Security settings in Supabase (Authentication)
 
@@ -250,13 +253,15 @@ The middleware (`middleware.ts`) requires a **login** for `/dashboard`, `/subscr
   the email.
 - An Airbnb iCal link on a country domain that isn't in the list gets a clear
   error. Add the domain to `AIRBNB_TLDS` in `lib/cleaning/icalUrl.ts`.
-- **Newsletter**: the footer sign-up emails a confirmation link (double opt-in); only
-  people who confirm are added to the Resend **Newsletter** segment. Nothing is stored
-  in Supabase. Write and send issues in Resend > Broadcasts to that segment, and keep
-  Resend's unsubscribe link (`{{{RESEND_UNSUBSCRIBE_URL}}}`) and the sender details
-  (AutoBNBs Ltd, contact@autobnbs.com) in every issue: NZ's Unsolicited Electronic
-  Messages Act requires both. Resend marks people who unsubscribe and won't send to
-  them again. To remove someone completely, delete the contact in Resend.
+- **Newsletter**: write issues at `/admin/newsletter` (stored in `newsletter_issues`).
+  Publishing one (the first time only) shows it on `/newsletter` and dashboard >
+  Newsletter, emails every current customer "New issue: …" (optional "Newsletter"
+  email, with a one-click unsubscribe), and sends one Resend broadcast to the
+  **Newsletter** segment linking to `/newsletter`. The footer sign-up is double
+  opt-in; only people who confirm join the segment. Both emails carry an unsubscribe
+  link and AutoBNBs Ltd's details, as NZ's Unsolicited Electronic Messages Act
+  requires. Resend marks people who unsubscribe; to remove someone completely, delete
+  the contact in Resend.
 - The help chat ("Ask a question" bubble) answers only from a text snapshot of the
   public pages in `lib/help/knowledge.generated.ts`. After changing Help, FAQ, Pricing,
   Host Tools, How it works, Services, About, Refunds or Contact, run
@@ -264,8 +269,13 @@ The middleware (`middleware.ts`) requires a **login** for `/dashboard`, `/subscr
   needs Turnstile and `CLEANING_LINK_SECRET` in production (it fails closed without
   them), uses `openai/gpt-4.1` then `google/gemini-2.5-flash` so visitors can't use up
   the paid tools' AI limits, and saves nothing.
-- There are no scheduled jobs (no crons). Calendars sync when a host opens the
-  dashboard, and guest replies run off the Hospitable webhook.
+- Scheduled jobs (`vercel.json` crons, all needing `CRON_SECRET`): `/api/cron/cleaning`
+  hourly (syncs every Airbnb calendar, updates cleans, sends Automatic-mode jobs,
+  reminds cleaners, alerts hosts), `/api/cron/reports` hourly (saves last month's
+  reports on NZ days 1–7), `/api/cron/newsletter` hourly (finishes "New issue" emails
+  to customers), `/api/cron/payment-reminders` daily and `/api/cron/cleanup` daily
+  (retention). Calendars also sync when a host opens the dashboard, and guest replies
+  run off the Hospitable webhook. Hourly crons need Vercel Pro.
 
 ---
 

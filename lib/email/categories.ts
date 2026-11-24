@@ -14,6 +14,7 @@ export const OPTIONAL_EMAILS = [
   },
   { id: "walkthrough", label: "Walkthrough video ready", blurb: "When a walkthrough video has finished (or couldn't be made)." },
   { id: "monthly_report", label: "Monthly report", blurb: "On the 1st of each month, when last month's report is ready." },
+  { id: "newsletter", label: "Newsletter", blurb: "When a new AutoBNBs newsletter issue is published." },
   { id: "tips", label: "Welcome and tips", blurb: "Getting started with Host Tools." },
 ] as const;
 

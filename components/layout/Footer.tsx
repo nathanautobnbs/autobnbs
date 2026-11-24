@@ -16,6 +16,7 @@ const footerLinks = {
     { label: "See What Your Property Can Earn", href: "/contact?interest=management" },
     { label: "Contact Us", href: "/contact" },
     { label: "Help", href: "/help" },
+    { label: "Newsletter", href: "/newsletter" },
   ],
   Legal: [...LEGAL_LINKS],
 };

@@ -158,7 +158,10 @@ export default function PrivacyPage() {
           <li id="newsletter" className="scroll-mt-28">
             <Strong>Newsletter:</Strong> if you sign up, your email address. We only add you after you confirm from
             the email we send, and we only use it to send you the newsletter (hosting tips and AutoBNBs news). Every
-            newsletter has an unsubscribe link, or you can email us to be taken off the list.
+            newsletter has an unsubscribe link, or you can email us to be taken off the list. Host Tools customers also
+            see each issue in their dashboard and get an email when one comes out, which they can turn off in Email
+            settings or with the link in the email; we note when you last opened the newest issue, to show the
+            &quot;new&quot; dot.
           </li>
           <li>
             <Strong>Support requests:</Strong> the subject and message you send with the Contact support form in your

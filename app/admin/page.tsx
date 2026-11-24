@@ -36,9 +36,14 @@ export default async function AdminPage({ searchParams }: { searchParams: { refr
             </span>
             <h1 className="font-display font-extrabold text-3xl text-gray-900">Host Tools overview</h1>
           </div>
-          <Link href="/admin/hospitable" className="text-sm font-display font-semibold text-gray-900 hover:underline">
-            Hospitable properties →
-          </Link>
+          <div className="flex flex-wrap gap-4">
+            <Link href="/admin/newsletter" className="text-sm font-display font-semibold text-gray-900 hover:underline">
+              Newsletter →
+            </Link>
+            <Link href="/admin/hospitable" className="text-sm font-display font-semibold text-gray-900 hover:underline">
+              Hospitable properties →
+            </Link>
+          </div>
         </div>
         {body}
       </div>
