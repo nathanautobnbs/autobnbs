@@ -69,6 +69,7 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | No | Not used by the current Checkout redirect flow. |
 | `RESEND_API_KEY` | Yes | Every email the site sends (all through `lib/email/send.ts`). |
 | `RESEND_WEBHOOK_SECRET` | Yes | Signing secret of the Resend webhook (section 5). Without it, bounces and spam complaints aren't recorded: hosts aren't told when a cleaner's email bounces, and `/admin` can't list hosts whose own email bounces. |
+| `RESEND_NEWSLETTER_SEGMENT_ID` | Yes, for the newsletter | Resend > Audience > Segments > create **Newsletter** > its id. People who confirm their footer sign-up are added to it. Without it the sign-up says it isn't available. See "Newsletter" in section 8. |
 | `CLEANING_LINK_SECRET` | Yes | Long random string. Signs cleaners' confirm/decline and chat links. Never change it after launch: that breaks links already sent. |
 | `SITE_URL` | No | Leave unset in production: links in emails default to `https://autobnbs.com`. Only set it for a staging deployment. |
 | `TURNSTILE_SITE_KEY` | Yes | Cloudflare > Turnstile > Add widget (domain `autobnbs.com`, mode Managed). Read when the contact page is built, so redeploy after setting it. |
@@ -249,6 +250,13 @@ The middleware (`middleware.ts`) requires a **login** for `/dashboard`, `/subscr
   the email.
 - An Airbnb iCal link on a country domain that isn't in the list gets a clear
   error. Add the domain to `AIRBNB_TLDS` in `lib/cleaning/icalUrl.ts`.
+- **Newsletter**: the footer sign-up emails a confirmation link (double opt-in); only
+  people who confirm are added to the Resend **Newsletter** segment. Nothing is stored
+  in Supabase. Write and send issues in Resend > Broadcasts to that segment, and keep
+  Resend's unsubscribe link (`{{{RESEND_UNSUBSCRIBE_URL}}}`) and the sender details
+  (AutoBNBs Ltd, contact@autobnbs.com) in every issue: NZ's Unsolicited Electronic
+  Messages Act requires both. Resend marks people who unsubscribe and won't send to
+  them again. To remove someone completely, delete the contact in Resend.
 - The help chat ("Ask a question" bubble) answers only from a text snapshot of the
   public pages in `lib/help/knowledge.generated.ts`. After changing Help, FAQ, Pricing,
   Host Tools, How it works, Services, About, Refunds or Contact, run

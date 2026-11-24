@@ -270,3 +270,30 @@ export function cleanerUndeliverableEmail(
     text: buildHostAlertText(alert),
   };
 }
+
+// ---------- Newsletter ----------
+
+// Double opt-in (lib/newsletter.ts): nothing is subscribed until the
+// button's page is confirmed.
+export function buildNewsletterConfirmEmail(link: string): Email {
+  const headline = "Confirm your subscription";
+  return {
+    subject: "Confirm your AutoBNBs newsletter subscription",
+    ...simpleEmail({
+      name: "",
+      headline,
+      preheader: "One click to start getting hosting tips and AutoBNBs news.",
+      blocks: [
+        {
+          text: "Someone (hopefully you) asked to get the AutoBNBs newsletter at this address: hosting tips and AutoBNBs news, about once a month.",
+        },
+        { text: "Please confirm it's you. The link works for 7 days." },
+      ],
+      button: { label: "Confirm my subscription", url: link },
+      after: [
+        "Didn't ask for this? Just ignore this email and you won't hear from us.",
+        "Every newsletter has an unsubscribe link at the bottom.",
+      ],
+    }),
+  };
+}

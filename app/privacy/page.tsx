@@ -37,8 +37,8 @@ const processors: { name: string; purpose: string; data: string; where: string }
   },
   {
     name: "Resend",
-    purpose: "Sending emails to you and your cleaners, and delivering contact-form enquiries and support requests to our inbox",
-    data: "Email addresses, names, cleaning job details, chat messages, contact-form enquiries (name, email, phone, property details and message), and support requests with any screenshots attached",
+    purpose: "Sending emails to you and your cleaners, delivering contact-form enquiries and support requests to our inbox, and the newsletter (Resend holds its subscriber list)",
+    data: "Email addresses, names, cleaning job details, chat messages, contact-form enquiries (name, email, phone, property details and message), support requests with any screenshots attached, and newsletter subscribers' email addresses",
     where: "United States",
   },
   {
@@ -154,6 +154,11 @@ export default function PrivacyPage() {
           </li>
           <li>
             <Strong>Messages to us:</Strong> anything you send us through our contact form or by email.
+          </li>
+          <li id="newsletter" className="scroll-mt-28">
+            <Strong>Newsletter:</Strong> if you sign up, your email address. We only add you after you confirm from
+            the email we send, and we only use it to send you the newsletter (hosting tips and AutoBNBs news). Every
+            newsletter has an unsubscribe link, or you can email us to be taken off the list.
           </li>
           <li>
             <Strong>Support requests:</Strong> the subject and message you send with the Contact support form in your
@@ -328,7 +333,12 @@ export default function PrivacyPage() {
             guests&apos; or cleaners&apos; details.
           </li>
           <li>
-            <Strong>Records of emails we send</Strong> (to you and your cleaners): 12 months.
+            <Strong>Records of emails we send</Strong> (to you and your cleaners, and newsletter confirmation emails): 12
+            months.
+          </li>
+          <li>
+            <Strong>Newsletter:</Strong> your address stays on the list until you unsubscribe. After that, Resend keeps
+            it marked as unsubscribed so you aren&apos;t emailed again. Ask us and we&apos;ll delete it completely.
           </li>
           <li>
             <Strong>Calendar sync records</Strong> (when each property&apos;s calendar was checked and whether it

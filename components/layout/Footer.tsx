@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Mail, Phone, MapPin } from "lucide-react";
 import { LEGAL_LINKS } from "@/lib/legal";
+import NewsletterSignup from "./NewsletterSignup";
 
 const footerLinks = {
   Company: [
@@ -80,6 +81,19 @@ export default function Footer() {
               </ul>
             </div>
           ))}
+        </div>
+
+        {/* Newsletter */}
+        <div className="mt-14 flex flex-col gap-5 rounded-2xl border border-white/10 bg-white/5 p-5 sm:p-6 lg:flex-row lg:items-start lg:justify-between lg:gap-10">
+          <div className="max-w-md">
+            <h3 className="font-display font-semibold text-white text-base">Hosting tips by email</h3>
+            <p className="mt-1 text-sm text-stone-300">
+              Practical tips for Airbnb hosts and AutoBNBs news, about once a month. No spam.
+            </p>
+          </div>
+          <div className="w-full lg:max-w-md">
+            <NewsletterSignup />
+          </div>
         </div>
 
         {/* Bottom bar */}
