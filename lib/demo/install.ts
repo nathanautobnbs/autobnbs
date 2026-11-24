@@ -16,7 +16,8 @@ if (typeof window !== "undefined" && window.location.pathname.startsWith("/demo/
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const url = new URL(href, window.location.href);
-    if (url.origin === window.location.origin && url.pathname.startsWith("/api/")) return demoApi(url, init);
+    // The help chat answers from the public pages only, so the demo uses the real one.
+    if (url.origin === window.location.origin && url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/help/")) return demoApi(url, init);
     return realFetch(input, init);
   };
 }

@@ -105,9 +105,10 @@ async function withFallback<T>(
   model: string,
   body: Record<string, unknown>,
   parse: (m: Message) => T,
-  busyBudgetMs: number
+  busyBudgetMs: number,
+  fallbacks: readonly string[] = AI_FALLBACK_MODELS
 ): Promise<T> {
-  const models = [model, ...AI_FALLBACK_MODELS.filter((m) => m !== model)];
+  const models = [model, ...fallbacks.filter((m) => m !== model)];
   const deadline = Date.now() + busyBudgetMs;
   let lastWait: number | null = null;
   let lastError: unknown = null;
@@ -149,6 +150,9 @@ export async function generateJson<T>(opts: {
   model: string;
   // How long to keep retrying a busy gateway before giving up (ms).
   busyBudgetMs?: number;
+  // Instead of AI_FALLBACK_MODELS (the public help chat keeps off the
+  // models the paid tools use).
+  fallbacks?: readonly string[];
 }): Promise<T> {
   const body = {
     ...(opts.temperature === undefined ? {} : { temperature: opts.temperature }),
@@ -172,6 +176,7 @@ export async function generateJson<T>(opts: {
         throw new MalformedReplyError("AI Gateway returned malformed JSON.");
       }
     },
-    opts.busyBudgetMs ?? DEFAULT_BUSY_BUDGET_MS
+    opts.busyBudgetMs ?? DEFAULT_BUSY_BUDGET_MS,
+    opts.fallbacks
   );
 }

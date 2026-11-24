@@ -249,6 +249,13 @@ The middleware (`middleware.ts`) requires a **login** for `/dashboard`, `/subscr
   the email.
 - An Airbnb iCal link on a country domain that isn't in the list gets a clear
   error. Add the domain to `AIRBNB_TLDS` in `lib/cleaning/icalUrl.ts`.
+- The help chat ("Ask a question" bubble) answers only from a text snapshot of the
+  public pages in `lib/help/knowledge.generated.ts`. After changing Help, FAQ, Pricing,
+  Host Tools, How it works, Services, About, Refunds or Contact, run
+  `npm run help:knowledge` (with `npm run dev` running) and commit the result. It
+  needs Turnstile and `CLEANING_LINK_SECRET` in production (it fails closed without
+  them), uses `openai/gpt-4.1` then `google/gemini-2.5-flash` so visitors can't use up
+  the paid tools' AI limits, and saves nothing.
 - There are no scheduled jobs (no crons). Calendars sync when a host opens the
   dashboard, and guest replies run off the Hospitable webhook.
 

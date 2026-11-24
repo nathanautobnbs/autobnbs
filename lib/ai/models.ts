@@ -24,6 +24,10 @@ export const AI_MODELS = {
   // AI Guest Replies: answers guests from the house info, or flags them.
   // Free tier.
   guestReplies: "openai/gpt-5.2",
+  // Help chat (the "Ask a question" bubble): answers from the public help
+  // pages. Not gpt-5.2/gpt-5, so visitors can't use up the paid tools' rate
+  // limits; falls back only to HELP_CHAT_FALLBACK_MODELS. Free tier.
+  helpChat: "openai/gpt-4.1",
 
   // Walkthrough Builder video: Dreamina Seedance 2.5 (BytePlus).
   walkthroughVideo: "dreamina-seedance-2-5-260628",
@@ -48,3 +52,6 @@ export const AI_MODELS = {
 // gpt-5.2; gpt-4.1 nearly; gemini-2.5-flash added a "living area" and
 // "comfortable" the host never mentioned, so it's last.
 export const AI_FALLBACK_MODELS: readonly string[] = ["openai/gpt-5", "openai/gpt-4.1", "google/gemini-2.5-flash"];
+
+// The help chat's only fallback (see helpChat above).
+export const HELP_CHAT_FALLBACK_MODELS: readonly string[] = ["google/gemini-2.5-flash"];

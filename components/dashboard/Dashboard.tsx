@@ -42,6 +42,7 @@ import Billing from "@/components/dashboard/billing/Billing";
 import PaymentBanner from "@/components/dashboard/billing/PaymentBanner";
 import AccountSettings from "@/components/dashboard/account/AccountSettings";
 import SupportDialog from "@/components/dashboard/SupportDialog";
+import { OPEN_SUPPORT_EVENT } from "@/components/help/HelpChat";
 import { GuestRepliesProvider, useGuestAlertCount } from "@/components/dashboard/guests/GuestRepliesContext";
 import {
   UnreadMessagesProvider,
@@ -218,6 +219,12 @@ function DashboardContent({
   const active: SectionId = view === "profile" ? "properties" : view;
   const [propertyLimit, setPropertyLimit] = useState(initialPropertyLimit);
   const [supportOpen, setSupportOpen] = useState(false);
+  // The help chat's "Contact support" button (components/help/HelpChat.tsx).
+  useEffect(() => {
+    const open = () => setSupportOpen(true);
+    window.addEventListener(OPEN_SUPPORT_EVENT, open);
+    return () => window.removeEventListener(OPEN_SUPPORT_EVENT, open);
+  }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   // Whether the next tool opened should stay on the selected property (from
   // a property's page or a link for one property) rather than its default.

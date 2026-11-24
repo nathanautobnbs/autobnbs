@@ -3,6 +3,7 @@ import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
+import HelpChat from "@/components/help/HelpChat";
 import { turnstileSiteKey } from "@/lib/turnstile";
 
 const inter = Inter({
@@ -106,6 +107,7 @@ export default function RootLayout({
         <Navbar />
         <main>{children}</main>
         <Footer />
+        <HelpChat />
       </body>
     </html>
   );

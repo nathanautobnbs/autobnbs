@@ -43,8 +43,8 @@ const processors: { name: string; purpose: string; data: string; where: string }
   },
   {
     name: "Vercel AI Gateway, with OpenAI and Google (Gemini)",
-    purpose: "AI listing text, photo advice, walkthrough photo checks, and drafting replies to guest messages. Requests go to OpenAI, and to Google if OpenAI is unavailable",
-    data: "Listing text, house information, photos, guest messages",
+    purpose: "AI listing text, photo advice, walkthrough photo checks, drafting replies to guest messages, and answering questions in the help chat. Requests go to OpenAI, and to Google if OpenAI is unavailable",
+    data: "Listing text, house information, photos, guest messages, help chat questions",
     where: "United States",
   },
   {
@@ -195,11 +195,17 @@ export default function PrivacyPage() {
         </p>
       </Section>
 
-      <Section title="5. AI processing">
+      <Section id="ai" title="5. AI processing">
         <p>
           To create AI output, we send the relevant content to our AI providers: listing text, house information and
           guest messages to OpenAI (or, if it&apos;s unavailable, Google) through Vercel AI Gateway, and photos to
           OpenAI and BytePlus. They process it to return a result to us, under their terms for business API customers.
+        </p>
+        <p>
+          <Strong>Help chat:</Strong> questions you type into the &quot;Ask a question&quot; chat are sent, with the
+          earlier messages in that chat, to OpenAI (or Google) through Vercel AI Gateway so it can answer from our
+          help pages. It can&apos;t see your account. We don&apos;t save the chat: it stays only in your open browser tab until you
+          reload or leave the site. Please don&apos;t type personal details into it.
         </p>
         <p>
           <Strong>Guest messages:</Strong> if you use AI Guest Replies, each guest message for a connected listing is
