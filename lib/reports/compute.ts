@@ -6,7 +6,9 @@
 // compared against NZ midnight, so a month is the host's month.
 //
 // Where each number comes from:
-//   nights, stays          bookings (the synced Airbnb calendar)
+//   nights, stays          booking_history (every booking the sync has seen,
+//                          minus cancelled ones), or the live bookings
+//                          before supabase/booking_history.sql is run
 //   cleans, confirmations  cleaning_jobs
 //   problems caught        cleaning_notices: unassigned_48h, declined, double_booking
 //   AI answers, reply time guest_messages (sender 'ai', not test mode)
@@ -68,13 +70,25 @@ export async function reportProperties(userId: string): Promise<ReportProperty[]
   }));
 }
 
-// Nights from `start` (inclusive) to `end` (exclusive) that fall in [from, to].
-function nightsIn(start: ISODate, end: ISODate, from: ISODate, to: ISODate): number {
-  const a = start > from ? start : from;
+// Each night from `start` (inclusive) to `end` (exclusive) that falls in
+// [from, to], added to `into`. A set, so two calendar entries covering the
+// same night (a block Airbnb re-issued under a new UID) count it once.
+function addNights(into: Set<ISODate>, start: ISODate, end: ISODate, from: ISODate, to: ISODate) {
   const lastNight = addDays(end, -1);
-  const b = lastNight < to ? lastNight : to;
-  if (a > b) return 0;
-  return Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000) + 1;
+  for (let d = start > from ? start : from; d <= lastNight && d <= to; d = addDays(d, 1)) into.add(d);
+}
+
+type BookingRow = { property_id: string; uid: string; start_date: string; end_date: string; kind: string };
+
+// The period's bookings from the history (cancelled ones left out), or from
+// the live calendar if booking_history.sql hasn't been run.
+async function periodBookings(u: string, from: ISODate, to: ISODate): Promise<BookingRow[]> {
+  const range = `${u}&start_date=lte.${to}&end_date=gt.${from}&select=property_id,uid,start_date,end_date,kind`;
+  try {
+    return await all<BookingRow>(`booking_history?${range}&status=neq.cancelled&order=property_id.asc,uid.asc`);
+  } catch {
+    return all<BookingRow>(`bookings?${range}&order=id.asc`);
+  }
 }
 
 const daysBetween = (from: ISODate, to: ISODate) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
@@ -151,9 +165,7 @@ export async function computeReport(
   if (stats.size === 0) return { month, from, to, live: !!opts.live, properties: [], rates: { ...TIME_SAVED_MINUTES } };
 
   const [bookings, jobs, notices, activity, photos, events, payouts] = await Promise.all([
-    all<{ property_id: string; start_date: string; end_date: string; kind: string }>(
-      `bookings?${u}&start_date=lte.${to}&end_date=gt.${from}&select=property_id,start_date,end_date,kind&order=id.asc`
-    ),
+    periodBookings(u, from, to),
     all<{ property_id: string; date: string; sent_at: string | null; confirm_status: string | null; responded_at: string | null }>(
       `cleaning_jobs?${u}&status=eq.scheduled&date=gte.${from}&date=lte.${to}&select=property_id,date,sent_at,confirm_status,responded_at&order=id.asc`
     ),
@@ -170,17 +182,25 @@ export async function computeReport(
     realPayouts(),
   ]);
 
+  const booked = new Map<string, Set<ISODate>>();
+  const blocked = new Map<string, Set<ISODate>>();
+  const nightsOf = (m: Map<string, Set<ISODate>>, id: string) => m.get(id) ?? m.set(id, new Set()).get(id)!;
   for (const b of bookings) {
     const s = of(b.property_id);
     if (!s) continue;
-    const nights = nightsIn(b.start_date, b.end_date, from, to);
     if (b.kind === "reserved") {
-      s.nightsBooked += nights;
+      addNights(nightsOf(booked, b.property_id), b.start_date, b.end_date, from, to);
       if (b.start_date >= from && b.start_date <= to) {
         s.stays++;
         s.stayNights += daysBetween(b.start_date, b.end_date) - 1;
       }
-    } else s.nightsBlocked += nights;
+    } else addNights(nightsOf(blocked, b.property_id), b.start_date, b.end_date, from, to);
+  }
+  for (const s of Array.from(stats.values())) {
+    const nights = booked.get(s.propertyId) ?? new Set<ISODate>();
+    s.nightsBooked = nights.size;
+    // A night that's both booked and blocked is a booked night.
+    s.nightsBlocked = Array.from(blocked.get(s.propertyId) ?? []).filter((d) => !nights.has(d)).length;
   }
 
   for (const j of jobs) {

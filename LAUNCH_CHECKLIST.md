@@ -104,7 +104,9 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 
 15. [ ] `supabase/security.sql`: `profiles.access_ended_at` (an account is deleted 30 days after its access ends; see `lib/retention.ts`) and a rule on every table and on stored files that a host with two-step verification on must have entered their code. Run last; run again after adding any table. Already run on production (18 November 2026).
 
-16. [ ] `supabase/reports.sql`: the Reports page. Adds the optional `properties.average_nightly_rate` (for estimated income), `report_events` (photos enhanced per property) and `monthly_reports` (one frozen report per host and month, saved by the hourly `/api/cron/reports` on the first days of each NZ month). Server-only tables with no host access, so `security.sql` needn't be re-run for them. Run after `sync_health.sql`. Until it's run, Reports shows this month only, nightly rates can't be set, and photo enhancements aren't counted.
+16. [ ] `supabase/reports.sql`: the Reports page. Adds the optional `properties.average_nightly_rate` (for estimated income), `report_events` (photos enhanced per property) and `monthly_reports` (one frozen report per host and month, saved by the hourly `/api/cron/reports` on the first days of each NZ month). Server-only tables with no host access, so `security.sql` needn't be re-run for them. Run after `sync_health.sql`. Until it's run, Reports shows this month only, nightly rates can't be set, and photo enhancements aren't counted. Already run on production (24 November 2026).
+
+17. [ ] `supabase/booking_history.sql`: `booking_history`, every booking the calendar sync has seen (dates and iCal UID, listed / cancelled / completed), so Reports still counts stays after Airbnb drops them from the feed. Hosts can read their own rows; only the server writes them, inside `replace_bookings_for` (which this file redefines, so run it after `cleaning_reliability.sql` and again whenever that file is re-run). Includes the two-step-verification rule from `security.sql`. Until it's run, Reports counts nights from the live calendar.
 
 ### Security settings in Supabase (Authentication)
 

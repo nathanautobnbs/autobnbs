@@ -248,6 +248,8 @@ where r.job_id = j.job_key and j.confirm_status = 'sent';
 -- Server-side calendar sync
 -- ---------------------------------------------------------------------------
 
+-- (Redefined by booking_history.sql, which also keeps the booking history:
+-- if this file is run again, run booking_history.sql after it.)
 -- Swaps a property's cached bookings for a fresh sync in one transaction,
 -- for the server (the hourly sync and "Sync now"), which has no host
 -- session. Only the secret key (service_role) can call it.

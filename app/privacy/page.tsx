@@ -124,7 +124,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <Strong>Booking dates from iCal:</Strong> the calendar links you connect and the booking information in
-            them, such as check-in and check-out dates and the booking summary the platform includes.
+            them, such as check-in and check-out dates and the booking summary the platform includes. We also keep a
+            history of each booking&apos;s dates and calendar reference (not the guest or the summary), including whether
+            it was later cancelled, so your reports still count stays after the platform drops them from the calendar.
           </li>
           <li>
             <Strong>Cleaner contact details:</Strong> names, email addresses and any other details you add for your
@@ -310,6 +312,10 @@ export default function PrivacyPage() {
           </li>
           <li>
             <Strong>Past cleans and cleaner chats:</Strong> deleted 12 months after the clean.
+          </li>
+          <li>
+            <Strong>Booking history</Strong> (each booking&apos;s dates and calendar reference): kept with your account
+            until you delete it.
           </li>
           <li>
             <Strong>Monthly reports:</Strong> kept with your account until you delete it. They hold totals, not

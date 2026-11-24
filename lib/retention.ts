@@ -10,6 +10,7 @@
 //   Email log                           12 months
 //   Past cleans and cleaner chats       12 months after the clean
 //   Photos and walkthrough videos       until the host deletes them or the account
+//   Booking history (dates and UIDs)    until the account is deleted
 //   Monthly reports (totals only)       until the account is deleted
 import { deleteAccount, SubscriptionStillActiveError } from "@/lib/accounts/deleteAccount";
 import { supabaseRest } from "@/lib/cleaning/supabase";
