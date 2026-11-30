@@ -37,3 +37,6 @@ yarn-error.log*
 next-env.d.ts
 
 .vercel
+
+# Database backups (scripts/backup-db.mjs): personal data, never commit
+/backups/

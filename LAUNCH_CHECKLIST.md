@@ -64,7 +64,7 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 | `GST_NUMBER` | Yes | Shown on every invoice. Billing stays off without it. |
 | `STRIPE_PORTAL_CONFIGURATION_ID` | Recommended | Printed by the setup script. Without it Stripe uses the account's default portal, which may not cancel at period end as the Refunds page promises. |
 | `STRIPE_RETRY_WINDOW_DAYS` | Recommended | Days Stripe retries a failed renewal (Revenue recovery > Retries, "within N days/weeks"). The failed payment emails and dashboard banner say "update your card by" Stripe's last retry, worked out from this; Stripe doesn't expose it through the API. Default 14 (8 retries within 2 weeks). Change it if the retry setting changes. |
-| `CRON_SECRET` | Yes | Long random string. Vercel sends it to the crons in `vercel.json` (the full list is in section 8): `/api/cron/payment-reminders` (daily: the final reminder 3 days before access ends) and `/api/cron/cleaning` (hourly: syncs every host's Airbnb calendars, keeps cleans up to date, sends Automatic-mode jobs, reminds cleaners, alerts hosts). Without it the crons refuse to run, and walkthrough videos only move along while the host has the page open (the background worker that finishes them and emails the host uses it too). **Hourly crons need a Vercel Pro plan**; on Hobby, crons run at most once a day, so cleans would only sync daily (and when the host opens the scheduler). |
+| `CRON_SECRET` | Yes | Long random string. Vercel sends it to the crons in `vercel.json` (the full list is in section 8): `/api/cron/payment-reminders` (daily: the final reminder 3 days before access ends) and `/api/cron/cleaning` (hourly via cron-job.org: syncs every host's Airbnb calendars, keeps cleans up to date, sends Automatic-mode jobs, reminds cleaners, alerts hosts). Without it the crons refuse to run, and walkthrough videos only move along while the host has the page open (the background worker that finishes them and emails the host uses it too). On Vercel Hobby, `vercel.json` crons run once a day only, so they are a daily backup; cron-job.org calls the jobs every hour with this secret (LAUNCH_TONIGHT.md, step 8). |
 | `CLEANING_FAKE_ICAL_DIR` | No | Development only, never set in production (it's ignored there anyway). Points `https://www.airbnb.co.nz/calendar/ical/test-<name>.ics` links at `<dir>/<name>.ics` files, for testing the scheduler with made-up calendars. |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | No | Not used by the current Checkout redirect flow. |
 | `RESEND_API_KEY` | Yes | Every email the site sends (all through `lib/email/send.ts`). |
@@ -277,7 +277,7 @@ The middleware (`middleware.ts`) requires a **login** for `/dashboard`, `/subscr
   reports on NZ days 1–7), `/api/cron/newsletter` hourly (finishes "New issue" emails
   to customers; does nothing while newsletter emails are off), `/api/cron/payment-reminders` daily and `/api/cron/cleanup` daily
   (retention). Calendars also sync when a host opens the dashboard, and guest replies
-  run off the Hospitable webhook. Hourly crons need Vercel Pro.
+  run off the Hospitable webhook. On Vercel Hobby the `vercel.json` crons are daily backups; cron-job.org runs them hourly (LAUNCH_TONIGHT.md, step 8).
 
 ---
 
