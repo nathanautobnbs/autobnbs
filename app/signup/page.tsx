@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import SignupForm from "@/components/signup/SignupForm";
+import { guestRepliesAvailable } from "@/lib/guest-replies/availability";
 import { HOST_TOOLS_PLAN, clampProperties } from "@/lib/billing/plans";
 
 export const metadata: Metadata = {
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 
 // /signup?properties=3 starts the form at 3 properties (the /pricing
 // calculator links here with its value).
-export default function SignupPage({ searchParams }: { searchParams: { properties?: string } }) {
+export default async function SignupPage({ searchParams }: { searchParams: { properties?: string } }) {
   const initialProperties = clampProperties(Number(searchParams.properties ?? HOST_TOOLS_PLAN.minProperties));
 
   return (
@@ -40,7 +41,7 @@ export default function SignupPage({ searchParams }: { searchParams: { propertie
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 pb-24">
         <AnimatedSection delay={100}>
-          <SignupForm initialProperties={initialProperties} />
+          <SignupForm initialProperties={initialProperties} guestRepliesLive={await guestRepliesAvailable()} />
         </AnimatedSection>
       </div>
     </div>

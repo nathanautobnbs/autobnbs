@@ -21,7 +21,7 @@ import {
   monthlyTotal,
   priceBreakdownWithGst,
 } from "@/lib/billing/plans";
-import { INCLUDED_TOOLS } from "@/lib/billing/includedTools";
+import { includedTools } from "@/lib/billing/includedTools";
 import { startCheckout } from "@/lib/billing/source";
 
 // While Stripe's webhook catches up after a payment, the page reloads a
@@ -34,7 +34,10 @@ export default function SubscribeForm({
   minProperties,
   checkout,
   email,
+  guestRepliesLive = true,
 }: {
+  // False while AI Guest Replies is "Coming soon" (lib/guest-replies/availability.ts).
+  guestRepliesLive?: boolean;
   initialProperties: number;
   // At least the number of properties already saved.
   minProperties: number;
@@ -195,11 +198,18 @@ export default function SubscribeForm({
             {formatPrice(HOST_TOOLS_PLAN.additionalPropertyPrice)} for each extra one, {gstLabel()}. Billed monthly
             in {HOST_TOOLS_PLAN.currency}; cancel anytime.
           </p>          <ul className="space-y-3 pt-5 border-t border-gray-900/10">
-            {INCLUDED_TOOLS.map((t) => (
+            {includedTools(guestRepliesLive).map((t) => (
               <li key={t.name} className="flex items-start gap-3 text-sm">
                 <CheckCircle size={16} className="text-gray-900 shrink-0 mt-0.5" />
                 <span>
-                  <span className="font-medium text-gray-900">{t.name}</span>
+                  <span className="font-medium text-gray-900">
+                    {t.name}
+                    {t.comingSoon && (
+                      <span className="ml-2 rounded-full bg-gray-900 px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wider text-white">
+                        Coming soon
+                      </span>
+                    )}
+                  </span>
                   <span className="block text-gray-500 text-xs">{t.detail}</span>
                 </span>
               </li>

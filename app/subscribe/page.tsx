@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import DeleteAccountSection from "@/components/subscribe/DeleteAccountSection";
 import SubscribeForm from "@/components/subscribe/SubscribeForm";
+import { guestRepliesAvailable } from "@/lib/guest-replies/availability";
 import { HOST_TOOLS_PLAN, clampProperties } from "@/lib/billing/plans";
 import { isEntitled } from "@/lib/billing/status";
 import { getSignedInUser, serverSupabase } from "@/lib/supabase/server";
@@ -70,6 +71,7 @@ export default async function SubscribePage({
             minProperties={Math.max(HOST_TOOLS_PLAN.minProperties, saved)}
             checkout={checkout}
             email={user.email}
+            guestRepliesLive={await guestRepliesAvailable()}
           />
         </AnimatedSection>
         <div className="mt-16">

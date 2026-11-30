@@ -28,7 +28,8 @@ import {
   priceBreakdownWithGst,
   priceWithGst,
 } from "@/lib/billing/plans";
-import { INCLUDED_TOOLS } from "@/lib/billing/includedTools";
+import { includedTools } from "@/lib/billing/includedTools";
+import { useGuestRepliesLive } from "@/components/dashboard/guests/GuestRepliesContext";
 import { billingSource, type Subscription, type SubscriptionStatus } from "@/lib/billing/source";
 import { usageRepository, type AllUsage } from "@/lib/billing/usage";
 import { USAGE_METRICS, USAGE_METRIC_IDS, formatCount, type UsageMetric } from "@/lib/billing/usageLimits";
@@ -362,16 +363,24 @@ function UsageRow({ usage }: { usage: AllUsage[UsageMetric] }) {
 }
 
 function IncludedCard() {
+  const guestRepliesLive = useGuestRepliesLive();
   return (
     <div className="glass-card rounded-2xl p-6">
       <h3 className={sectionHeading}>What&apos;s included</h3>
       <p className="text-gray-500 text-sm mt-0.5 mb-4">Every tool, for every property on your plan.</p>
       <ul className="space-y-3">
-        {INCLUDED_TOOLS.map((t) => (
+        {includedTools(guestRepliesLive).map((t) => (
           <li key={t.name} className="flex items-start gap-3 text-sm">
             <CheckCircle2 size={16} className="text-gray-900 shrink-0 mt-0.5" />
             <span>
-              <span className="font-medium text-gray-900">{t.name}</span>
+              <span className="font-medium text-gray-900">
+                {t.name}
+                {t.comingSoon && (
+                  <span className="ml-2 rounded-full bg-gray-900 px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wider text-white">
+                    Coming soon
+                  </span>
+                )}
+              </span>
               <span className="text-gray-500"> · {t.detail}</span>
             </span>
           </li>

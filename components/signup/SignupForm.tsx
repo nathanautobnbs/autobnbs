@@ -9,7 +9,7 @@ import PasswordInput from "@/components/auth/PasswordInput";
 import { inputClass, labelClass, spinner, submitClass } from "@/components/auth/styles";
 import { FoundingPriceNote, SaleBadge, StandardPrice, useFoundingOffer } from "@/components/pricing/FoundingOffer";
 import { HOST_TOOLS_PLAN, formatPrice, gstLabel, monthlyTotal, priceBreakdown } from "@/lib/billing/plans";
-import { INCLUDED_TOOLS } from "@/lib/billing/includedTools";
+import { includedTools } from "@/lib/billing/includedTools";
 import { TERMS_VERSION } from "@/lib/legal";
 import { MIN_PASSWORD_LENGTH, signupSource } from "@/lib/signup/source";
 import TurnstileWidget, { useTurnstileRequired, type TurnstileHandle } from "@/components/TurnstileWidget";
@@ -17,7 +17,14 @@ import TurnstileWidget, { useTurnstileRequired, type TurnstileHandle } from "@/c
 // The number of properties is chosen on /subscribe, straight after this;
 // initialProperties (from the /pricing calculator) is carried over as the
 // starting value there.
-export default function SignupForm({ initialProperties: properties }: { initialProperties: number }) {
+export default function SignupForm({
+  initialProperties: properties,
+  guestRepliesLive = true,
+}: {
+  initialProperties: number;
+  // False while AI Guest Replies is "Coming soon" (lib/guest-replies/availability.ts).
+  guestRepliesLive?: boolean;
+}) {
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -248,11 +255,18 @@ export default function SignupForm({ initialProperties: properties }: { initialP
           </p>
           <p className="text-gray-500 text-xs -mt-4 mb-6">You&apos;ll choose your number of properties before paying.</p>
           <ul className="space-y-3 pt-5 border-t border-gray-900/10">
-            {INCLUDED_TOOLS.map((t) => (
+            {includedTools(guestRepliesLive).map((t) => (
               <li key={t.name} className="flex items-start gap-3 text-sm">
                 <CheckCircle size={16} className="text-gray-900 shrink-0 mt-0.5" />
                 <span>
-                  <span className="font-medium text-gray-900">{t.name}</span>
+                  <span className="font-medium text-gray-900">
+                    {t.name}
+                    {t.comingSoon && (
+                      <span className="ml-2 rounded-full bg-gray-900 px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wider text-white">
+                        Coming soon
+                      </span>
+                    )}
+                  </span>
                   <span className="block text-gray-500 text-xs">{t.detail}</span>
                 </span>
               </li>
