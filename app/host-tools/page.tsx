@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Check, Hand, KeyRound, Timer, UserPlus, House, MessageSquareText, type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, Hand, KeyRound, Timer, UserPlus, House, MessageSquareText, Users, type LucideIcon } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import FAQAccordion from "@/components/faq/FAQAccordion";
 import HostToolsHero from "@/components/host-tools/HostToolsHero";
@@ -71,6 +71,13 @@ const steps: { icon: LucideIcon; title: string; body: React.ReactNode }[] = [
   },
 ];
 
+// Step 3 while AI Guest Replies is "Coming soon".
+const CLEANER_STEP = {
+  icon: Users,
+  title: "Add your cleaner",
+  body: "Add their name and email. Jobs are sent automatically and they confirm with one tap.",
+};
+
 const faqs = [
   {
     q: "Do I need to give you my Airbnb login?",
@@ -116,7 +123,8 @@ const NO_CO_HOST_FAQS: Record<string, string | null> = {
 export default async function HostToolsPage() {
   const live = await guestRepliesAvailable();
   const tools = marketingTools(live);
-  const shownSteps = live ? steps : steps.filter((s) => s.icon !== MessageSquareText);
+  // Step 3 is the co-host invite once guest replies are live; until then, the cleaner.
+  const shownSteps = live ? steps : steps.map((s) => (s.icon === MessageSquareText ? CLEANER_STEP : s));
   const shownFaqs = live
     ? faqs
     : faqs.flatMap((f) => (f.q in NO_CO_HOST_FAQS ? (NO_CO_HOST_FAQS[f.q] ? [{ ...f, a: NO_CO_HOST_FAQS[f.q]! }] : []) : [f]));
