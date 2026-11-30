@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminGuard, siteFor, storeError } from "@/lib/newsletter/http";
+import { NEWSLETTER_EMAILS_ENABLED } from "@/lib/newsletter/flags";
 import { emailCustomers, sendBroadcast } from "@/lib/newsletter/publish";
 import { adminIssue, cleanDraft, deleteDraft, issueRow, updateIssue } from "@/lib/newsletter/store";
 
@@ -41,8 +42,9 @@ export async function DELETE(_req: NextRequest, { params }: Ctx) {
 }
 
 // POST { action: "publish" | "unpublish" | "retry_broadcast" }.
-// The first publish emails customers and sends the broadcast; later ones
-// only put the issue back on the pages.
+// The first publish emails customers and sends the broadcast (only with
+// NEWSLETTER_EMAILS_ENABLED=true); later ones only put the issue back on
+// the pages.
 export async function POST(req: NextRequest, { params }: Ctx) {
   const denied = await adminGuard();
   if (denied) return denied;
@@ -59,6 +61,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     }
 
     if (action === "retry_broadcast") {
+      if (!NEWSLETTER_EMAILS_ENABLED) return NextResponse.json({ error: "Newsletter emails are off (NEWSLETTER_EMAILS_ENABLED)." }, { status: 400 });
       if (row.status !== "published") return NextResponse.json({ error: "Publish the issue first." }, { status: 400 });
       const broadcast = await sendBroadcast(row, site);
       return NextResponse.json({ issue: adminIssue((await issueRow(row.id)) ?? row), broadcast });
@@ -77,6 +80,13 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     });
     if (!published) return notFound();
     if (!first) return NextResponse.json({ issue: adminIssue(published), emails: null, broadcast: null });
+
+    if (!NEWSLETTER_EMAILS_ENABLED) {
+      // Website-only: no emails, and none later if emails are switched on
+      // (the cron skips it, and the broadcast is marked as claimed).
+      const quiet = await updateIssue(row.id, { customers_emailed_at: now, broadcast_claimed_at: now });
+      return NextResponse.json({ issue: adminIssue(quiet ?? published), emails: null, broadcast: null });
+    }
 
     const broadcast = await sendBroadcast(published, site);
     const emails = await emailCustomers(published, site, 200_000);

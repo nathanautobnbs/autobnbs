@@ -21,6 +21,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
+import { NEWSLETTER_EMAILS_ENABLED } from "@/lib/newsletter/flags";
 import { IssueCard } from "@/components/newsletter/IssueList";
 import { ISSUE_LIMITS, issueDate, type AdminIssue } from "@/lib/newsletter/types";
 
@@ -139,7 +140,11 @@ export default function NewsletterAdmin() {
       setDraft({ title: res.issue.title, summary: res.issue.summary, body: res.issue.body });
       const parts: string[] = [];
       if (name === "unpublish") parts.push("Unpublished. It's off /newsletter and the dashboard until you publish it again.");
-      if (name === "publish") parts.push(res.emails || res.broadcast ? "Published." : "Published again. Nobody was emailed a second time.");
+      if (name === "publish") parts.push(!NEWSLETTER_EMAILS_ENABLED
+          ? "Published on /newsletter and the dashboard. No emails were sent (newsletter emails are off)."
+          : res.emails || res.broadcast
+          ? "Published."
+          : "Published again. Nobody was emailed a second time.");
       if (res.emails) {
         parts.push(
           `Customers emailed: ${res.emails.sent}${res.emails.skipped ? `, ${res.emails.skipped} skipped (emails off or already sent)` : ""}${
@@ -328,7 +333,7 @@ export default function NewsletterAdmin() {
             </div>
             <div>
               <label htmlFor="issue-summary" className={label}>
-                Summary <span className="font-normal text-gray-500">(shown on the list and in the emails)</span>
+                Summary <span className="font-normal text-gray-500">(shown on the list{NEWSLETTER_EMAILS_ENABLED ? " and in the emails" : ""})</span>
               </label>
               <textarea
                 id="issue-summary"
@@ -419,7 +424,12 @@ export default function NewsletterAdmin() {
 
         {confirmPublish && (
           <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            {selected?.firstPublishedAt ? (
+            {!NEWSLETTER_EMAILS_ENABLED ? (
+              <p>
+                This shows the issue on /newsletter and in every customer&apos;s dashboard (with a red dot). Newsletter
+                emails are off, so nobody is emailed.
+              </p>
+            ) : selected?.firstPublishedAt ? (
               <p>This puts the issue back on /newsletter and the dashboard. It was emailed before, so nobody is emailed again.</p>
             ) : (
               <>
@@ -468,7 +478,7 @@ export default function NewsletterAdmin() {
               </button>
             </>
           )}
-          {status === "published" && selected?.broadcastError && !selected.broadcastId && (
+          {NEWSLETTER_EMAILS_ENABLED && status === "published" && selected?.broadcastError && !selected.broadcastId && (
             <button type="button" className={secondary} onClick={() => action("retry_broadcast")} disabled={!!busy}>
               {busy === "retry_broadcast" && <Loader2 size={15} className="animate-spin" aria-hidden />} Retry the broadcast
             </button>
@@ -492,7 +502,7 @@ function broadcastText(status: string, error?: string): string {
 }
 
 function SendStatus({ issue }: { issue: AdminIssue }) {
-  if (!issue.firstPublishedAt) return null;
+  if (!issue.firstPublishedAt || !NEWSLETTER_EMAILS_ENABLED) return null;
   return (
     <dl className="mt-5 grid gap-x-6 gap-y-1 rounded-xl bg-gray-50 p-3 text-xs text-gray-600 sm:grid-cols-[auto_1fr]">
       <dt className="font-semibold text-gray-800">First published</dt>

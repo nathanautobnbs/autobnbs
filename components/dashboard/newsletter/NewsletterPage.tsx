@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, Loader2, Newspaper } from "lucide-react";
 import IssueList from "@/components/newsletter/IssueList";
+import { NEWSLETTER_EMAILS_ENABLED } from "@/lib/newsletter/flags";
 import { NEWSLETTER_READ_EVENT, type NewsletterResponse, type PublishedIssue } from "@/lib/newsletter/types";
 
 // Dashboard > Newsletter: every published issue, newest first. Opening the
@@ -73,7 +74,7 @@ export default function NewsletterPage() {
       <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center">
         <Newspaper size={32} className="mx-auto text-gray-400" aria-hidden />
         <p className="mt-3 font-semibold text-gray-900">No issues yet</p>
-        <p className="mt-1 text-sm text-gray-600">The first AutoBNBs newsletter will appear here, and we&apos;ll email you when it&apos;s out.</p>
+        <p className="mt-1 text-sm text-gray-600">The first AutoBNBs newsletter will appear here.</p>
       </div>
     );
   }
@@ -85,11 +86,17 @@ export default function NewsletterPage() {
         <Link href="/newsletter" className="underline underline-offset-2">
           newsletter page
         </Link>
-        . Turn the &quot;New issue&quot; emails on or off in{" "}
-        <Link href="/dashboard/account#email-settings" className="underline underline-offset-2">
-          Email settings
-        </Link>
         .
+        {NEWSLETTER_EMAILS_ENABLED && (
+          <>
+            {" "}
+            Turn the &quot;New issue&quot; emails on or off in{" "}
+            <Link href="/dashboard/account#email-settings" className="underline underline-offset-2">
+              Email settings
+            </Link>
+            .
+          </>
+        )}
       </p>
     </div>
   );

@@ -30,7 +30,7 @@ export default function TermsPage() {
         <p>
           {plan.name} is provided by <Strong>{COMPANY.legalName}</Strong> (&quot;{COMPANY.tradingName}&quot;,
           &quot;we&quot;, &quot;us&quot;), a New Zealand company (company number {COMPANY.companyNumber}, NZBN{" "}
-          {COMPANY.nzbn}) based in {COMPANY.location}. You can contact us at{" "}
+          {COMPANY.nzbn}) based at {COMPANY.location}. You can contact us at{" "}
           <TextLink href={`mailto:${COMPANY.email}`}>{COMPANY.email}</TextLink>.
         </p>
         <p>

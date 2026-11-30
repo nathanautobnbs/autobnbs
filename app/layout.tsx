@@ -5,6 +5,7 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import HelpChat from "@/components/help/HelpChat";
 import { turnstileSiteKey } from "@/lib/turnstile";
+import { COMPANY } from "@/lib/legal";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -95,8 +96,10 @@ export default function RootLayout({
               "telephone": "+64223682143",
               "address": {
                 "@type": "PostalAddress",
-                "addressLocality": "Christchurch",
-                "addressCountry": "NZ",
+                "streetAddress": COMPANY.address.street,
+                "addressLocality": COMPANY.address.locality,
+                "postalCode": COMPANY.address.postcode,
+                "addressCountry": COMPANY.address.country,
               },
               "serviceType": "Short-Term Rental Property Management",
               "areaServed": "Worldwide",

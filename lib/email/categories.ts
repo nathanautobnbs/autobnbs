@@ -5,7 +5,9 @@
 // or something that needs the host before a guest arrives. Optional ones
 // default to on; profiles.email_settings records the ones turned off.
 
-export const OPTIONAL_EMAILS = [
+import { NEWSLETTER_EMAILS_ENABLED } from "@/lib/newsletter/flags";
+
+const ALL_OPTIONAL_EMAILS = [
   { id: "cleaner_confirmed", label: "Cleaner confirmed", blurb: "When a cleaner confirms a clean." },
   {
     id: "cleaning_updates",
@@ -18,7 +20,10 @@ export const OPTIONAL_EMAILS = [
   { id: "tips", label: "Welcome and tips", blurb: "Getting started with Host Tools." },
 ] as const;
 
-export type OptionalEmail = (typeof OPTIONAL_EMAILS)[number]["id"];
+// The "Newsletter" switch only shows while newsletter emails are on.
+export const OPTIONAL_EMAILS = ALL_OPTIONAL_EMAILS.filter((e) => e.id !== "newsletter" || NEWSLETTER_EMAILS_ENABLED);
+
+export type OptionalEmail = (typeof ALL_OPTIONAL_EMAILS)[number]["id"];
 export type EmailCategory = "essential" | OptionalEmail;
 
 export const ESSENTIAL_EMAILS = [
@@ -32,7 +37,7 @@ export const ESSENTIAL_EMAILS = [
   { label: "Messages that need you", blurb: "Messages from your cleaners, and guest messages the AI hands to you." },
 ] as const;
 
-export const isOptionalEmail = (id: string): id is OptionalEmail => OPTIONAL_EMAILS.some((e) => e.id === id);
+export const isOptionalEmail = (id: string): id is OptionalEmail => ALL_OPTIONAL_EMAILS.some((e) => e.id === id);
 
 // Where the "Manage email settings" link in optional emails goes.
 export const EMAIL_SETTINGS_PATH = "/dashboard/account#email-settings";

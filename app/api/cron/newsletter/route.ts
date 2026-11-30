@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { isCronRequest } from "@/lib/cron";
+import { NEWSLETTER_EMAILS_ENABLED } from "@/lib/newsletter/flags";
 import { emailCustomers } from "@/lib/newsletter/publish";
 import { issuesStillEmailing } from "@/lib/newsletter/store";
 import { SITE_ORIGIN } from "@/lib/site";
@@ -19,6 +20,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Not configured." }, { status: 503 });
   }
   if (!isCronRequest(req)) return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
+  // Website-only for now (lib/newsletter/flags.ts): nothing to send.
+  if (!NEWSLETTER_EMAILS_ENABLED) return NextResponse.json({ results: [], emails: "off" });
   try {
     const results = [];
     const deadline = Date.now() + 240_000;

@@ -69,8 +69,9 @@ URL below uses it. `www.autobnbs.com` redirects there (`next.config.mjs`).
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | No | Not used by the current Checkout redirect flow. |
 | `RESEND_API_KEY` | Yes | Every email the site sends (all through `lib/email/send.ts`). |
 | `RESEND_WEBHOOK_SECRET` | Yes | Signing secret of the Resend webhook (section 5). Without it, bounces and spam complaints aren't recorded: hosts aren't told when a cleaner's email bounces, and `/admin` can't list hosts whose own email bounces. |
-| `RESEND_BROADCAST_API_KEY` | Yes, for the newsletter | A second Resend key with **Full access** (only Full access can manage contacts and broadcasts; it can't be limited to a domain). Used only for newsletter subscribers and the broadcast on publish. Keep `RESEND_API_KEY` as Sending access. |
-| `RESEND_NEWSLETTER_SEGMENT_ID` | Yes, for the newsletter | Resend > Audience > Segments > create **Newsletter** > its id. People who confirm their footer sign-up are added to it. Without it the sign-up says it isn't available. See "Newsletter" in section 8. |
+| `NEWSLETTER_EMAILS_ENABLED` | No (leave unset) | Unset or `false`: the newsletter is website-only, with no emails at all. `true` turns on the "New issue" emails, the broadcast on publish, the hourly newsletter cron, the "Newsletter" switch in email settings and the sign-up API (needs the two rows below; redeploy after changing it). |
+| `RESEND_BROADCAST_API_KEY` | Only if `NEWSLETTER_EMAILS_ENABLED=true` | A second Resend key with **Full access** (only Full access can manage contacts and broadcasts; it can't be limited to a domain). Used only for newsletter subscribers and the broadcast on publish. Keep `RESEND_API_KEY` as Sending access. |
+| `RESEND_NEWSLETTER_SEGMENT_ID` | Only if `NEWSLETTER_EMAILS_ENABLED=true` | Resend > Audience > Segments > create **Newsletter** > its id. People who confirm their footer sign-up are added to it. Without it the sign-up says it isn't available. See "Newsletter" in section 8. |
 | `CLEANING_LINK_SECRET` | Yes | Long random string. Signs cleaners' confirm/decline and chat links. Never change it after launch: that breaks links already sent. |
 | `SITE_URL` | No | Leave unset in production: links in emails default to `https://autobnbs.com`. Only set it for a staging deployment. |
 | `TURNSTILE_SITE_KEY` | Yes | Cloudflare > Turnstile > Add widget (domain `autobnbs.com`, mode Managed). Read when the contact page is built, so redeploy after setting it. |
@@ -253,15 +254,16 @@ The middleware (`middleware.ts`) requires a **login** for `/dashboard`, `/subscr
   the email.
 - An Airbnb iCal link on a country domain that isn't in the list gets a clear
   error. Add the domain to `AIRBNB_TLDS` in `lib/cleaning/icalUrl.ts`.
-- **Newsletter**: write issues at `/admin/newsletter` (stored in `newsletter_issues`).
-  Publishing one (the first time only) shows it on `/newsletter` and dashboard >
-  Newsletter, emails every current customer "New issue: …" (optional "Newsletter"
-  email, with a one-click unsubscribe), and sends one Resend broadcast to the
-  **Newsletter** segment linking to `/newsletter`. The footer sign-up is double
-  opt-in; only people who confirm join the segment. Both emails carry an unsubscribe
-  link and AutoBNBs Ltd's details, as NZ's Unsolicited Electronic Messages Act
-  requires. Resend marks people who unsubscribe; to remove someone completely, delete
-  the contact in Resend.
+- **Newsletter**: website-only for now. Write issues at `/admin/newsletter` (stored in
+  `newsletter_issues`); publishing shows one on `/newsletter` and dashboard >
+  Newsletter (red dot until the newest is opened). No emails: the footer just links
+  to `/newsletter`. The email code is kept behind `NEWSLETTER_EMAILS_ENABLED=true`
+  (lib/newsletter/flags.ts): then the first publish emails every current customer
+  "New issue: …" (optional "Newsletter" email, one-click unsubscribe) and sends one
+  Resend broadcast to the **Newsletter** segment, and the sign-up API works (the
+  footer box, components/layout/NewsletterSignup.tsx, would need putting back).
+  Issues published while it's off never email anyone later. Before switching it on,
+  update the privacy policy (newsletter emails and sign-ups).
 - The help chat ("Ask a question" bubble) answers only from a text snapshot of the
   public pages in `lib/help/knowledge.generated.ts`. After changing Help, FAQ, Pricing,
   Host Tools, How it works, Services, About, Refunds or Contact, run
@@ -273,7 +275,7 @@ The middleware (`middleware.ts`) requires a **login** for `/dashboard`, `/subscr
   hourly (syncs every Airbnb calendar, updates cleans, sends Automatic-mode jobs,
   reminds cleaners, alerts hosts), `/api/cron/reports` hourly (saves last month's
   reports on NZ days 1–7), `/api/cron/newsletter` hourly (finishes "New issue" emails
-  to customers), `/api/cron/payment-reminders` daily and `/api/cron/cleanup` daily
+  to customers; does nothing while newsletter emails are off), `/api/cron/payment-reminders` daily and `/api/cron/cleanup` daily
   (retention). Calendars also sync when a host opens the dashboard, and guest replies
   run off the Hospitable webhook. Hourly crons need Vercel Pro.
 

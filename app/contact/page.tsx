@@ -5,6 +5,7 @@ import AnimatedSection from "@/components/ui/AnimatedSection";
 import ContactForm from "@/components/contact/ContactForm";
 import { turnstileSiteKey } from "@/lib/turnstile";
 import { parseInterest, type Interest } from "@/lib/contact/interest";
+import { COMPANY } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Contact Us: Free Property Audit or Host Tools Chat",
@@ -30,8 +31,8 @@ const contactDetails = [
   },
   {
     icon: MapPin,
-    label: "Based in",
-    value: "Christchurch, New Zealand",
+    label: "Address",
+    value: COMPANY.location,
     href: null,
   },
   {

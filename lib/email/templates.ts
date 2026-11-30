@@ -14,6 +14,7 @@ import {
 } from "@/lib/cleaning/jobEmail";
 import { FLAG_LABELS, type FlagReason } from "@/lib/guest-replies/types";
 import { formatDueDate } from "@/lib/billing/paymentDates";
+import { COMPANY } from "@/lib/legal";
 
 export type Email = { subject: string; html: string; text: string };
 
@@ -301,7 +302,7 @@ export function buildNewsletterConfirmEmail(link: string): Email {
 // ---------- Newsletter issues (lib/newsletter/publish.ts) ----------
 
 const small = (s: string) => `<p style="margin:8px 0 0;font-size:12px;line-height:18px;color:#9ca3af;">${s}</p>`;
-const SENDER_LINE = "AutoBNBs Ltd, Christchurch, New Zealand · contact@autobnbs.com";
+const SENDER_LINE = `AutoBNBs Ltd, ${COMPANY.location} · ${COMPANY.email}`;
 
 function issueContent(o: { greeting?: string; title: string; summary: string; button: { label: string; url: string }; footer: string[] }): string {
   const p = (s: string) => `<p style="margin:12px 0 0;font-size:16px;line-height:24px;color:#374151;">${escapeHtml(s)}</p>`;

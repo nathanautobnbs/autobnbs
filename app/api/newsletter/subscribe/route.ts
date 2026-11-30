@@ -2,6 +2,7 @@
 // then a confirmation email. The answer is the same whether or not the
 // address is already subscribed, so it can't be used to look people up.
 import { NextResponse, type NextRequest } from "next/server";
+import { NEWSLETTER_EMAILS_ENABLED } from "@/lib/newsletter/flags";
 import { SITE_ORIGIN } from "@/lib/site";
 import { newsletterConfigured, normaliseEmail, sendConfirmEmail } from "@/lib/newsletter/subscribers";
 import { verifyTurnstile } from "@/lib/turnstile";
@@ -18,6 +19,8 @@ const fail = (error: string, status: number, code?: string) => NextResponse.json
 const done = () => NextResponse.json({ ok: true });
 
 export async function POST(req: NextRequest) {
+  // Website-only for now (lib/newsletter/flags.ts): no sign-up emails.
+  if (!NEWSLETTER_EMAILS_ENABLED) return NextResponse.json({ ok: false, error: "Email sign-up is closed. Read the newsletter at /newsletter." }, { status: 404 });
   const ip = clientIp(req);
   if (isRateLimited(`newsletter:${ip ?? "unknown"}`, PER_CONNECTION)) return fail("Too many sign-ups from your connection. Please try again later.", 429);
 

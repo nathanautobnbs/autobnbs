@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { Mail, Phone, MapPin } from "lucide-react";
-import { LEGAL_LINKS } from "@/lib/legal";
-import NewsletterSignup from "./NewsletterSignup";
+import { ArrowRight, Mail, MapPin, Newspaper, Phone } from "lucide-react";
+import { COMPANY, LEGAL_LINKS } from "@/lib/legal";
 
 const footerLinks = {
   Company: [
@@ -16,7 +15,6 @@ const footerLinks = {
     { label: "See What Your Property Can Earn", href: "/contact?interest=management" },
     { label: "Contact Us", href: "/contact" },
     { label: "Help", href: "/help" },
-    { label: "Newsletter", href: "/newsletter" },
   ],
   Legal: [...LEGAL_LINKS],
 };
@@ -57,7 +55,7 @@ export default function Footer() {
               </a>
               <span className="flex items-center gap-2.5 min-h-11 lg:min-h-0 text-stone-300 text-sm">
                 <MapPin size={15} className="text-stone-400 shrink-0" />
-                Christchurch, New Zealand
+                {COMPANY.location}
               </span>
             </div>
           </div>
@@ -84,17 +82,17 @@ export default function Footer() {
           ))}
         </div>
 
-        {/* Newsletter */}
-        <div className="mt-14 flex flex-col gap-5 rounded-2xl border border-white/10 bg-white/5 p-5 sm:p-6 lg:flex-row lg:items-start lg:justify-between lg:gap-10">
-          <div className="max-w-md">
-            <h3 className="font-display font-semibold text-white text-base">Hosting tips by email</h3>
-            <p className="mt-1 text-sm text-stone-300">
-              Practical tips for Airbnb hosts and AutoBNBs news, about once a month. No spam.
-            </p>
-          </div>
-          <div className="w-full lg:max-w-md">
-            <NewsletterSignup />
-          </div>
+        {/* Newsletter (website-only: the archive at /newsletter) */}
+        <div className="mt-14">
+          <Link
+            href="/newsletter"
+            className="group inline-flex min-h-11 items-center gap-2.5 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+          >
+            <Newspaper size={16} className="text-stone-300" aria-hidden />
+            Read our newsletter
+            <ArrowRight size={15} className="text-stone-300 transition-transform group-hover:translate-x-0.5" aria-hidden />
+          </Link>
+          <p className="mt-2 text-xs text-stone-400">Hosting tips, platform changes and AutoBNBs news.</p>
         </div>
 
         {/* Bottom bar */}

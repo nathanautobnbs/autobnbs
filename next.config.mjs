@@ -41,6 +41,10 @@ const securityHeaders = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // lib/newsletter/flags.ts: read in the browser too (email settings).
+  env: {
+    NEWSLETTER_EMAILS_ENABLED: process.env.NEWSLETTER_EMAILS_ENABLED === "true" ? "true" : "false",
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
