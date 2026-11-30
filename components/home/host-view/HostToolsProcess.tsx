@@ -17,7 +17,7 @@ const steps = [
     icon: Users,
     title: "Add Our Co-host",
     description:
-      "For AI guest replies, invite our co-host to your listing with messaging access. You stay in control: approve each reply, or let the everyday ones send, and remove it anytime.",
+      "For AI guest replies, invite our co-host, autobnbshosttools@gmail.com, to your listing with messaging access. The AI drafts replies for you, with automatic sending coming soon. Remove the co-host anytime.",
   },
   {
     number: "03",

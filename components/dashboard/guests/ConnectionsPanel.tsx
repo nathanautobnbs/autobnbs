@@ -113,8 +113,9 @@ export default function ConnectionsPanel({ onOpenHouseInfo }: { onOpenHouseInfo:
 export function CoHostSteps() {
   return (
     <ol className="space-y-4">
-      <Step n={1} title="Add us as a co-host in Airbnb">
-        In Airbnb, open the listing, go to <strong>Co-hosts</strong> and invite <CopyEmail />.
+      <Step n={1} title={`Add ${CO_HOST_EMAIL} as a co-host in Airbnb`}>
+        In Airbnb, open the listing, go to <strong>Co-hosts</strong>, choose <strong>Invite a co-host</strong> and enter
+        exactly <CopyEmail />. This is our co-host account; don&apos;t invite anyone else.
       </Step>
       <Step n={2} title="Give us messaging access">
         When choosing permissions, allow access to <strong>guest messaging</strong>.

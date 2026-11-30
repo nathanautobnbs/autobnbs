@@ -13,14 +13,14 @@ import HostToolsView from "@/components/home/host-view/HostToolsView";
 export const metadata: Metadata = {
   title: { absolute: "AutoBNBs: Airbnb Management & Host Tools" },
   description:
-    "New to Airbnb? AutoBNBs sets up and manages your property for you, with no upfront fees. Already hosting? Host Tools automates cleaning, guest replies and listing upgrades while you stay in control.",
+    "New to Airbnb? AutoBNBs sets up and manages your property for you, with no upfront fees. Already hosting? Host Tools automates cleaning, drafts guest replies and upgrades listings while you stay in control.",
   alternates: {
     canonical: 'https://autobnbs.com',
   },
   openGraph: {
     title: "AutoBNBs: Airbnb Management & Host Tools",
     description:
-      "New to Airbnb? AutoBNBs sets up and manages your property for you, with no upfront fees. Already hosting? Host Tools automates cleaning, guest replies and listing upgrades while you stay in control.",
+      "New to Airbnb? AutoBNBs sets up and manages your property for you, with no upfront fees. Already hosting? Host Tools automates cleaning, drafts guest replies and upgrades listings while you stay in control.",
     url: 'https://autobnbs.com',
     images: [{ url: '/logoman.png' }],
   },

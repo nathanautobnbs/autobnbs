@@ -27,7 +27,7 @@ export const metadata: Metadata = {
     template: "%s | AutoBNBs",
   },
   description:
-    "AutoBNBs helps every Airbnb host. We manage properties end to end for new hosts, and Host Tools automates cleaning, guest replies and listing upgrades for hosts who'd rather stay in control.",
+    "AutoBNBs helps every Airbnb host. We manage properties end to end for new hosts, and Host Tools automates cleaning, drafts guest replies and upgrades listings for hosts who'd rather stay in control.",
   keywords: [
     "Airbnb management service",
     "short-term rental management",
@@ -46,7 +46,7 @@ export const metadata: Metadata = {
     siteName: "AutoBNBs",
     title: "AutoBNBs: Airbnb Management & Host Tools",
     description:
-      "AutoBNBs helps every Airbnb host. We manage properties end to end for new hosts, and Host Tools automates cleaning, guest replies and listing upgrades for hosts who'd rather stay in control.",
+      "AutoBNBs helps every Airbnb host. We manage properties end to end for new hosts, and Host Tools automates cleaning, drafts guest replies and upgrades listings for hosts who'd rather stay in control.",
     images: [
       {
         url: '/logoman.png',
@@ -60,7 +60,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "AutoBNBs: Airbnb Management & Host Tools",
     description:
-      "AutoBNBs helps every Airbnb host. We manage properties end to end for new hosts, and Host Tools automates cleaning, guest replies and listing upgrades for hosts who'd rather stay in control.",
+      "AutoBNBs helps every Airbnb host. We manage properties end to end for new hosts, and Host Tools automates cleaning, drafts guest replies and upgrades listings for hosts who'd rather stay in control.",
     images: ['/logoman.png'],
   },
   robots: {

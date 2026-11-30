@@ -16,7 +16,7 @@ const tools = [...MARKETING_TOOLS].sort((a, b) => rank(a.name) - rank(b.name));
 
 // Facts about the plan only: no ratings or results until we have them.
 const stats = [
-  { value: "24/7", label: "AI Guest Replies", highlight: false },
+  { value: "AI", label: "Drafted Guest Replies", highlight: false },
   { value: String(MARKETING_TOOLS.length), label: "Tools in One Place", highlight: false },
   { value: String(HOST_TOOLS_PLAN.walkthroughVideosPerMonth), label: "AI Walkthrough Videos a Month", highlight: false },
   { value: "$0", label: "Setup Fees · Cancel Anytime", highlight: true },

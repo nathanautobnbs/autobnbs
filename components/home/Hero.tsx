@@ -97,8 +97,8 @@ export default function Hero() {
               icon={SlidersHorizontal}
               title="Automate it, stay in control"
               body="Your listing works. Keep running it your way, and hand the repetitive jobs to Host Tools."
-              howItWorks="Sign up, add your property and link your Airbnb calendar. Our AI answers everyday guest questions inside Airbnb and flags anything that needs you. Cleaners are booked around every check-out, and AI upgrades your listing, photos and video. You stay in full control."
-              points={["Cleaners booked around every check-out", "AI replies to everyday guest questions", "A sharper listing, photos and video tour"]}
+              howItWorks="Sign up, add your property and link your Airbnb calendar. Our AI drafts replies to everyday guest questions and flags anything that needs you (automatic sending coming soon). Cleaners are booked around every check-out, and AI upgrades your listing, photos and video. You stay in full control."
+              points={["Cleaners booked around every check-out", "AI-drafted replies to guest questions", "A sharper listing, photos and video tour"]}
               cta={{ href: "/host-tools", label: "Explore Host Tools" }}
               secondary={{ href: "/pricing#host-tools", label: <>Pricing from <FromPrice /></> }}
             />

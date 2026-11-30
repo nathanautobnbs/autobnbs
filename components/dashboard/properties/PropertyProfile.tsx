@@ -414,7 +414,7 @@ export default function PropertyProfile({
                   <li className="flex items-center gap-2">
                     <StatusDot ok={ai.autoReply} />
                     <span className="text-gray-700">
-                      {!ai.autoReply ? "AI replies are off" : ai.approveFirst ? "AI drafts each reply for you to approve" : "AI replies automatically"}
+                      {!ai.autoReply ? "AI replies are off" : ai.approveFirst || snapshot.testMode ? "AI drafts each reply for you" : "AI replies automatically"}
                     </span>
                   </li>
                 )}

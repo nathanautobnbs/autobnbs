@@ -113,13 +113,13 @@ export const MARKETING_TOOLS: MarketingTool[] = [
     icon: MessageSquareText,
     name: "AI Guest Replies",
     payoff: {
-      text: "Stop answering the same wifi and check-in questions. The AI handles the everyday ones and only brings you what needs you.",
+      text: "Stop typing the same wifi and check-in answers. The AI drafts replies to the everyday ones and flags what needs you.",
       tags: ["saves_time"],
     },
-    short: "Guest questions answered from your own house info.",
+    short: "Replies to guest questions, drafted from your own house info.",
     benefit:
-      "Wifi password at 11pm? Check-in steps? The AI answers from the house info you write, in the tone you choose, and flags anything that needs you. Approve each reply first, or let it send.",
-    points: ["Answers only from your house info", "Flags complaints and anything unusual for you", "Approve first, or let it send"],
+      "Wifi password at 11pm? Check-in steps? The AI drafts a reply from the house info you write, in the tone you choose, and flags anything that needs you. Automatic sending is coming soon.",
+    points: ["Drafts only from your house info", "Flags complaints and anything unusual for you", "Automatic sending coming soon"],
     screenshot: shot("ai-guest-replies", 1600, 897, "AI Guest Replies inbox with an AI-drafted reply waiting for the host's approval"),
   },
   {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, Check, Inbox as InboxIcon, Pencil, Send, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, Copy, Inbox as InboxIcon, Pencil, Send, Sparkles, Trash2 } from "lucide-react";
 import { daysBetween, formatDate, formatDateTime, formatTime, todayISO } from "@/lib/cleaning/dates";
 import type { ISODate } from "@/lib/cleaning/types";
 import { guestRepliesSource } from "@/lib/guest-replies/source";
@@ -415,6 +415,7 @@ function DraftCard({
               <Pencil size={13} /> Edit
             </button>
           )}
+          <CopyButton text={text.trim()} className={`${smallButton} bg-gray-900/8 text-gray-900 hover:bg-gray-900/15`} />
           <button
             onClick={() => act(() => guestRepliesSource.sendDraft(c.id, text.trim()))}
             disabled={busy || !text.trim()}
@@ -425,5 +426,28 @@ function DraftCard({
         </div>
       </div>
     </div>
+  );
+}
+
+// Copies a draft to paste into Airbnb (useful while sending is in test mode).
+function CopyButton({ text, className }: { text: string; className: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={!text}
+      className={className}
+      onClick={() =>
+        navigator.clipboard
+          .writeText(text)
+          .then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+          })
+          .catch(() => {})
+      }
+    >
+      {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copied" : "Copy"}
+    </button>
   );
 }

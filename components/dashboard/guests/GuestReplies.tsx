@@ -130,6 +130,13 @@ export default function GuestReplies() {
         />
       )}
 
+      {!GUEST_REPLIES_DEMO && snapshot?.testMode && (
+        <p className="text-xs text-amber-800 bg-amber-50 rounded-xl px-3 py-2 text-center">
+          Automatic sending is coming soon. For now the AI drafts replies here: use Copy, then paste the reply into
+          Airbnb. Nothing is sent to guests from Host Tools yet.
+        </p>
+      )}
+
       {GUEST_REPLIES_DEMO && (
         <p className="text-xs text-gray-400 text-center">
           Guest messages are sample data for now. Replies you send here aren&apos;t sent to guests yet.

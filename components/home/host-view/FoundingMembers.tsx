@@ -13,12 +13,12 @@ const promises = [
   {
     icon: KeyRound,
     title: "Your login stays yours",
-    body: "Host Tools never asks for your Airbnb password. Your calendar syncs through its private link, and AI replies work through a co-host invite you can remove anytime.",
+    body: "Host Tools never asks for your Airbnb password. Your calendar syncs through its private link, and AI replies work through a co-host invite (autobnbshosttools@gmail.com) you can remove anytime.",
   },
   {
     icon: Hand,
     title: "You stay in control",
-    body: "We never change your listing, prices or calendar. Approve each guest reply first, or let the AI send the everyday ones.",
+    body: "We never change your listing, prices or calendar. The AI drafts guest replies for you to check, with automatic sending coming soon.",
   },
   {
     icon: CalendarCheck,

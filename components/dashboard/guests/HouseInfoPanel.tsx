@@ -119,7 +119,7 @@ export default function HouseInfoPanel({ propertyId }: { propertyId: string }) {
             <div className="flex-1 min-w-0">
               <p className="font-display font-semibold text-sm text-gray-900">How the AI uses this</p>
               <p className="text-sm text-gray-600 mt-0.5">
-                The AI only answers guests from the house info below. If a guest asks something that isn&apos;t covered, it
+                The AI only drafts replies to guests from the house info below. If a guest asks something that isn&apos;t covered, it
                 doesn&apos;t guess: it flags the conversation under <strong>Needs you</strong> in your inbox so you can reply.
               </p>
             </div>
@@ -139,7 +139,7 @@ export default function HouseInfoPanel({ propertyId }: { propertyId: string }) {
         <div className="mb-5">
           <h3 className={sectionHeading}>House info</h3>
           <p className="text-gray-500 text-sm mt-0.5">
-            The AI answers guests from this guide only. Anything not covered here gets passed to you.
+            The AI drafts replies to guests from this guide only. Anything not covered here gets passed to you.
           </p>
         </div>
 

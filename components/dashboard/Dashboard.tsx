@@ -88,7 +88,7 @@ const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string;
   { id: "images", label: "Image Refinery", icon: ImageIcon, blurb: "Enhance and reorder listing photos for more clicks." },
   { id: "walkthrough", label: "Walkthrough Builder", icon: Route, blurb: "Turn your listing photos into a short video tour, one gently moving clip per room." },
   { id: "events", label: "Event Finder", icon: PartyPopper, blurb: "Spot local events that drive demand near your properties." },
-  { id: "guests", label: "AI Guest Replies", icon: MessageSquareText, blurb: "Let AI answer guest questions from your house info, and flag what needs you." },
+  { id: "guests", label: "AI Guest Replies", icon: MessageSquareText, blurb: "AI drafts replies to guest questions from your house info, and flags what needs you." },
   { id: "reports", label: "Reports", icon: BarChart3, blurb: "How your properties are doing, month by month." },
   { id: "newsletter", label: "Newsletter", icon: Newspaper, blurb: "Hosting tips, platform changes and what's new in Host Tools, newest first." },
   { id: "billing", label: "Billing", icon: CreditCard, blurb: "Your Host Tools plan, usage and payment details." },

@@ -46,7 +46,7 @@ export default function HeroVideo() {
         <ExampleTag />
       </div>
       <figcaption className="mt-4 text-center text-xs text-gray-700">
-        Example: an AI reply sent, then a new booking synced and its clean scheduled
+        Example: an AI reply drafted, then a new booking synced and its clean scheduled
       </figcaption>
     </figure>
   );

@@ -22,7 +22,10 @@ const faqs: { id: string; q: string; a: React.ReactNode }[] = [
     q: "How do I add AutoBNBs as a co-host on Airbnb?",
     a: (
       <>
-        <p>AI Guest Replies reads and answers guest messages through a co-host account. Do this once per listing:</p>
+        <p>
+          AI Guest Replies reads guest messages and drafts replies through our co-host account,{" "}
+          <Strong>{CO_HOST_EMAIL}</Strong>. (Automatic sending is coming soon.) Add it once per listing:
+        </p>
         <ol className="list-decimal pl-5 space-y-1">
           <li>
             On Airbnb, go to <Strong>Listings</Strong> and open the listing.
@@ -31,7 +34,7 @@ const faqs: { id: string; q: string; a: React.ReactNode }[] = [
             Open <Strong>Co-hosts</Strong> and choose <Strong>Invite a co-host</Strong>.
           </li>
           <li>
-            Enter <Strong>{CO_HOST_EMAIL}</Strong>.
+            Enter exactly <Strong>{CO_HOST_EMAIL}</Strong> (our co-host account).
           </li>
           <li>
             For permissions, pick the lowest level that still includes <Strong>guest messaging</Strong>. We don&apos;t

@@ -13,7 +13,7 @@ import { HOST_TOOLS_PLAN, priceWithGst } from "@/lib/billing/plans";
 import { CO_HOST_EMAIL } from "@/lib/legal";
 
 const description =
-  "Already hosting on Airbnb? Host Tools books your cleaners, answers everyday guest questions and upgrades your listing, photos and video tour, while you keep full control. Flat monthly price, cancel anytime.";
+  "Already hosting on Airbnb? Host Tools books your cleaners, drafts replies to everyday guest questions and upgrades your listing, photos and video tour, while you keep full control. Flat monthly price, cancel anytime.";
 
 export const metadata: Metadata = {
   title: "Host Tools: Automate Your Airbnb, Stay in Control",
@@ -38,7 +38,7 @@ const principles: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: Hand,
     title: "You decide what's automated",
-    body: "Send cleaning jobs yourself or in one click. Approve each guest reply, or let the AI send the everyday ones.",
+    body: "Send cleaning jobs yourself or in one click. The AI drafts guest replies for you, with automatic sending coming soon.",
   },
   {
     icon: Timer,
@@ -64,7 +64,7 @@ const steps: { icon: LucideIcon; title: string; body: React.ReactNode }[] = [
     body: (
       <>
         Invite <strong className="font-semibold text-gray-900">{CO_HOST_EMAIL}</strong> as a co-host with messaging
-        access. We connect it, and the AI starts answering guests from your house info. Optional, and removable anytime.
+        access. We connect it, and the AI starts drafting replies to guests from your house info (automatic sending coming soon). Optional, and removable anytime.
       </>
     ),
   },
@@ -73,7 +73,7 @@ const steps: { icon: LucideIcon; title: string; body: React.ReactNode }[] = [
 const faqs = [
   {
     q: "Do I need to give you my Airbnb login?",
-    a: "No. Host Tools never asks for your Airbnb password. The Cleaning Scheduler reads your bookings from Airbnb's private calendar link, and AI Guest Replies works through a co-host invite that you send and can remove at any time.",
+    a: "No. Host Tools never asks for your Airbnb password. The Cleaning Scheduler reads your bookings from Airbnb's private calendar link, and AI Guest Replies works through a co-host invite to autobnbshosttools@gmail.com that you send and can remove at any time.",
   },
   {
     q: "Will anything change on my listing without me?",
@@ -81,7 +81,7 @@ const faqs = [
   },
   {
     q: "How does AI Guest Replies decide what to say?",
-    a: "It answers only from the house info you write for each property, like wifi, check-in steps, parking and house rules. Anything it can't answer, plus complaints, damage or refund requests, is flagged for you instead. You choose whether it sends replies on its own or waits for your approval.",
+    a: "It drafts replies only from the house info you write for each property, like wifi, check-in steps, parking and house rules. Anything it can't answer, plus complaints, damage or refund requests, is flagged for you instead. For now the AI drafts replies for you; sending them automatically is coming soon.",
   },
   {
     q: "What does it cost?",

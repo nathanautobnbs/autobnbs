@@ -13,7 +13,9 @@ const TONES: { id: Tone; label: string; example: string }[] = [
 
 // Each change saves straight away.
 export default function SettingsPanel({ propertyId }: { propertyId: string }) {
-  const { settings: all, saveSettings } = useGuestReplies();
+  const { settings: all, saveSettings, snapshot } = useGuestReplies();
+  // HOSPITABLE_SEND_MESSAGES is off: nothing reaches guests yet.
+  const testMode = !!snapshot?.testMode;
   const settings = all[propertyId] ?? defaultSettings(propertyId);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +37,11 @@ export default function SettingsPanel({ propertyId }: { propertyId: string }) {
         <div>
           <h3 className={sectionHeading}>AI settings</h3>
           <p className="text-gray-500 text-sm mt-0.5">How the AI replies to guests at this property. Changes save as you go.</p>
+          {testMode && (
+            <p className="text-amber-800 text-xs mt-1">
+              Automatic sending is coming soon. Until then every reply is a draft for you to copy into Airbnb.
+            </p>
+          )}
         </div>
         {saved && !error && (
           <span className="shrink-0 inline-flex items-center gap-1 text-xs text-emerald-700">
@@ -51,7 +58,7 @@ export default function SettingsPanel({ propertyId }: { propertyId: string }) {
       <div className="divide-y divide-pink-100">
         <SettingRow
           title="Auto-reply"
-          description="Let the AI answer guest questions it can answer from your house info."
+          description="Let the AI reply to guest questions it can answer from your house info."
           control={<Switch checked={settings.autoReply} onChange={(v) => change({ autoReply: v })} label="Auto-reply" />}
         />
         <SettingRow
