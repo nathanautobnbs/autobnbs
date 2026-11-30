@@ -3,16 +3,19 @@
 // Basic auth, and never leave the server.
 import type { EventQuery, LocalEvent } from "../types";
 import { ttlCache } from "../ttlCache";
+import { sharedCache } from "../sharedCache";
 import { toLocalEvent, type EventfindaEvent } from "./mapping";
 
 const API = "https://api.eventfinda.co.nz/v2/events.json";
 // Eventfinda returns at most 20 events a request, and asks for no more
 // than one request a second. Busy areas have hundreds of events, so we
-// take the most popular PAGES * 20 and cache the result for a few hours.
+// take the most popular PAGES * 20 and cache the result for 6 hours per
+// area (location, radius and dates), shared by every server instance
+// (../sharedCache.ts), so more hosts don't mean more Eventfinda requests.
 const PAGE_SIZE = 20;
 const PAGES = 10;
 const MIN_GAP_MS = 1050;
-const CACHE_MS = 3 * 60 * 60 * 1000;
+const CACHE_MS = 6 * 60 * 60 * 1000;
 
 const FIELDS =
   "event:(id,url,name,datetime_start,datetime_end,location_summary,is_featured,is_cancelled,point,location,category,sessions)," +
@@ -91,7 +94,7 @@ const cached = ttlCache<EventfindaResult>(CACHE_MS);
 export function searchEventfinda(query: EventQuery): Promise<EventfindaResult> {
   credentials(); // fail fast, before caching anything, when it isn't set up
   const key = [query.centre.lat.toFixed(3), query.centre.lng.toFixed(3), query.radiusKm, query.from, query.to].join("|");
-  return cached(key, () => load(query));
+  return cached(key, () => sharedCache(["eventfinda-search", key], CACHE_MS / 1000, () => load(query)));
 }
 
 // Just how many events within the radius run on any day in [from, to] (for
@@ -102,7 +105,7 @@ const counted = ttlCache<number>(CACHE_MS);
 export function countEventfinda(query: EventQuery): Promise<number> {
   credentials();
   const key = [query.centre.lat.toFixed(3), query.centre.lng.toFixed(3), query.radiusKm, query.from, query.to].join("|");
-  return counted(key, async () => {
+  return counted(key, () => sharedCache(["eventfinda-count", key], CACHE_MS / 1000, async () => {
     const url = new URL(API);
     url.searchParams.set("point", `${query.centre.lat.toFixed(5)},${query.centre.lng.toFixed(5)}`);
     url.searchParams.set("radius", String(query.radiusKm));
@@ -120,5 +123,5 @@ export function countEventfinda(query: EventQuery): Promise<number> {
     const count = Number((await res.json())?.["@attributes"]?.count);
     if (!Number.isFinite(count)) throw new EventfindaError("Eventfinda gave no count");
     return count;
-  });
+  }));
 }

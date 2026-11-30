@@ -123,7 +123,7 @@ async function start(clip: Clip): Promise<void> {
     clip.state = "running";
   } catch (err) {
     if (err instanceof BytePlusAccountError) {
-      throw new JobFailed("Video generation isn't available right now (a problem with our AI video account). We've been told.");
+      throw new JobFailed("Video generation is temporarily unavailable. Please try again later.");
     }
     if (err instanceof ContentFilterError) {
       clip.state = "dropped";

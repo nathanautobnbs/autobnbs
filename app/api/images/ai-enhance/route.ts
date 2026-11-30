@@ -5,6 +5,7 @@ import { AiNetworkError, AiTimeoutError, ContentFilterError } from "@/lib/ai/byt
 import { requirePhotoAccuracy } from "@/lib/images/accuracy";
 import { PhotoInputError, readPhoto } from "@/lib/images/enhance";
 import { aiSetupError, jpegResponse } from "@/lib/images/http";
+import { AI_UNAVAILABLE } from "@/lib/ai/outage";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { requireSubscriber } from "@/lib/billing/entitlement";
 import { refundUsage, takeUsage, type UsageTicket } from "@/lib/billing/serverUsage";
@@ -73,9 +74,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `The AI took too long with this photo. Please try again. ${free}`, code: "timeout" }, { status: 504 });
     }
     if (err instanceof AiNetworkError) {
-      return NextResponse.json({ error: `We couldn't reach the AI service. Please try again in a moment. ${free}`, code: "network" }, { status: 502 });
+      return NextResponse.json({ error: `${AI_UNAVAILABLE} ${free}`, code: "network" }, { status: 502 });
     }
     console.error("AI enhance failed:", err);
-    return NextResponse.json({ error: `The AI service had a problem with this photo. Please try again, or use Auto enhance. ${free}`, code: "ai_error" }, { status: 502 });
+    return NextResponse.json({ error: `${AI_UNAVAILABLE} You can use Auto enhance meanwhile. ${free}`, code: "ai_error" }, { status: 502 });
   }
 }

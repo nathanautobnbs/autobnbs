@@ -24,11 +24,22 @@ const steps = [
     icon: Coffee,
     title: "Get Your Time Back",
     description:
-      "The AI handles the busywork, from everyday guest questions to your cleaning jobs and listing upgrades. You step in only when something needs you.",
+      "The AI handles the busywork, from your cleaning jobs to listing upgrades. You step in only when something needs you.",
   },
 ];
 
-export default function HostToolsProcess() {
+// While AI Guest Replies is "Coming soon", step 02 is the calendar instead
+// of the co-host invite.
+const noCoHostStep = {
+  number: "02",
+  icon: Users,
+  title: "Send Your First Clean",
+  description:
+    "Pick your cleaner for each property. Every new booking becomes a job they confirm from their phone, no app needed.",
+};
+
+export default function HostToolsProcess({ guestRepliesLive }: { guestRepliesLive: boolean }) {
+  const shown = guestRepliesLive ? steps : steps.map((s) => (s.number === "02" ? noCoHostStep : s));
   return (
     <section className="py-24 lg:py-32 relative overflow-hidden">
       {/* Background */}
@@ -52,12 +63,12 @@ export default function HostToolsProcess() {
 
         {/* Steps */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 lg:gap-6 mb-14">
-          {steps.map((step, i) => {
+          {shown.map((step, i) => {
             const Icon = step.icon;
             return (
               <AnimatedSection key={step.number} delay={i * 100} className="relative">
                 {/* Connector line (desktop only) */}
-                {i < steps.length - 1 && (
+                {i < shown.length - 1 && (
                   <div className="hidden lg:block absolute top-12 left-[calc(50%+80px)] right-0 h-px bg-gradient-to-r from-host-deep/50 to-transparent z-10" />
                 )}
                 <div className="relative flex flex-col items-center text-center p-8">

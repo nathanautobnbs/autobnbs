@@ -40,3 +40,5 @@ next-env.d.ts
 
 # Database backups (scripts/backup-db.mjs): personal data, never commit
 /backups/
+/scripts/isolation-state.json
+/scripts/isolation-results.json

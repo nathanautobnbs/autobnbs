@@ -23,5 +23,5 @@ export const INCLUDED_TOOLS: { name: string; detail: string }[] = [
   },
   // Left out until it shows real events (lib/events/config.ts).
   ...(EVENTS_LIVE ? [{ name: "Event Finder", detail: "Local events that drive demand" }] : []),
-  { name: "AI Guest Replies", detail: "AI answers guest questions from your house info" },
+  { name: "AI Guest Replies", detail: "AI-drafted replies to guest questions, from your house info" },
 ];

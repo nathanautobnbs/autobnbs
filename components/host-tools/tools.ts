@@ -137,3 +137,20 @@ export const MARKETING_TOOLS: MarketingTool[] = [
     comingSoon: !EVENTS_LIVE,
   },
 ];
+
+// The tools with AI Guest Replies marked "Coming soon" while it can't run
+// (lib/guest-replies/availability.ts).
+export function marketingTools(guestRepliesLive: boolean): MarketingTool[] {
+  if (guestRepliesLive) return MARKETING_TOOLS;
+  return MARKETING_TOOLS.map((t) =>
+    t.name === "AI Guest Replies"
+      ? {
+          ...t,
+          comingSoon: true,
+          benefit:
+            "Coming soon: the AI will draft replies to everyday guest questions from the house info you write, and flag anything that needs you.",
+          points: ["Drafts only from your house info", "Flags complaints and anything unusual for you", "Included at no extra cost"],
+        }
+      : t
+  );
+}

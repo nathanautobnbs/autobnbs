@@ -4,7 +4,8 @@ import { ArrowRight, Check, Hand, KeyRound, Timer, UserPlus, House, MessageSquar
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import FAQAccordion from "@/components/faq/FAQAccordion";
 import HostToolsHero from "@/components/host-tools/HostToolsHero";
-import { MARKETING_TOOLS } from "@/components/host-tools/tools";
+import { marketingTools } from "@/components/host-tools/tools";
+import { guestRepliesAvailable } from "@/lib/guest-replies/availability";
 import ToolScreenshot from "@/components/host-tools/ToolScreenshot";
 import { PayoffBadges, PayoffLine } from "@/components/host-tools/Payoff";
 import HostToolsPlan from "@/components/pricing/HostToolsPlan";
@@ -101,7 +102,27 @@ const faqs = [
   },
 ];
 
-export default function HostToolsPage() {
+// Re-rendered every 10 minutes, so AI Guest Replies' "Coming soon" state
+// follows the Hospitable API (lib/guest-replies/availability.ts).
+export const revalidate = 600;
+
+// While AI Guest Replies is "Coming soon": no co-host step or co-host FAQs.
+const NO_CO_HOST_FAQS: Record<string, string | null> = {
+  "Do I need to give you my Airbnb login?":
+    "No. Host Tools never asks for your Airbnb password. The Cleaning Scheduler reads your bookings from Airbnb's private calendar link.",
+  "How does AI Guest Replies decide what to say?": null,
+};
+
+export default async function HostToolsPage() {
+  const live = await guestRepliesAvailable();
+  const tools = marketingTools(live);
+  const shownSteps = live ? steps : steps.filter((s) => s.icon !== MessageSquareText);
+  const shownFaqs = live
+    ? faqs
+    : faqs.flatMap((f) => (f.q in NO_CO_HOST_FAQS ? (NO_CO_HOST_FAQS[f.q] ? [{ ...f, a: NO_CO_HOST_FAQS[f.q]! }] : []) : [f]));
+  const shownPrinciples = live
+    ? principles
+    : principles.map((p) => (p.title === "You decide what's automated" ? { ...p, body: "Send cleaning jobs yourself or in one click, and copy only the listing changes you like." } : p));
   return (
     <div className="bg-white">
       <HostToolsHero />
@@ -125,7 +146,7 @@ export default function HostToolsPage() {
           </AnimatedSection>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {principles.map((p, i) => (
+            {shownPrinciples.map((p, i) => (
               <AnimatedSection key={p.title} delay={i * 90}>
                 <div className="h-full rounded-2xl bg-host/50 border border-host-deep p-8">
                   <span className="w-12 h-12 rounded-2xl bg-gray-900 flex items-center justify-center mb-6">
@@ -155,7 +176,7 @@ export default function HostToolsPage() {
 
           {/* Each tool next to a screenshot of it, alternating sides. */}
           <div className="space-y-14 lg:space-y-24">
-            {MARKETING_TOOLS.map((tool, i) => (
+            {tools.map((tool, i) => (
               <AnimatedSection key={tool.name}>
                 <div
                   className={`flex flex-col gap-6 lg:gap-14 lg:items-center ${i % 2 === 1 ? "lg:flex-row-reverse" : "lg:flex-row"}`}
@@ -209,7 +230,7 @@ export default function HostToolsPage() {
           </AnimatedSection>
 
           <ol className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
-            {steps.map((step, i) => (
+            {shownSteps.map((step, i) => (
               <li key={step.title} className="relative">
                 <AnimatedSection delay={i * 100}>
                   <span
@@ -254,7 +275,7 @@ export default function HostToolsPage() {
             </h2>
           </AnimatedSection>
           <AnimatedSection>
-            <FAQAccordion groups={[{ category: "Host Tools", items: faqs }]} />
+            <FAQAccordion groups={[{ category: "Host Tools", items: shownFaqs }]} />
           </AnimatedSection>
           <p className="text-center text-gray-500 text-sm mt-8">
             Setting up already?{" "}
@@ -269,7 +290,7 @@ export default function HostToolsPage() {
             __html: JSON.stringify({
               "@context": "https://schema.org",
               "@type": "FAQPage",
-              mainEntity: faqs.map((f) => ({
+              mainEntity: shownFaqs.map((f) => ({
                 "@type": "Question",
                 name: f.q,
                 acceptedAnswer: { "@type": "Answer", text: f.a },

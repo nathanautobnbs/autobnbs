@@ -27,7 +27,15 @@ const promises = [
   },
 ];
 
-export default function FoundingMembers() {
+// While AI Guest Replies is "Coming soon" there's no co-host to mention.
+const noGuestReplies: Record<string, string> = {
+  "Your login stays yours":
+    "Host Tools never asks for your Airbnb password. Your calendar syncs through its private link.",
+  "You stay in control": "We never change your listing, prices or calendar. You choose what to copy across.",
+};
+
+export default function FoundingMembers({ guestRepliesLive }: { guestRepliesLive: boolean }) {
+  const shown = guestRepliesLive ? promises : promises.map((p) => ({ ...p, body: noGuestReplies[p.title] ?? p.body }));
   const { active, endsAt } = useFoundingOffer();
 
   return (
@@ -49,7 +57,7 @@ export default function FoundingMembers() {
         </AnimatedSection>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-12">
-          {promises.map((p, i) => {
+          {shown.map((p, i) => {
             const Icon = p.icon;
             return (
               <AnimatedSection key={p.title} delay={i * 100}>

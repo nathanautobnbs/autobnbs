@@ -5,12 +5,12 @@ import HostToolsPlan from "@/components/pricing/HostToolsPlan";
 
 // The homepage's Host Tools view, section for section in the same slots as
 // the Management view (see app/page.tsx).
-export default function HostToolsView() {
+export default function HostToolsView({ guestRepliesLive }: { guestRepliesLive: boolean }) {
   return (
     <>
-      <HostToolsOverview />
-      <HostToolsProcess />
-      <FoundingMembers />
+      <HostToolsOverview guestRepliesLive={guestRepliesLive} />
+      <HostToolsProcess guestRepliesLive={guestRepliesLive} />
+      <FoundingMembers guestRepliesLive={guestRepliesLive} />
       <section className="py-24 lg:py-32 bg-navy-900">
         <HostToolsPlan
           badge

@@ -11,6 +11,7 @@
 
 import { ARK_BASE_URL, BytePlusAccountError, ContentFilterError, MissingApiKeyError, arkAuthHeader } from "@/lib/ai/byteplus";
 import { AI_MODELS } from "@/lib/ai/models";
+import { alertProviderFailure } from "@/lib/ai/outage";
 
 export { MissingApiKeyError };
 
@@ -60,7 +61,18 @@ const ACCOUNT_ERRORS = /AuthenticationError|InvalidApiKey|ModelNotOpen|AccessDen
 
 // Starts one clip from one photo (a public URL or a base64 data URI).
 // Async: returns the BytePlus task id to poll.
+// A failure that isn't the photo's (a filtered photo) emails the admins,
+// at most hourly (lib/ai/outage.ts).
 export async function startClip(imageUrl: string): Promise<string> {
+  try {
+    return await startClipOnce(imageUrl);
+  } catch (err) {
+    if (!(err instanceof ContentFilterError)) await alertProviderFailure("BytePlus", err);
+    throw err;
+  }
+}
+
+async function startClipOnce(imageUrl: string): Promise<string> {
   let res: Response;
   try {
     res = await fetch(`${ARK_BASE_URL}/contents/generations/tasks`, {

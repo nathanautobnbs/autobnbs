@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ownedPropertyName, recordActivity, toolLink } from "@/lib/activity/record";
 import { GatewayBillingError, GatewayBusyError, GatewayNotConfiguredError } from "@/lib/ai/gateway";
 import { busyResponse } from "@/lib/ai/busyResponse";
+import { AI_UNAVAILABLE, NOT_COUNTED } from "@/lib/ai/outage";
 import { SectionCheckError, optimiseListing, regenerateSection } from "@/lib/listing/sections";
 import {
   INPUT_LIMITS,
@@ -100,14 +101,11 @@ export async function POST(req: NextRequest) {
   await refundUsage(taken.ticket, refund);
 
   const failures = Object.values(settled).flatMap((s) => (s?.status === "rejected" ? [s.reason] : []));
-  if (failures.some((e) => e instanceof GatewayNotConfiguredError)) {
-    return NextResponse.json(
-      { error: "The Listing Optimiser isn't set up yet: AI_GATEWAY_API_KEY is missing on the server." },
-      { status: 503 }
-    );
+  // No key or no credit: the failed sections were given back above, and
+  // the admins have been emailed (lib/ai/outage.ts).
+  if (failures.some((e) => e instanceof GatewayNotConfiguredError || e instanceof GatewayBillingError)) {
+    return NextResponse.json({ error: `${AI_UNAVAILABLE} ${NOT_COUNTED}`, code: "ai_unavailable" }, { status: 503 });
   }
-  const billing = failures.find((e) => e instanceof GatewayBillingError);
-  if (billing) return NextResponse.json({ error: (billing as Error).message, code: "gateway_billing" }, { status: 503 });
   // Nothing came back because every model was busy (usage already given
   // back): the dashboard shows "Busy, retrying…" and sends it again.
   const busy = failures.find((e) => e instanceof GatewayBusyError);

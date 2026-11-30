@@ -40,6 +40,7 @@ export const hospitableGuestRepliesSource: GuestRepliesSource = {
       unanswered: inbox.unanswered.filter((q) => ids.has(q.propertyId)),
       stats: inbox.stats,
       testMode: inbox.testMode,
+      available: inbox.available !== false,
     };
   },
 

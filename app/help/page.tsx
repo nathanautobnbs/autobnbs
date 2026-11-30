@@ -6,6 +6,7 @@ import UpdateListingSteps from "@/components/listing/UpdateListingGuide";
 import OpenFromHash from "@/components/help/OpenFromHash";
 import { HOST_TOOLS_PLAN, priceWithGst } from "@/lib/billing/plans";
 import { CO_HOST_EMAIL, COMPANY } from "@/lib/legal";
+import { guestRepliesAvailable } from "@/lib/guest-replies/availability";
 
 export const metadata: Metadata = {
   title: "Help — AutoBNBs Host Tools",
@@ -164,7 +165,24 @@ const faqs: { id: string; q: string; a: React.ReactNode }[] = [
   },
 ];
 
-export default function HelpPage() {
+// Re-rendered every 10 minutes, so AI Guest Replies' "Coming soon" state
+// follows the Hospitable API (lib/guest-replies/availability.ts).
+export const revalidate = 600;
+
+// Shown instead of the co-host steps while AI Guest Replies can't run.
+const COMING_SOON = {
+  id: "co-host",
+  q: "Is AI Guest Replies available yet?",
+  a: (
+    <p>
+      Not yet: AI Guest Replies is coming soon, and there&apos;s nothing to set up for it until then. It&apos;ll be part of
+      your plan at no extra cost.
+    </p>
+  ),
+};
+
+export default async function HelpPage() {
+  const shownFaqs = (await guestRepliesAvailable()) ? faqs : faqs.map((f) => (f.id === "co-host" ? COMING_SOON : f));
   return (
     <div className="bg-white">
       <div className="relative pt-32 pb-16 overflow-hidden bg-gold-600">
@@ -182,7 +200,7 @@ export default function HelpPage() {
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16 pb-24">
         <OpenFromHash />
         <div className="glass-card rounded-2xl px-6 sm:px-8">
-          {faqs.map((f) => (
+          {shownFaqs.map((f) => (
             <details key={f.id} id={f.id} className="group scroll-mt-28 border-b border-gray-100 last:border-0">
               <summary className="flex items-center justify-between gap-4 py-5 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                 <span className="font-display font-semibold text-gray-900 text-base leading-snug">{f.q}</span>

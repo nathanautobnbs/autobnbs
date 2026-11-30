@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
 import PathBadge from "@/components/paths/PathBadge";
-import { MARKETING_TOOLS } from "@/components/host-tools/tools";
+import { MARKETING_TOOLS, marketingTools } from "@/components/host-tools/tools";
 import { ExampleTag } from "@/components/host-tools/ToolScreenshot";
 import { PayoffBadges, PayoffLine } from "@/components/host-tools/Payoff";
 import { HOST_TOOLS_PLAN } from "@/lib/billing/plans";
@@ -12,17 +12,18 @@ import { HOST_TOOLS_PLAN } from "@/lib/billing/plans";
 
 const ORDER = ["AI Guest Replies", "Cleaning Scheduler", "Listing Optimiser", "Image Refinery", "Walkthrough Builder", "Event Finder"];
 const rank = (name: string) => (ORDER.indexOf(name) === -1 ? ORDER.length : ORDER.indexOf(name));
-const tools = [...MARKETING_TOOLS].sort((a, b) => rank(a.name) - rank(b.name));
+const sorted = (live: boolean) => [...marketingTools(live)].sort((a, b) => rank(a.name) - rank(b.name));
 
 // Facts about the plan only: no ratings or results until we have them.
-const stats = [
-  { value: "AI", label: "Drafted Guest Replies", highlight: false },
+const stats = (live: boolean) => [
+  live ? { value: "AI", label: "Drafted Guest Replies", highlight: false } : { value: "AI", label: "Listing, Photos and Video", highlight: false },
   { value: String(MARKETING_TOOLS.length), label: "Tools in One Place", highlight: false },
   { value: String(HOST_TOOLS_PLAN.walkthroughVideosPerMonth), label: "AI Walkthrough Videos a Month", highlight: false },
   { value: "$0", label: "Setup Fees · Cancel Anytime", highlight: true },
 ];
 
-export default function HostToolsOverview() {
+export default function HostToolsOverview({ guestRepliesLive }: { guestRepliesLive: boolean }) {
+  const tools = sorted(guestRepliesLive);
   return (
     <section className="py-24 lg:py-32 bg-host">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -44,7 +45,7 @@ export default function HostToolsOverview() {
         {/* Host Tools at a glance */}
         <AnimatedSection className="mb-14">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-w-4xl mx-auto">
-            {stats.map((stat) => (
+            {stats(guestRepliesLive).map((stat) => (
               <div
                 key={stat.label}
                 className={`rounded-2xl px-5 py-4 text-center ${stat.highlight ? "bg-gray-900 text-white" : "bg-white"}`}

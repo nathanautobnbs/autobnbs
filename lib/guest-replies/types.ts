@@ -92,6 +92,9 @@ export type GuestRepliesSnapshot = {
   stats: ReplyStats;
   // Replies are only recorded, not sent to guests (HOSPITABLE_SEND_MESSAGES off).
   testMode?: boolean;
+  // False while the Hospitable API isn't usable (HOSPITABLE_ENABLED=false, or
+  // e.g. "Subscription not active"): the tool shows as Coming soon.
+  available?: boolean;
 };
 
 // What /api/guest-replies returns: the host's Hospitable-linked
@@ -105,6 +108,7 @@ export type GuestRepliesInbox = {
   unanswered: UnansweredQuestion[];
   stats: ReplyStats;
   testMode: boolean;
+  available?: boolean;
 };
 
 // The admin page's data (/api/admin/hospitable).

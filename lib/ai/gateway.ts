@@ -13,6 +13,7 @@
 // shows "Busy, retrying…" and tries again on its own (lib/ai/busy.ts).
 
 import { AI_FALLBACK_MODELS } from "./models";
+import { alertProviderFailure } from "./outage";
 
 const AI_GATEWAY_URL = "https://ai-gateway.vercel.sh/v1/chat/completions";
 const TIMEOUT_MS = 90_000;
@@ -83,6 +84,12 @@ async function chatOnce(body: Record<string, unknown>): Promise<Message> {
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     if (res.status === 403 && /credit card/i.test(text)) throw new GatewayBillingError(GATEWAY_BILLING_MESSAGE);
+    // A bad, revoked or rotated key: an account problem, not a retry.
+    if (res.status === 401) throw new GatewayBillingError(`AI Gateway refused the API key (401): ${text.slice(0, 160)}`);
+    // Out of credit (402, or a message saying so).
+    if (res.status === 402 || /insufficient (funds|credit|balance)|out of credit|credits? (exhausted|depleted)|no credits/i.test(text)) {
+      throw new GatewayBillingError(`AI Gateway credit has run out (${res.status}): ${text.slice(0, 160)}`);
+    }
     if (res.status === 403 && /free tier/i.test(text)) {
       console.error(`AI Gateway: ${String(body.model)} isn't covered by the free credit.`);
       throw new GatewayBillingError(GATEWAY_MODEL_MESSAGE);
@@ -178,5 +185,10 @@ export async function generateJson<T>(opts: {
     },
     opts.busyBudgetMs ?? DEFAULT_BUSY_BUDGET_MS,
     opts.fallbacks
-  );
+  ).catch(async (err) => {
+    // Credit, key, outage or every model busy: tell the admins (at most
+    // hourly). A reply that failed our own checks isn't the provider's fault.
+    if (!(err instanceof MalformedReplyError)) await alertProviderFailure("AI Gateway", err);
+    throw err;
+  });
 }

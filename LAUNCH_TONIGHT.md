@@ -40,6 +40,7 @@ old one (step 2). Those keys have been seen outside a password manager.
 | `HOSPITABLE_API_TOKEN` | |
 | `HOSPITABLE_WEBHOOK_SECRET` | 24+ characters |
 | `HOSPITABLE_SEND_MESSAGES` | `false` for now (AI drafts only) |
+| `HOSPITABLE_ENABLED` | `false` until your Hospitable API subscription is active (shows AI Guest Replies as Coming soon). Remove it, or set `true`, once it works |
 | `EVENTFINDA_USERNAME` | |
 | `EVENTFINDA_PASSWORD` | |
 | `NEWSLETTER_EMAILS_ENABLED` | `false` (website-only newsletter) |

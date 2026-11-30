@@ -45,7 +45,7 @@ import PaymentBanner from "@/components/dashboard/billing/PaymentBanner";
 import AccountSettings from "@/components/dashboard/account/AccountSettings";
 import SupportDialog from "@/components/dashboard/SupportDialog";
 import { OPEN_SUPPORT_EVENT } from "@/components/help/HelpChat";
-import { GuestRepliesProvider, useGuestAlertCount } from "@/components/dashboard/guests/GuestRepliesContext";
+import { GuestRepliesProvider, useGuestAlertCount, useGuestRepliesLive } from "@/components/dashboard/guests/GuestRepliesContext";
 import {
   UnreadMessagesProvider,
   useUnreadMessages,
@@ -314,6 +314,7 @@ function DashboardContent({
       : section;
   const { total: unreadMessages } = useUnreadMessages();
   const guestAlerts = useGuestAlertCount();
+  const guestRepliesLive = useGuestRepliesLive();
   const newsletterUnread = useNewsletterUnread();
   useUnreadTitle(unreadMessages + guestAlerts);
   const badges: Badges = {
@@ -437,7 +438,15 @@ function DashboardContent({
                 />
               )
             ) : active === "guests" ? (
-              <GuestReplies />
+              guestRepliesLive ? (
+                <GuestReplies />
+              ) : (
+                <ComingSoon
+                  icon={MessageSquareText}
+                  label="AI Guest Replies"
+                  blurb="Soon the AI will draft replies to everyday guest questions from your house info, and flag anything that needs you. There's nothing to set up yet. It'll be part of your plan at no extra cost."
+                />
+              )
             ) : active === "reports" ? (
               <ReportsPage
                 onSetRate={(propertyId) => {
@@ -482,6 +491,7 @@ function Sidebar({
   onSupport: () => void;
   onClose?: () => void;
 }) {
+  const guestRepliesLive = useGuestRepliesLive();
   const { signOut, signingOut } = useAccount();
   const item = (on: boolean) =>
     `w-full flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-medium whitespace-nowrap text-left transition-colors ${
@@ -495,7 +505,7 @@ function Sidebar({
       <button key={id} type="button" onClick={() => onSelect(id)} aria-current={active === id ? "page" : undefined} className={item(active === id)}>
         <Icon size={18} className="shrink-0" />
         <span className="flex-1 truncate">{s.label}</span>
-        {id === "events" && !EVENTS_LIVE && (
+        {((id === "events" && !EVENTS_LIVE) || (id === "guests" && !guestRepliesLive)) && (
           <span className={`text-[10px] font-display font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full ${active === id ? "bg-white/20 text-white" : "bg-gray-900/8 text-gray-500"}`}>
             Soon
           </span>

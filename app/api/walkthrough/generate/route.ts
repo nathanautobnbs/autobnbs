@@ -10,6 +10,7 @@ import {
 import { checkPhotos, VisionCheckError, type PhotoCheck } from "@/lib/walkthrough/vision";
 import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { busyResponse } from "@/lib/ai/busyResponse";
+import { AI_UNAVAILABLE, NOT_COUNTED } from "@/lib/ai/outage";
 import { refundUsage, takeUsage, type UsageTicket } from "@/lib/billing/serverUsage";
 import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { siteUrl } from "@/lib/cleaning/http";
@@ -130,10 +131,24 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // The month's limit is checked (and a video taken) before the paid AI
+  // photo check below, and given back if the photos are turned down or
+  // can't be checked, so a rejected set doesn't use up a video.
+  let ticket: UsageTicket;
+  try {
+    const taken = await takeUsage(auth.user.id, "walkthrough");
+    if ("error" in taken) return taken.error;
+    ticket = taken.ticket;
+  } catch (err) {
+    console.error("Counting walkthrough usage failed:", err);
+    return NextResponse.json({ error: "Couldn't start your video. Please try again." }, { status: 502 });
+  }
+
   let checks: PhotoCheck[];
   try {
     checks = await checkPhotos(photos.map((p) => `data:image/jpeg;base64,${p.jpeg.toString("base64")}`));
   } catch (err) {
+    await refundUsage(ticket);
     // Every model busy: the dashboard retries on its own ("Busy, retrying…").
     const busy = busyResponse(err);
     if (busy) return busy;
@@ -146,7 +161,7 @@ export async function POST(req: NextRequest) {
         {
           error: notConfigured
             ? "Photo checking isn't set up yet (AI_GATEWAY_API_KEY is missing on the server)."
-            : "We couldn't check these photos right now. Please try again in a moment.",
+            : `${AI_UNAVAILABLE} ${NOT_COUNTED}`,
         },
         { status: notConfigured ? 500 : 502 }
       );
@@ -156,6 +171,7 @@ export async function POST(req: NextRequest) {
 
   const flagged = checks.filter((c) => c.hasPerson).map((c) => c.index);
   if (flagged.length > 0) {
+    await refundUsage(ticket);
     const one = flagged.length === 1;
     return NextResponse.json(
       {
@@ -165,18 +181,6 @@ export async function POST(req: NextRequest) {
       },
       { status: 400 }
     );
-  }
-
-  // Counted only now the photos have passed, so a rejected set doesn't use
-  // up one of the month's videos.
-  let ticket: UsageTicket;
-  try {
-    const taken = await takeUsage(auth.user.id, "walkthrough");
-    if ("error" in taken) return taken.error;
-    ticket = taken.ticket;
-  } catch (err) {
-    console.error("Counting walkthrough usage failed:", err);
-    return NextResponse.json({ error: "Couldn't start your video. Please try again." }, { status: 502 });
   }
 
   // The photos are kept with the video (and deleted with it): the clips

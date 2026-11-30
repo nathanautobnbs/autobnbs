@@ -4,6 +4,8 @@
 // ids live in lib/ai/models.ts; each must be activated for the account in
 // the ModelArk console or requests fail with ModelNotOpen.
 
+import { alertProviderFailure } from "./outage";
+
 export const ARK_BASE_URL = "https://ark.ap-southeast.bytepluses.com/api/v3";
 
 export class MissingApiKeyError extends Error {}
@@ -43,6 +45,27 @@ export async function seedreamEdit(opts: {
   size: string;
   timeoutMs?: number;
 }): Promise<Buffer> {
+  try {
+    return await seedreamEditOnce(opts);
+  } catch (err) {
+    if (isProviderFailure(err)) await alertProviderFailure("BytePlus", err);
+    throw err;
+  }
+}
+
+// Failures that are BytePlus's (or our account's), not the photo's: worth
+// telling the admins about. A filtered photo or a slow one isn't.
+export function isProviderFailure(err: unknown): boolean {
+  return !(err instanceof ContentFilterError) && !(err instanceof AiTimeoutError);
+}
+
+async function seedreamEditOnce(opts: {
+  model: string;
+  prompt: string;
+  imageDataUrl: string;
+  size: string;
+  timeoutMs?: number;
+}): Promise<Buffer> {
   let res: Response;
   try {
     res = await fetch(`${ARK_BASE_URL}/images/generations`, {
@@ -76,7 +99,7 @@ export async function seedreamEdit(opts: {
     if (accountProblem(res.status, code)) {
       console.error(detail);
       throw new BytePlusAccountError(
-        `AI enhance isn't available right now: the BytePlus account couldn't run ${opts.model} (${code || res.status}). Check the API key, model activation and balance in the BytePlus ModelArk console.`
+        `BytePlus account couldn't run ${opts.model} (${code || res.status}): ${data?.error?.message ?? "no details"}`
       );
     }
     throw new Error(detail);

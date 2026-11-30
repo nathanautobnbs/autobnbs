@@ -27,7 +27,7 @@ import { formatPrice, gstLabel } from "@/lib/billing/plans";
 import { EVENTS_LIVE } from "@/lib/events/config";
 import { searchEvents } from "@/lib/events/source";
 import type { LocalEvent } from "@/lib/events/types";
-import { useGuestReplies } from "../guests/GuestRepliesContext";
+import { useGuestReplies, useGuestRepliesLive } from "../guests/GuestRepliesContext";
 import { usePropertySelection } from "../PropertyContext";
 import { useActivity } from "../activity/ActivityContext";
 import ActivityItemRow from "../activity/ActivityItemRow";
@@ -58,6 +58,7 @@ export default function Overview({
   const [usage, setUsage] = useState<Record<UsageMetric, MetricUsage> | null>(null);
   const [plan, setPlan] = useState<Plan | undefined>(undefined);
 
+  const guestRepliesLive = useGuestRepliesLive();
   useEffect(() => {
     cleaningRepository
       .load()
@@ -95,9 +96,11 @@ export default function Overview({
         <div className="xl:col-span-2">
           <RecentActivity propertyId={selectedId} names={names} onSeeActivity={onSeeActivity} />
         </div>
-        <div className="xl:col-span-3">
-          <GuestStatus onOpenTool={onOpenTool} />
-        </div>
+        {guestRepliesLive && (
+          <div className="xl:col-span-3">
+            <GuestStatus onOpenTool={onOpenTool} />
+          </div>
+        )}
         {EVENTS_LIVE && (
           <div className="xl:col-span-3">
             <EventsNearby location={eventsAt?.address ?? ""} label={selected ? null : (eventsAt?.name ?? null)} onOpenTool={onOpenTool} />
@@ -335,6 +338,8 @@ function StatTiles({
     : 0;
   const guest = !snapshot
     ? { value: "…", dot: undefined }
+    : snapshot.available === false
+      ? { value: "Coming soon", dot: undefined }
     : connected === 0
       ? { value: "Not connected", dot: "wait" as const }
       : snapshot.testMode
@@ -352,7 +357,7 @@ function StatTiles({
         label="Guest replies"
         value={guest.value}
         dot={guest.dot}
-        sub={!snapshot ? undefined : waiting ? `${waiting} waiting on you` : connected ? "Nothing waiting on you" : "Connect to answer guests"}
+        sub={!snapshot || snapshot.available === false ? undefined : waiting ? `${waiting} waiting on you` : connected ? "Nothing waiting on you" : "Connect to answer guests"}
         onClick={() => onOpenTool("guests")}
       />
       <Tile

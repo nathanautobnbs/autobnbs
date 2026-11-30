@@ -33,6 +33,9 @@ export function useGuestReplies(): GuestRepliesState {
 
 // Lighter hook for the sidebar and tab title, safe outside the provider.
 export const useGuestAlertCount = () => useContext(GuestRepliesContext)?.alertCount ?? 0;
+// False while AI Guest Replies can't run (lib/guest-replies/availability.ts):
+// shown as Coming soon, with no setup steps.
+export const useGuestRepliesLive = () => useContext(GuestRepliesContext)?.snapshot?.available !== false;
 
 // "HH:MM" now falls within [from, to), wrapping past midnight (22:00–07:00).
 function inQuietHours(s: AISettings, now: Date): boolean {

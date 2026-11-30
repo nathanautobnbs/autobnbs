@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Hero from "@/components/home/Hero";
+import { guestRepliesAvailable } from "@/lib/guest-replies/availability";
 import ServicesOverview from "@/components/home/ServicesOverview";
 import HowItWorksHome from "@/components/home/HowItWorksHome";
 import Testimonials from "@/components/home/Testimonials";
@@ -26,10 +27,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default function Home() {
+// Re-rendered every 10 minutes, so AI Guest Replies' "Coming soon" state
+// follows the Hospitable API (lib/guest-replies/availability.ts).
+export const revalidate = 600;
+
+export default async function Home() {
+  const guestRepliesLive = await guestRepliesAvailable();
   return (
     <>
-      <Hero />
+      <Hero guestRepliesLive={guestRepliesLive} />
       {/* Everything down to the FAQ switches between the two paths. */}
       <HomeViews
         management={
@@ -41,7 +47,7 @@ export default function Home() {
             <PathComparison />
           </>
         }
-        hostTools={<HostToolsView />}
+        hostTools={<HostToolsView guestRepliesLive={guestRepliesLive} />}
       />
       <HomeFAQ />
       <HomeCTA />

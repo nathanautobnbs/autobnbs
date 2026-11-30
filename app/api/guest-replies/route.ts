@@ -3,6 +3,7 @@ import { isSupabaseConfigured, supabaseRest } from "@/lib/cleaning/supabase";
 import type { ConversationRow, MessageRow } from "@/lib/guest-replies/hospitable/store";
 import { inList } from "@/lib/guest-replies/hospitable/store";
 import { isSendingEnabled } from "@/lib/guest-replies/hospitable/api";
+import { guestRepliesAvailable } from "@/lib/guest-replies/availability";
 import type { Conversation, GuestRepliesInbox, UnansweredQuestion } from "@/lib/guest-replies/types";
 import { requireUser, type SignedInUser } from "@/lib/supabase/server";
 
@@ -90,6 +91,7 @@ export async function GET() {
       ),
       stats: stats(aiMessages, messages),
       testMode: !isSendingEnabled(),
+      available: await guestRepliesAvailable(),
     };
     return NextResponse.json(inbox);
   } catch (err) {
