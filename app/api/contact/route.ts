@@ -187,6 +187,7 @@ export async function POST(req: NextRequest) {
       plan === "basic" ? "Basic Plan (15%)"
       : plan === "pro" ? "Pro Plan (20%)"
       : plan === "unsure" ? "Not Sure Yet"
+      : plan === "host-tools" ? "Host Tools (notify me when it opens)"
       : "Not selected";
 
     // 1. Admin notification via Web3Forms

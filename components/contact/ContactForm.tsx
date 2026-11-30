@@ -1,12 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Send, CheckCircle, Video } from "lucide-react";
 
 export default function ContactForm() {
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [plan, setPlan] = useState<"basic" | "pro" | "unsure" | "">("");
+  const [plan, setPlan] = useState<"basic" | "pro" | "unsure" | "host-tools" | "">("");
+  // /contact?interest=host-tools (the Host Tools page's "get notified" buttons).
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("interest") === "host-tools") setPlan("host-tools");
+  }, []);
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -194,7 +198,22 @@ export default function ContactForm() {
       {/* Plan selection */}
       <div className="mb-6">
         <p className={labelClass}>Which plan are you interested in?</p>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Host Tools */}
+          <button
+            type="button"
+            onClick={() => setPlan("host-tools")}
+            className={`text-left rounded-xl border-2 px-4 py-4 transition-all duration-200 ${
+              plan === "host-tools"
+                ? "border-pink-400 bg-gold-600"
+                : "border-gray-200 bg-white hover:border-pink-200 hover:bg-gold-600/40"
+            }`}
+          >
+            <div className="font-display font-bold text-gray-900 text-sm mb-0.5">Host Tools</div>
+            <div className="text-pink-500 font-display font-semibold text-xs mb-1.5">Opening Wednesday</div>
+            <div className="text-gray-500 text-xs leading-snug">Get notified when it opens</div>
+          </button>
+
           {/* Basic */}
           <button
             type="button"

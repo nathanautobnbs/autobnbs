@@ -24,6 +24,11 @@ const config: Config = {
           600: "#FFDEF0",
           700: "#F5D0E8",
         },
+        // Host Tools pink (from the host-tools branch).
+        host: {
+          DEFAULT: "#E9A7C4",
+          deep: "#E495B8",
+        },
       },
       fontFamily: {
         sans: ["var(--font-inter)", "system-ui", "sans-serif"],
