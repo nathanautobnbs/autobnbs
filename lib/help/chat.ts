@@ -7,6 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { generateJson } from "@/lib/ai/gateway";
 import { AI_MODELS, HELP_CHAT_FALLBACK_MODELS } from "@/lib/ai/models";
 import { HELP_PAGES } from "./knowledge.generated";
+import { guestRepliesAvailable } from "@/lib/guest-replies/availability";
 
 export const HELP_LIMITS = {
   question: 500, // characters in one question
@@ -111,6 +112,10 @@ export async function answerHelpQuestion(turns: HelpTurn[], inDashboard: boolean
   const user = [
     `WEBSITE PAGES\n\n${knowledge()}`,
     history ? `EARLIER IN THIS CHAT\n${history}` : "",
+    // The pages were captured at one moment; this follows the live state.
+    (await guestRepliesAvailable())
+      ? ""
+      : "AI GUEST REPLIES IS COMING SOON: it isn't available yet and there is nothing to set up. If asked about it, say it's coming soon at no extra cost. Never give co-host steps or the co-host email address, even if a page above mentions them.",
     `The visitor is ${inDashboard ? "in the Host Tools dashboard (so most likely a customer)" : "on the public website"}.`,
     `QUESTION\n${question}`,
   ]

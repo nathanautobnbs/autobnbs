@@ -13,6 +13,7 @@ export default function HostToolsView({ guestRepliesLive }: { guestRepliesLive: 
       <FoundingMembers guestRepliesLive={guestRepliesLive} />
       <section className="py-24 lg:py-32 bg-navy-900">
         <HostToolsPlan
+          guestRepliesLive={guestRepliesLive}
           badge
           showEyebrow
           eyebrow="Host Tools pricing"

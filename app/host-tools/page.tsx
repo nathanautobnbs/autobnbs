@@ -255,6 +255,7 @@ export default async function HostToolsPage() {
       <section id="pricing" className="py-24 lg:py-32 bg-host scroll-mt-20">
         <HostToolsPlan
           onHost
+          guestRepliesLive={live}
           eyebrow="Pricing"
           title="One flat price, every tool"
           intro="Pay monthly for the properties you have. Add or remove properties as you go, and cancel anytime."

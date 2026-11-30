@@ -14,7 +14,7 @@ import {
   monthlyTotal,
   priceBreakdown,
 } from "@/lib/billing/plans";
-import { INCLUDED_TOOLS } from "@/lib/billing/includedTools";
+import { includedTools } from "@/lib/billing/includedTools";
 import { FoundingOfferBanner, FoundingPriceNote, SaleBadge, StandardPrice, useFoundingOffer } from "./FoundingOffer";
 
 // The self-managed plan: hosts run their own listings with our tools.
@@ -26,7 +26,10 @@ export default function HostToolsPlan({
   onHost = false,
   badge = false,
   showEyebrow = false,
+  guestRepliesLive = true,
 }: {
+  // False while AI Guest Replies is "Coming soon" (lib/guest-replies/availability.ts).
+  guestRepliesLive?: boolean;
   eyebrow?: string;
   title?: string;
   intro?: string;
@@ -110,11 +113,18 @@ export default function HostToolsPlan({
               Every tool included
             </span>
             <ul className="flex-1 space-y-4">
-              {INCLUDED_TOOLS.map((t) => (
+              {includedTools(guestRepliesLive).map((t) => (
                 <li key={t.name} className="flex items-start gap-3 text-sm">
                   <CheckCircle size={16} className="text-gray-900 shrink-0 mt-0.5" />
                   <span>
-                    <span className="block font-display font-semibold text-gray-900">{t.name}</span>
+                    <span className="block font-display font-semibold text-gray-900">
+                      {t.name}
+                      {t.comingSoon && (
+                        <span className="ml-2 rounded-full bg-gray-900 px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wider text-white">
+                          Coming soon
+                        </span>
+                      )}
+                    </span>
                     <span className="text-gray-600">{t.detail}</span>
                   </span>
                 </li>

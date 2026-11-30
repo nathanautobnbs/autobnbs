@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import PricingCards from "@/components/pricing/PricingCards";
 import HostToolsPlan from "@/components/pricing/HostToolsPlan";
+import { guestRepliesAvailable } from "@/lib/guest-replies/availability";
 import PathBadge, { type Path } from "@/components/paths/PathBadge";
 import PathComparison from "@/components/paths/PathComparison";
 import { HOST_TOOLS_PLAN, priceWithGst } from "@/lib/billing/plans";
@@ -20,7 +21,12 @@ const paths: { href: string; path: Path; name: string; price: string }[] = [
   { href: "#host-tools", path: "host-tools", name: "Host Tools", price: `From ${priceWithGst(HOST_TOOLS_PLAN.firstPropertyPrice)}/month` },
 ];
 
-export default function PricingPage() {
+// Re-rendered every 10 minutes, so AI Guest Replies' "Coming soon" state
+// follows the Hospitable API (lib/guest-replies/availability.ts).
+export const revalidate = 600;
+
+export default async function PricingPage() {
+  const guestRepliesLive = await guestRepliesAvailable();
   return (
     <>
       {/* Page hero */}
@@ -69,6 +75,7 @@ export default function PricingPage() {
         <HostToolsPlan
           onHost
           badge
+          guestRepliesLive={guestRepliesLive}
           title="Host Tools"
           intro="For hosts already doing well who want to keep control: our tools take the busywork, for a flat monthly fee."
         />
