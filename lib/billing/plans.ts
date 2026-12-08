@@ -51,7 +51,7 @@ export const FOUNDING_OFFER = {
 
 // When the founding member offer ends, as an ISO date-time with the New
 // Zealand offset, e.g. "2026-11-08T23:59:59+13:00". null: no offer.
-export const FOUNDING_OFFER_ENDS_AT: string | null = null;
+export const FOUNDING_OFFER_ENDS_AT: string | null = "2026-12-31T23:59:59+13:00";
 
 // How the offer is described everywhere it's shown.
 export const FOUNDING_OFFER_TAGLINE = `${FOUNDING_OFFER.percentOffFirstProperty}% off your first property for life`;
