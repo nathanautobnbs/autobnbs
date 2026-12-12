@@ -3,6 +3,9 @@ import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
+import HelpChat from "@/components/help/HelpChat";
+import { turnstileSiteKey } from "@/lib/turnstile";
+import { COMPANY } from "@/lib/legal";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -20,11 +23,11 @@ const plusJakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   metadataBase: new URL('https://autobnbs.com'),
   title: {
-    default: "AutoBNBs — Airbnb Property Management",
+    default: "AutoBNBs: Airbnb Management & Host Tools",
     template: "%s | AutoBNBs",
   },
   description:
-    "AutoBNBs manages your short-term rental property end-to-end. Listing, dynamic pricing, guest communication & cleaning — all handled. Earn passive income from your Airbnb.",
+    "AutoBNBs helps every Airbnb host. We manage properties end to end for new hosts, and Host Tools automates cleaning, drafts guest replies and upgrades listings for hosts who'd rather stay in control.",
   keywords: [
     "Airbnb management service",
     "short-term rental management",
@@ -33,28 +36,31 @@ export const metadata: Metadata = {
     "Airbnb automation",
     "passive income Airbnb",
     "property management for Airbnb hosts",
+    "Airbnb host tools",
+    "Airbnb cleaning scheduler",
+    "AI guest replies Airbnb",
   ],
   openGraph: {
     type: "website",
     locale: "en",
     siteName: "AutoBNBs",
-    title: "AutoBNBs — Airbnb Property Management",
+    title: "AutoBNBs: Airbnb Management & Host Tools",
     description:
-      "AutoBNBs manages your short-term rental property end-to-end. Listing, dynamic pricing, guest communication & cleaning — all handled. Earn passive income from your Airbnb.",
+      "AutoBNBs helps every Airbnb host. We manage properties end to end for new hosts, and Host Tools automates cleaning, drafts guest replies and upgrades listings for hosts who'd rather stay in control.",
     images: [
       {
         url: '/logoman.png',
         width: 800,
         height: 400,
-        alt: 'AutoBNBs — Airbnb Property Management',
+        alt: 'AutoBNBs: Airbnb Management & Host Tools',
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "AutoBNBs — Airbnb Property Management",
+    title: "AutoBNBs: Airbnb Management & Host Tools",
     description:
-      "AutoBNBs manages your short-term rental property end-to-end. Listing, dynamic pricing, guest communication & cleaning — all handled. Earn passive income from your Airbnb.",
+      "AutoBNBs helps every Airbnb host. We manage properties end to end for new hosts, and Host Tools automates cleaning, drafts guest replies and upgrades listings for hosts who'd rather stay in control.",
     images: ['/logoman.png'],
   },
   robots: {
@@ -71,6 +77,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="scroll-smooth">
+      {/* Cloudflare Turnstile's site key (public by design), for the bot check
+          on the sign-in and support forms (components/TurnstileWidget.tsx). */}
+      <head>{turnstileSiteKey() && <meta name="turnstile-site-key" content={turnstileSiteKey()!} />}</head>
       <body
         className={`${inter.variable} ${plusJakarta.variable} font-sans bg-navy-900 text-gray-800 antialiased`}
       >
@@ -81,14 +90,16 @@ export default function RootLayout({
               "@context": "https://schema.org",
               "@type": "LocalBusiness",
               "name": "AutoBNBs",
-              "description": "Professional Airbnb and short-term rental property management service",
+              "description": "Airbnb property management for new hosts, and Host Tools software for hosts who run their own listings",
               "url": "https://autobnbs.com",
               "email": "contact@autobnbs.com",
               "telephone": "+64223682143",
               "address": {
                 "@type": "PostalAddress",
-                "addressLocality": "Christchurch",
-                "addressCountry": "NZ",
+                "streetAddress": COMPANY.address.street,
+                "addressLocality": COMPANY.address.locality,
+                "postalCode": COMPANY.address.postcode,
+                "addressCountry": COMPANY.address.country,
               },
               "serviceType": "Short-Term Rental Property Management",
               "areaServed": "Worldwide",
@@ -99,6 +110,7 @@ export default function RootLayout({
         <Navbar />
         <main>{children}</main>
         <Footer />
+        <HelpChat />
       </body>
     </html>
   );

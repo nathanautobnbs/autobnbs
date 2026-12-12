@@ -42,7 +42,7 @@ export default function HomeCTA() {
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link
-              href="/contact"
+              href="/contact?interest=management"
               className="inline-flex items-center justify-center gap-2 bg-gray-900 text-white font-display font-bold text-base px-10 py-4 rounded-full shadow-xl shadow-gray-900/20 hover:bg-gray-800 hover:scale-105 transition-all duration-200"
             >
               See What Your Property Can Earn
@@ -52,9 +52,16 @@ export default function HomeCTA() {
               href="/services"
               className="inline-flex items-center justify-center gap-2 bg-gray-900/10 border border-gray-900/20 text-gray-900 font-display font-semibold text-base px-8 py-4 rounded-full hover:bg-gray-900/15 transition-all duration-200"
             >
-              Explore Our Services
+              How Management Works
             </Link>
           </div>
+
+          <p className="mt-10 text-gray-700 text-sm">
+            Already hosting and happy running it yourself?{" "}
+            <Link href="/host-tools" className="font-display font-semibold text-gray-900 underline decoration-host-deep decoration-2 underline-offset-4">
+              Explore Host Tools
+            </Link>
+          </p>
         </AnimatedSection>
       </div>
     </section>

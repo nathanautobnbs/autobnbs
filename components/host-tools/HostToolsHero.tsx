@@ -24,10 +24,10 @@ export default function HostToolsHero() {
           </p>
           <div className="flex flex-col sm:flex-row sm:items-center gap-4">
             <Link
-              href="/contact?interest=host-tools"
+              href="/signup"
               className="inline-flex items-center justify-center gap-2 bg-gray-900 text-white font-display font-bold text-base px-8 py-4 rounded-full shadow-xl shadow-gray-900/20 hover:bg-gray-800 hover:scale-105 transition-all duration-200"
             >
-              Opening Wednesday: get notified
+              Get started
               <ArrowRight size={18} />
             </Link>
             <Link

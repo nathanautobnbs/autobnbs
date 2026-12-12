@@ -1,0 +1,143 @@
+// Server-only: Seedance video clips on BytePlus ModelArk for the
+// Walkthrough Builder.
+//
+// Honesty first: every photo becomes its own short clip, made from that one
+// photo (it is the clip's first frame), with gentle camera movement inside
+// that room only. The clips are joined with a plain fade through black
+// (lib/walkthrough/ffmpeg.ts), so the video never shows the camera moving
+// from one room into another and never implies how rooms connect. Each
+// clip's first and last frames are checked against its photo
+// (lib/walkthrough/jobs.ts).
+
+import { ARK_BASE_URL, BytePlusAccountError, ContentFilterError, MissingApiKeyError, arkAuthHeader } from "@/lib/ai/byteplus";
+import { AI_MODELS } from "@/lib/ai/models";
+import { alertProviderFailure } from "@/lib/ai/outage";
+
+export { MissingApiKeyError };
+
+// Dreamina Seedance 2.5 (lib/ai/models.ts). The model must be activated for
+// the account in the ModelArk console, or every request fails with
+// ModelNotOpen.
+const SEEDANCE_MODEL = AI_MODELS.walkthroughVideo;
+
+// BytePlus rejects images under 300px on either side; photos are upscaled
+// to at least this so they don't look soft in the video.
+export const SEEDANCE_MIN_REFERENCE_DIMENSION_PX = 600;
+
+// BytePlus rejects images outside this aspect ratio range.
+export const SEEDANCE_MIN_ASPECT_RATIO = 0.4;
+export const SEEDANCE_MAX_ASPECT_RATIO = 2.5;
+
+export const WALKTHROUGH_MIN_PHOTOS = 2;
+export const WALKTHROUGH_MAX_PHOTOS = 12;
+
+// Each clip, and the fade through black between two clips. Also shown to
+// the host (components/dashboard/WalkthroughBuilder.tsx mirrors them).
+export const CLIP_SECONDS = 4;
+export const FADE_SECONDS = 0.5;
+export const VIDEO_RESOLUTION = "720p";
+
+export function walkthroughSeconds(clips: number): number {
+  return Math.max(0, clips * CLIP_SECONDS - (clips - 1) * FADE_SECONDS);
+}
+
+// The same for every clip. It names no rooms and describes no route: the
+// photo is the whole scene.
+export const CLIP_PROMPT = `A short real estate video clip of the one room in this photo, filmed on a stabilised gimbal.
+
+Camera: a very slow, slight push-in towards the middle of the photo, as if the camera glides forward about half a step. Smooth and level, no shake, no cuts. No panning, turning or rotating, and no travelling down hallways or across the room. Everything visible at the end of the clip must already be visible in the photo: never show anything beyond the photo's edges. The camera never moves through a doorway, window or opening and never leaves this room.
+
+Keep the room exactly as it is in the photo:
+- Don't add doors, openings, windows, rooms, furniture, decor or features that aren't in the photo.
+- Don't change the layout, and don't make the space look bigger.
+- Keep every object, surface and finish the same, in the same condition.
+- Lights that are off stay off. Keep the lighting and time of day as they are: a night photo stays night, with dark windows.
+- No people, no animals, no text or captions.
+
+Natural, realistic and true to the photo.`;
+
+const CONTENT_FILTER = /SensitiveContent|ContentFilter|Moderation|RiskControl|PolicyViolation|inappropriate/i;
+const ACCOUNT_ERRORS = /AuthenticationError|InvalidApiKey|ModelNotOpen|AccessDenied|AccountOverdue|Insufficient|Quota/i;
+
+// Starts one clip from one photo (a public URL or a base64 data URI).
+// Async: returns the BytePlus task id to poll.
+// A failure that isn't the photo's (a filtered photo) emails the admins,
+// at most hourly (lib/ai/outage.ts).
+export async function startClip(imageUrl: string): Promise<string> {
+  try {
+    return await startClipOnce(imageUrl);
+  } catch (err) {
+    if (!(err instanceof ContentFilterError)) await alertProviderFailure("BytePlus", err);
+    throw err;
+  }
+}
+
+async function startClipOnce(imageUrl: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(`${ARK_BASE_URL}/contents/generations/tasks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: arkAuthHeader() },
+      signal: AbortSignal.timeout(60_000),
+      body: JSON.stringify({
+        model: SEEDANCE_MODEL,
+        content: [
+          { type: "text", text: CLIP_PROMPT },
+          { type: "image_url", image_url: { url: imageUrl }, role: "first_frame" },
+        ],
+        // The photo's own shape: any other ratio would crop it or make the
+        // model invent what's beyond its edges.
+        ratio: "adaptive",
+        resolution: VIDEO_RESOLUTION,
+        duration: CLIP_SECONDS,
+        generate_audio: false,
+        watermark: false,
+      }),
+    });
+  } catch (err) {
+    if (err instanceof MissingApiKeyError) throw err;
+    throw new Error(`Couldn't reach BytePlus: ${err instanceof Error ? err.message : err}`);
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const code = String(data?.error?.code ?? "");
+    const detail = `Seedance request failed (${res.status} ${code}): ${data?.error?.message ?? "no details"}`;
+    if (CONTENT_FILTER.test(`${code} ${data?.error?.message ?? ""}`)) throw new ContentFilterError(detail);
+    if (res.status === 401 || res.status === 403 || ACCOUNT_ERRORS.test(code)) {
+      console.error(detail);
+      throw new BytePlusAccountError(detail);
+    }
+    throw new Error(detail);
+  }
+  if (typeof data?.id !== "string") throw new Error("Seedance didn't return a task id.");
+  return data.id;
+}
+
+export type SeedanceStatus = {
+  status: "queued" | "running" | "succeeded" | "failed" | string;
+  videoUrl?: string;
+  error?: string;
+};
+
+export async function checkSeedanceTaskStatus(taskId: string): Promise<SeedanceStatus> {
+  const res = await fetch(`${ARK_BASE_URL}/contents/generations/tasks/${encodeURIComponent(taskId)}`, {
+    headers: { Authorization: arkAuthHeader() },
+    cache: "no-store",
+    signal: AbortSignal.timeout(30_000),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(data?.error?.message || `BytePlus status check failed (${res.status})`);
+  }
+  return {
+    status: data.status,
+    videoUrl: data.content?.video_url,
+    error: data.error?.message,
+  };
+}
+
+// Walkthrough ids (ours, "wt-<uuid>", or an older video's BytePlus task id)
+// are opaque tokens; reject anything else before it goes into a URL path.
+export function isValidTaskId(id: string): boolean {
+  return /^[A-Za-z0-9_-]{1,128}$/.test(id);
+}

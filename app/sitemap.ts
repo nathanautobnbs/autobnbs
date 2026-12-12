@@ -12,7 +12,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
       url: 'https://autobnbs.com/services',
       lastModified: new Date(),
       changeFrequency: 'monthly',
-      priority: 0.8,
+      priority: 0.9,
+    },
+    {
+      url: 'https://autobnbs.com/host-tools',
+      lastModified: new Date(),
+      changeFrequency: 'weekly',
+      priority: 0.9,
     },
     {
       url: 'https://autobnbs.com/how-it-works',
@@ -27,6 +33,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.9,
     },
     {
+      url: 'https://autobnbs.com/newsletter',
+      lastModified: new Date(),
+      changeFrequency: 'weekly',
+      priority: 0.6,
+    },
+    {
       url: 'https://autobnbs.com/about',
       lastModified: new Date(),
       changeFrequency: 'monthly',
@@ -38,5 +50,17 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'monthly',
       priority: 0.8,
     },
+    {
+      url: 'https://autobnbs.com/help',
+      lastModified: new Date(),
+      changeFrequency: 'monthly',
+      priority: 0.5,
+    },
+    ...['terms', 'privacy', 'refunds'].map((page) => ({
+      url: `https://autobnbs.com/${page}`,
+      lastModified: new Date(),
+      changeFrequency: 'yearly' as const,
+      priority: 0.3,
+    })),
   ];
 }

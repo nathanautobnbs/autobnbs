@@ -286,6 +286,12 @@ export default async function HostToolsPage() {
           <AnimatedSection>
             <FAQAccordion groups={[{ category: "Host Tools", items: shownFaqs }]} />
           </AnimatedSection>
+          <p className="text-center text-gray-500 text-sm mt-8">
+            Setting up already?{" "}
+            <Link href="/help" className="font-medium text-gray-900 underline underline-offset-4">
+              Visit the help page
+            </Link>
+          </p>
         </div>
         <script
           type="application/ld+json"
@@ -315,10 +321,10 @@ export default async function HostToolsPage() {
             Spend less time on admin and more on the moments that matter.
           </p>
           <Link
-            href="/contact?interest=host-tools"
+            href="/signup"
             className="inline-flex items-center gap-2 bg-gray-900 text-white font-display font-bold text-base px-9 py-4 rounded-full hover:bg-gray-800 hover:scale-105 transition-all duration-200"
           >
-            Opening Wednesday: get notified
+            Get started with Host Tools
             <ArrowRight size={18} />
           </Link>
         </AnimatedSection>

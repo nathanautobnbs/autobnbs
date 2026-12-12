@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { List, TrendingUp, MessageCircle, Sparkles, BarChart2, ArrowRight } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
+import PathBadge from "@/components/paths/PathBadge";
 
 const services = [
   {
@@ -35,22 +36,45 @@ const services = [
   },
 ];
 
+const stats = [
+  { value: "4.9★", label: "Average Guest Rating", highlight: false },
+  { value: "24/7", label: "Guest Support", highlight: false },
+  { value: "40%", label: "More Revenue vs Self-Managing", highlight: false },
+  { value: "$0", label: "Upfront Fees", highlight: true },
+];
+
 export default function ServicesOverview() {
   return (
-    <section className="py-24 lg:py-32 bg-navy-900">
+    <section id="management" className="py-24 lg:py-32 bg-gold-600 scroll-mt-20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <AnimatedSection className="text-center mb-16">
-          <span className="inline-block text-gray-600 font-display font-semibold text-sm uppercase tracking-widest mb-4">
-            What We Handle
+          <PathBadge path="management" on="management" className="mb-5" />
+          <span className="block text-gray-700 font-display font-semibold text-sm uppercase tracking-widest mb-4">
+            Management
           </span>
           <h2 className="font-display font-extrabold text-4xl sm:text-5xl text-gray-900 mb-5 tracking-tight">
             Everything. So You Don&apos;t Have To.
           </h2>
-          <p className="text-gray-500 text-lg max-w-2xl mx-auto leading-relaxed">
-            Managing a short-term rental is a full-time job. We take every task off your
-            plate — and we&apos;re better at all of them.
+          <p className="text-gray-700 text-lg max-w-2xl mx-auto leading-relaxed">
+            New to Airbnb, or simply want it done for you? Managing a short-term rental is a
+            full-time job. We set it up, run it and take every task off your plate.
           </p>
+        </AnimatedSection>
+
+        {/* Management at a glance (moved from the hero) */}
+        <AnimatedSection className="mb-14">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-w-4xl mx-auto">
+            {stats.map((stat) => (
+              <div
+                key={stat.label}
+                className={`rounded-2xl px-5 py-4 text-center ${stat.highlight ? "bg-gray-900 text-white" : "bg-white"}`}
+              >
+                <div className="font-display font-extrabold text-3xl">{stat.value}</div>
+                <div className={`text-sm mt-1 ${stat.highlight ? "text-white/75" : "text-gray-600"}`}>{stat.label}</div>
+              </div>
+            ))}
+          </div>
         </AnimatedSection>
 
         {/* Cards grid */}
@@ -77,9 +101,9 @@ export default function ServicesOverview() {
         <AnimatedSection className="text-center">
           <Link
             href="/services"
-            className="inline-flex items-center gap-2 text-gray-600 hover:text-gray-600 font-display font-semibold text-base transition-colors group"
+            className="inline-flex items-center gap-2 bg-gray-900 text-white px-6 py-3 rounded-full hover:bg-gray-800 font-display font-semibold text-base transition-colors group"
           >
-            View the full service breakdown
+            See everything management covers
             <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
           </Link>
         </AnimatedSection>

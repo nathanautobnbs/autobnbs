@@ -11,11 +11,13 @@ import {
   Shield,
 } from "lucide-react";
 import AnimatedSection from "@/components/ui/AnimatedSection";
+import PathBadge from "@/components/paths/PathBadge";
+import PathComparison from "@/components/paths/PathComparison";
 
 export const metadata: Metadata = {
-  title: "Airbnb Management Services",
+  title: "Airbnb Management for New Hosts",
   description:
-    "Explore AutoBNBs' full short-term rental management services — listing optimisation, dynamic pricing, guest communication, and housekeeping. All done for you.",
+    "New to Airbnb, or want it done for you? AutoBNBs sets up and runs your property end to end: listing, dynamic pricing, guest communication and housekeeping. No upfront fees.",
   alternates: {
     canonical: 'https://autobnbs.com/services',
   },
@@ -134,8 +136,9 @@ export default function ServicesPage() {
       <div className="relative pt-32 pb-20 overflow-hidden bg-gold-600">
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <AnimatedSection>
-            <span className="inline-block text-gray-700 font-display font-semibold text-sm uppercase tracking-widest mb-4">
-              Our Services
+            <PathBadge path="management" on="management" className="mb-4" />
+            <span className="block text-gray-700 font-display font-semibold text-sm uppercase tracking-widest mb-4">
+              Management
             </span>
             <h1 className="font-display font-extrabold text-5xl sm:text-6xl lg:text-7xl text-gray-900 mb-6 tracking-tight">
               Everything Your Property
@@ -143,8 +146,8 @@ export default function ServicesPage() {
               <span className="text-gray-700">Needs to Perform.</span>
             </h1>
             <p className="text-gray-600 text-lg sm:text-xl max-w-2xl mx-auto leading-relaxed">
-              From first listing to monthly payout, AutoBNBs covers every aspect of
-              short-term rental management so you never have to.
+              New to Airbnb, or simply want it done for you? From first listing to monthly payout,
+              we set it up and run it end to end, so you never have to.
             </p>
           </AnimatedSection>
         </div>
@@ -180,8 +183,8 @@ export default function ServicesPage() {
                       {service.description}
                     </p>
                     <Link
-                      href="/contact"
-                      className="inline-flex items-center gap-2 text-gray-600 hover:text-gray-600 font-display font-semibold text-sm transition-colors group"
+                      href="/contact?interest=management"
+                      className="inline-flex items-center gap-2 min-h-11 text-gray-600 hover:text-gray-600 font-display font-semibold text-sm transition-colors group"
                     >
                       Get started with this service
                       <ArrowRight
@@ -231,15 +234,37 @@ export default function ServicesPage() {
               could earn under AutoBNBs management.
             </p>
             <Link
-              href="/contact"
-              className="inline-flex items-center gap-2 bg-gold-gradient text-gray-900 font-display font-bold text-base px-10 py-4 rounded-full shadow-xl shadow-gold-500/25 hover:shadow-gold-500/40 hover:scale-105 transition-all duration-200"
+              href="/contact?interest=management"
+              className="inline-flex items-center gap-2 bg-gray-900 text-white font-display font-bold text-base px-10 py-4 rounded-full shadow-xl shadow-gray-900/20 hover:bg-gray-800 hover:scale-105 transition-all duration-200"
             >
               See What Your Property Can Earn
               <ArrowRight size={18} />
             </Link>
           </div>
         </AnimatedSection>
+
+        {/* The other path */}
+        <AnimatedSection className="mt-6">
+          <div className="rounded-2xl bg-host text-gray-900 px-8 py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div>
+              <PathBadge path="host-tools" on="host" className="mb-3" />
+              <p className="font-display font-bold text-lg">Already hosting and happy running it yourself?</p>
+              <p className="text-gray-700 text-sm mt-1">
+                Keep full control and let Host Tools take the busywork: cleaners, guest questions and listing upgrades.
+              </p>
+            </div>
+            <Link
+              href="/host-tools"
+              className="shrink-0 inline-flex items-center justify-center gap-2 bg-gray-900 text-white font-display font-semibold text-sm px-6 py-3 rounded-full hover:bg-gray-800 transition-colors"
+            >
+              Explore Host Tools
+              <ArrowRight size={16} />
+            </Link>
+          </div>
+        </AnimatedSection>
       </div>
+
+      <PathComparison background="bg-navy-800" />
     </div>
   );
 }

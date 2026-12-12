@@ -24,7 +24,13 @@ const config: Config = {
           600: "#FFDEF0",
           700: "#F5D0E8",
         },
-        // Host Tools pink (from the host-tools branch).
+        // The two paths, used the same way everywhere (components/paths):
+        // Management is the light brand pink (gold-600, #FFDEF0); Host Tools
+        // is a soft, slightly muted pink from the same family, a step
+        // deeper. Both take dark text and dark buttons: gray-900 on DEFAULT
+        // is 9.1:1, on deep 7.9:1 (gray-700 body text 5.3:1 and 4.6:1).
+        // `deep` is for hovers, outlines and the Host Tools column of the
+        // comparison.
         host: {
           DEFAULT: "#E9A7C4",
           deep: "#E495B8",
@@ -57,5 +63,8 @@ const config: Config = {
     },
   },
   plugins: [],
+  // Hover styles only on devices that really hover: on touch screens a
+  // tapped item otherwise stays "hovered" (grey) after moving elsewhere.
+  future: { hoverOnlyWhenSupported: true },
 };
 export default config;
