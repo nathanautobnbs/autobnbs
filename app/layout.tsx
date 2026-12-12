@@ -21,7 +21,7 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://autobnbs.com'),
+  metadataBase: new URL('https://www.autobnbs.com'),
   title: {
     default: "AutoBNBs: Airbnb Management & Host Tools",
     template: "%s | AutoBNBs",
@@ -91,7 +91,7 @@ export default function RootLayout({
               "@type": "LocalBusiness",
               "name": "AutoBNBs",
               "description": "Airbnb property management for new hosts, and Host Tools software for hosts who run their own listings",
-              "url": "https://autobnbs.com",
+              "url": "https://www.autobnbs.com",
               "email": "contact@autobnbs.com",
               "telephone": "+64223682143",
               "address": {

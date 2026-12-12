@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   description:
     "See how AutoBNBs manages your Airbnb property. Onboard in days, we handle everything, you earn passive income monthly. No upfront fees.",
   alternates: {
-    canonical: 'https://autobnbs.com/how-it-works',
+    canonical: 'https://www.autobnbs.com/how-it-works',
   },
 };
 

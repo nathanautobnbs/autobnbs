@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: "Privacy Policy — AutoBNBs Host Tools",
   description: "How AutoBNBs collects, uses, stores and protects personal information under the New Zealand Privacy Act 2020.",
   alternates: {
-    canonical: "https://autobnbs.com/privacy",
+    canonical: "https://www.autobnbs.com/privacy",
   },
 };
 

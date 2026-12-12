@@ -395,7 +395,7 @@ export default function NewsletterAdmin() {
                 maxLength={ISSUE_LIMITS.body}
                 value={draft.body}
                 onChange={(e) => setDraft((d) => ({ ...d, body: e.target.value }))}
-                placeholder={"## A heading\n\nA paragraph. A blank line starts the next one.\n\n- A bullet\n- Another bullet\n\n[A link](https://autobnbs.com)"}
+                placeholder={"## A heading\n\nA paragraph. A blank line starts the next one.\n\n- A bullet\n- Another bullet\n\n[A link](https://www.autobnbs.com)"}
               />
               <p className="mt-1.5 text-xs text-gray-500">
                 ## heading · ### smaller heading · - bullet · 1. numbered · **bold** · *italic* · [text](https://…) · &gt; quote. A blank

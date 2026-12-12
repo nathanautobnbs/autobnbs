@@ -19,11 +19,11 @@ const description =
 export const metadata: Metadata = {
   title: "Host Tools: Automate Your Airbnb, Stay in Control",
   description,
-  alternates: { canonical: "https://autobnbs.com/host-tools" },
+  alternates: { canonical: "https://www.autobnbs.com/host-tools" },
   openGraph: {
     title: "AutoBNBs Host Tools: Keep Control, Get Your Time Back",
     description,
-    url: "https://autobnbs.com/host-tools",
+    url: "https://www.autobnbs.com/host-tools",
     images: [{ url: "/logoman.png" }],
   },
 };

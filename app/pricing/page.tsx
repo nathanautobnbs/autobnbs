@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: "Pricing: Airbnb Management & Host Tools",
   description: `Two ways to work with AutoBNBs. Management: we run your Airbnb for 15% or 20% of earnings, no upfront fees. Host Tools: run it yourself with our tools from ${priceWithGst(HOST_TOOLS_PLAN.firstPropertyPrice)} a month.`,
   alternates: {
-    canonical: 'https://autobnbs.com/pricing',
+    canonical: 'https://www.autobnbs.com/pricing',
   },
 };
 

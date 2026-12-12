@@ -16,13 +16,13 @@ export const metadata: Metadata = {
   description:
     "New to Airbnb? AutoBNBs sets up and manages your property for you, with no upfront fees. Already hosting? Host Tools automates cleaning, drafts guest replies and upgrades listings while you stay in control.",
   alternates: {
-    canonical: 'https://autobnbs.com',
+    canonical: 'https://www.autobnbs.com',
   },
   openGraph: {
     title: "AutoBNBs: Airbnb Management & Host Tools",
     description:
       "New to Airbnb? AutoBNBs sets up and manages your property for you, with no upfront fees. Already hosting? Host Tools automates cleaning, drafts guest replies and upgrades listings while you stay in control.",
-    url: 'https://autobnbs.com',
+    url: 'https://www.autobnbs.com',
     images: [{ url: '/logoman.png' }],
   },
 };

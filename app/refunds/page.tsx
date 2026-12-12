@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: "Cancellation & Refund Policy — AutoBNBs Host Tools",
   description: "How cancelling, changing properties and refunds work for your AutoBNBs Host Tools subscription.",
   alternates: {
-    canonical: "https://autobnbs.com/refunds",
+    canonical: "https://www.autobnbs.com/refunds",
   },
 };
 
