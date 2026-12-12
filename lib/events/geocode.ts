@@ -7,7 +7,7 @@ import type { Place } from "./types";
 import { ttlCache } from "./ttlCache";
 
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
-const USER_AGENT = "AutoBNBs Event Finder (https://autobnbs.com)";
+const USER_AGENT = "AutoBNBs Event Finder (https://www.autobnbs.com)";
 const MIN_GAP_MS = 1100;
 const CACHE_MS = 7 * 24 * 60 * 60 * 1000;
 

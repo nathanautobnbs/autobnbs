@@ -7,7 +7,7 @@ import { publishedIssues } from "@/lib/newsletter/store";
 export const metadata: Metadata = {
   title: "Newsletter — AutoBNBs",
   description: "Every AutoBNBs newsletter: practical tips for Airbnb hosts in New Zealand, platform changes and Host Tools news.",
-  alternates: { canonical: "https://autobnbs.com/newsletter" },
+  alternates: { canonical: "https://www.autobnbs.com/newsletter" },
 };
 
 // Re-read at most every five minutes.

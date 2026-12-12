@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description:
     "AutoBNBs was co-founded by Nathan Sparrow & Wiari Faulkner. Built to deliver professional Airbnb management with measurable results for property owners.",
   alternates: {
-    canonical: 'https://autobnbs.com/about',
+    canonical: 'https://www.autobnbs.com/about',
   },
 };
 

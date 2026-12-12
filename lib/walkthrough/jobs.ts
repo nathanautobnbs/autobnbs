@@ -365,7 +365,7 @@ async function notify(job: JobRow): Promise<void> {
       }[])
     : [];
 
-  const site = (process.env.SITE_URL || "https://autobnbs.com").replace(/\/+$/, "");
+  const site = (process.env.SITE_URL || "https://www.autobnbs.com").replace(/\/+$/, "");
   const url = `${site}/dashboard?section=walkthrough${job.property_id ? `&property=${job.property_id}` : ""}`;
   const name = property?.name ?? "your property";
   const ok = job.status === "succeeded";

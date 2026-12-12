@@ -6,6 +6,6 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: '*',
       allow: '/',
     },
-    sitemap: 'https://autobnbs.com/sitemap.xml',
+    sitemap: 'https://www.autobnbs.com/sitemap.xml',
   };
 }

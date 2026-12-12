@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   description:
     "Get in touch with AutoBNBs. Book a free Airbnb property audit for management, ask about Host Tools, or book a free 15-minute chat to help you choose.",
   alternates: {
-    canonical: 'https://autobnbs.com/contact',
+    canonical: 'https://www.autobnbs.com/contact',
   },
 };
 

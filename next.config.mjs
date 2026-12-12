@@ -60,17 +60,8 @@ const nextConfig = {
       "/api/walkthrough/**": ["./node_modules/ffmpeg-static/ffmpeg"],
     },
   },
-  // https://autobnbs.com is the one canonical domain (lib/site.ts).
-  async redirects() {
-    return [
-      {
-        source: "/:path*",
-        has: [{ type: "host", value: "www.autobnbs.com" }],
-        destination: "https://autobnbs.com/:path*",
-        permanent: true,
-      },
-    ];
-  },
+  // https://www.autobnbs.com is the canonical address (lib/site.ts); Vercel
+  // redirects autobnbs.com to it (Project > Settings > Domains).
 };
 
 export default nextConfig;

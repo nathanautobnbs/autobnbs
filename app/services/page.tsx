@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   description:
     "New to Airbnb, or want it done for you? AutoBNBs sets up and runs your property end to end: listing, dynamic pricing, guest communication and housekeeping. No upfront fees.",
   alternates: {
-    canonical: 'https://autobnbs.com/services',
+    canonical: 'https://www.autobnbs.com/services',
   },
 };
 
@@ -115,7 +115,7 @@ export default function ServicesPage() {
             "provider": {
               "@type": "Organization",
               "name": "AutoBNBs",
-              "url": "https://autobnbs.com",
+              "url": "https://www.autobnbs.com",
             },
             "description":
               "End-to-end Airbnb and short-term rental management including listing optimisation, dynamic pricing, guest communication, housekeeping coordination, and owner reporting.",

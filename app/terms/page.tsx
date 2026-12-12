@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: "Terms of Service — AutoBNBs Host Tools",
   description: "The terms that apply to your AutoBNBs Host Tools subscription.",
   alternates: {
-    canonical: "https://autobnbs.com/terms",
+    canonical: "https://www.autobnbs.com/terms",
   },
 };
 

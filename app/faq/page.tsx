@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title: "Frequently Asked Questions",
   description:
     "Got questions about AutoBNBs? Find answers on pricing, onboarding, how it works, and more. No upfront fees — we only earn when you do.",
-  alternates: { canonical: "https://autobnbs.com/faq" },
+  alternates: { canonical: "https://www.autobnbs.com/faq" },
 };
 
 const faqGroups = [

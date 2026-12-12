@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: "Help — AutoBNBs Host Tools",
   description:
     "Quick answers for Host Tools: adding the AutoBNBs co-host on Airbnb, finding your Airbnb iCal link, updating your listing, usage limits, adding or removing properties and cancelling.",
-  alternates: { canonical: "https://autobnbs.com/help" },
+  alternates: { canonical: "https://www.autobnbs.com/help" },
 };
 
 const plan = HOST_TOOLS_PLAN;

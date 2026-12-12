@@ -94,7 +94,7 @@ export function reportEmail(name: string | null, report: Report, site: string) {
 }
 
 async function emailReport(userId: string, email: string, name: string | null, report: Report): Promise<boolean> {
-  const site = (process.env.SITE_URL || "https://autobnbs.com").replace(/\/+$/, "");
+  const site = (process.env.SITE_URL || "https://www.autobnbs.com").replace(/\/+$/, "");
   const r = await sendEmail({
     to: email,
     ...reportEmail(name, report, site),
