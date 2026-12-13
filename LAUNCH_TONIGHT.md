@@ -1,5 +1,30 @@
 # Launch tonight
 
+## Status: launched 12 December 2026 (NZ)
+
+Live at https://www.autobnbs.com (autobnbs.com redirects to www; every
+webhook, Supabase URL and cron-job.org URL uses www).
+
+| Step | Status |
+| --- | --- |
+| 1, 3. Vercel environment variables | Done (Production + Preview). `RESEND_WEBHOOK_SECRET` not set (Resend webhook skipped) |
+| 2. Rotate keys | Done for AI Gateway, Supabase secret, Turnstile. Resend and BytePlus kept on their current keys. **Old AI Gateway and Supabase secret keys still to delete** |
+| 4. Stripe live setup | Done: product, price, 15% GST rate, FOUNDING30, Customer Portal |
+| 5a. Stripe webhook | Done: `https://www.autobnbs.com/api/stripe/webhook`, 9 events |
+| 5b. Hospitable webhook | Not done: Hospitable API subscription not active (`HOSPITABLE_ENABLED=false`) |
+| 5c. Resend webhook | Not done (skipped) |
+| 6. Supabase URLs | Done: site URL www, redirect URLs, minimum password 10. All `supabase/*.sql` files checked as run |
+| 7. Founding offer | Done: ends 31 December 2026, 11:59pm NZ time |
+| 8. cron-job.org | Done: cleaning and reports hourly. Newsletter skipped (emails off) |
+| 9. Preview test | Done (CLI preview deploy) |
+| 10. Merge to main | Done. Fixed a www/apex redirect loop on the way (www is now canonical) |
+| 11. Supabase CAPTCHA | Done: Cloudflare Turnstile |
+| 12. Live test | Done on a phone: signup, $0 live subscription (one-use 100% coupon, since deleted), Billing, cancel. Test subscription cancelled |
+| Backup | First one taken 12 December 2026 |
+
+Google sign-in is hidden (`GOOGLE_AUTH_ENABLED = false`) until a Google
+OAuth client is set up in Supabase.
+
 The short version of LAUNCH_CHECKLIST.md, for launching on **Vercel Hobby**
 and **Supabase Free**. Do the steps in order. Never paste a key into chat,
 email or a file in git.
