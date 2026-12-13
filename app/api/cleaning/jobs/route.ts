@@ -8,7 +8,9 @@ import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import {
   EmailError,
   SendBlockedError,
+  acceptSuggestion,
   cancelJob,
+  confirmJob,
   hostContext,
   sendJob,
   sendToOther,
@@ -25,7 +27,10 @@ const duration = (v: unknown) => (Number.isInteger(v) && (v as number) >= 15 && 
 
 // The host's actions on a clean, all checked against their own data:
 //   create  { propertyId, id, date, time?, durationMinutes?, cleanerId?, note?, send? }  a clean they add
-//   update  { jobId, date?, time?, durationMinutes?, cleanerId?, note? }  (null resets to the property's)
+//   update  { jobId, date?, time?, durationMinutes?, cleanerId?, note?, agreed? }  (null resets to
+//           the property's; agreed: already agreed with the cleaner, so it's confirmed)
+//   confirm { jobId }  mark it confirmed (agreed with the cleaner by phone or chat)
+//   accept_suggestion { jobId }  move it to the time the cleaner suggested, confirmed
 //   cancel  { jobId }  (emails the cleaner if it was sent)
 //   send    { jobId, cleanerId? }  (to its cleaner, or another one: the backup)
 //   calendar_cleans { propertyId, decision: "cancel" | "keep" }  after the
@@ -80,9 +85,7 @@ export async function POST(req: NextRequest) {
       if (row.status !== "scheduled") return NextResponse.json({ error: "This clean is cancelled." }, { status: 409 });
       const patch: Parameters<typeof updateJob>[2] = {};
       if (body.date !== undefined) {
-        if (row.source !== "manual" || !isISODate(body.date)) {
-          return NextResponse.json({ error: "A booking's clean moves with the booking. Change the time instead." }, { status: 400 });
-        }
+        if (!isISODate(body.date)) return NextResponse.json({ error: "Pick a valid date." }, { status: 400 });
         patch.date = body.date;
       }
       if (body.time !== undefined) {
@@ -100,8 +103,14 @@ export async function POST(req: NextRequest) {
         patch.cleaner_id = body.cleanerId;
       }
       if (body.note !== undefined) patch.note = clean(body.note, 1000);
-      const updated = await updateJob(ctx, row, patch);
-      return NextResponse.json({ jobId: updated.job_key });
+      const updated = await updateJob(ctx, row, patch, { agreed: body.agreed === true });
+      return NextResponse.json({ jobId: updated.row.job_key, emailed: updated.emailed });
+    }
+
+    if (action === "confirm" || action === "accept_suggestion") {
+      if (row.status !== "scheduled") return NextResponse.json({ error: "This clean is cancelled." }, { status: 409 });
+      const updated = action === "confirm" ? await confirmJob(ctx, row, "marked") : await acceptSuggestion(ctx, row);
+      return NextResponse.json({ jobId: updated.row.job_key, emailed: updated.emailed });
     }
 
     if (action === "cancel") {

@@ -218,6 +218,7 @@ export function buildJobEmail(job: JobEmailInput): string {
             ${button(job.confirmUrl, "Confirm I'll be there", "primary")}
             <div style="height:12px;line-height:12px;font-size:12px;">&nbsp;</div>
             ${button(job.declineUrl, "I can't make it", "secondary")}
+            <p style="margin:10px 0 0;font-size:13px;line-height:19px;color:${MUTED};text-align:center;">Can't make it? You can suggest another day or time on the next page.</p>
           </td>
         </tr>
         ${hostBlock(job.host, "Your host")}
@@ -252,7 +253,7 @@ export function buildJobEmailText(job: JobEmailInput): string {
     }`,
     "",
     `Confirm I'll be there: ${job.confirmUrl}`,
-    `I can't make it: ${job.declineUrl}`,
+    `I can't make it (you can suggest another day or time): ${job.declineUrl}`,
     "",
     `Your host: ${job.host.name}`,
     `Phone: ${job.host.phone}`,
@@ -326,6 +327,86 @@ export function buildCleanerNoticeText(n: CleanerNoticeInput): string {
     `Was: ${whenText(n)}`,
     "",
     `Your host: ${n.host.name}, ${n.host.phone}, ${n.host.email}`,
+  ]
+    .filter((l, i, all) => l !== "" || all[i - 1] !== "")
+    .join("\n");
+}
+
+// ---------- Booked (confirmed without the cleaner answering) ----------
+
+// Sent when the host accepts the time the cleaner suggested, or changes a
+// clean they've already agreed with the cleaner: it's confirmed, so there's
+// nothing for the cleaner to press.
+export type CleanerBookedInput = {
+  how: "suggested" | "agreed";
+  cleanerName: string;
+  propertyName: string;
+  address: string;
+  notes: string;
+  date: string;
+  time: string;
+  endTime: string;
+  mustBeDoneBy: string | null; // "Sat 26 Dec, 3:00 pm"
+  previousWhen?: string; // what it was, if it moved
+  host: HostContact;
+};
+
+const bookedWhen = (b: CleanerBookedInput) => `${formatDate(b.date).replace(/ \d{4}$/, "")} ${formatTime(b.time)}`;
+
+export const cleanerBookedSubject = (b: CleanerBookedInput) => `Booked: ${bookedWhen(b)} at ${b.propertyName}`;
+
+function bookedIntro(b: CleanerBookedInput): string {
+  const host = firstName(b.host.name);
+  return b.how === "suggested"
+    ? `thanks for suggesting a new time. ${host} has booked you for it, so there's nothing more to do.`
+    : `${host} has booked you for this clean, as you agreed. There's nothing more to do.`;
+}
+
+export function buildCleanerBookedEmail(b: CleanerBookedInput): string {
+  const content = `
+        <tr>
+          <td style="padding:0 4px;">
+            <div style="display:inline-block;padding:4px 10px;background-color:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;font-size:13px;line-height:18px;font-weight:600;color:#065F46;">Booked</div>
+            <h1 style="margin:12px 0 0;font-size:26px;line-height:32px;font-weight:700;color:${INK};">You're booked for ${escapeHtml(bookedWhen(b))}</h1>
+            <p style="margin:12px 0 0;font-size:16px;line-height:24px;color:#374151;">Hi ${escapeHtml(firstName(b.cleanerName))}, ${escapeHtml(bookedIntro(b))}</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px 0 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${TINT};border:1px solid ${LINE};border-radius:14px;">
+              <tr>
+                <td style="padding:22px 20px;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    ${detailRow("Property", escapeHtml(b.propertyName), true)}
+                    ${b.address ? detailRow("Address", escapeHtml(b.address)) : ""}
+                    ${detailRow("When", escapeHtml(`${formatDate(b.date)}, ${formatTime(b.time)} to ${formatTime(b.endTime)}`))}
+                    ${b.mustBeDoneBy ? detailRow("Done by", escapeHtml(`${b.mustBeDoneBy} (next guests arrive)`)) : ""}
+                    ${b.previousWhen ? detailRow("Was", `<span style="text-decoration:line-through;">${escapeHtml(b.previousWhen)}</span>`) : ""}
+                    ${b.notes ? detailRow("Notes", multiline(b.notes)) : ""}
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        ${hostBlock(b.host, "Your host")}`;
+  return emailShell(cleanerBookedSubject(b), content);
+}
+
+export function buildCleanerBookedText(b: CleanerBookedInput): string {
+  return [
+    `You're booked for ${bookedWhen(b)}.`,
+    "",
+    `Hi ${firstName(b.cleanerName)}, ${bookedIntro(b)}`,
+    "",
+    `Property: ${b.propertyName}`,
+    b.address ? `Address: ${b.address}` : "",
+    `When: ${formatDate(b.date)}, ${formatTime(b.time)} to ${formatTime(b.endTime)}`,
+    b.mustBeDoneBy ? `Done by: ${b.mustBeDoneBy} (next guests arrive)` : "",
+    b.previousWhen ? `Was: ${b.previousWhen}` : "",
+    b.notes ? `Notes: ${b.notes}` : "",
+    "",
+    `Your host: ${b.host.name}, ${b.host.phone}, ${b.host.email}`,
   ]
     .filter((l, i, all) => l !== "" || all[i - 1] !== "")
     .join("\n");

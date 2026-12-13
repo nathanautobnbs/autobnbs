@@ -12,6 +12,7 @@ import { isRateLimited } from "@/lib/walkthrough/rateLimit";
 import { siteUrl } from "@/lib/cleaning/http";
 import { checkResponse, recordResponse, type ResponseCheck } from "@/lib/cleaning/server/engine";
 import { isEmailConfigured, sendEmail } from "@/lib/email/send";
+import { shortWhen, suggestionProblem } from "@/lib/cleaning/suggestion";
 
 export const runtime = "nodejs";
 
@@ -80,6 +81,14 @@ export async function POST(req: NextRequest) {
   }
   if (check.ok === false) return NextResponse.json({ error: check.error }, { status: check.status });
 
+  // A decline can suggest another time (day and start time).
+  let suggested: { date: string; time: string } | null = null;
+  if (p.action === "decline" && (body?.suggestDate || body?.suggestTime)) {
+    const problem = suggestionProblem(p.date, body.suggestDate, body.suggestTime);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+    suggested = { date: body.suggestDate, time: body.suggestTime };
+  }
+
   const response = {
     action: p.action,
     // Optional for both: "anything to know" on a confirm, the reason on a decline.
@@ -102,13 +111,13 @@ export async function POST(req: NextRequest) {
   const [saved, emailed] = await Promise.all([
     saveResponse(p.jobId, response),
     tracked
-      ? recordResponse(tracked, p.action, response.message, siteUrl(req))
+      ? recordResponse(tracked, p.action, response.message, siteUrl(req), suggested)
           .then((r) => (p.action === "decline" ? r.hostAlerted || true : emailHost(p, response, tracked.user_id)))
           .catch((err) => {
             console.error("Recording the cleaner's answer failed:", err);
-            return emailHost(p, response, tracked.user_id);
+            return emailHost(p, withSuggestion(response, suggested), tracked.user_id);
           })
-      : emailHost(p, response),
+      : emailHost(p, withSuggestion(response, suggested)),
   ]);
   if (!saved && !emailed) {
     return NextResponse.json({ error: "Your reply couldn't be sent. Please try again shortly." }, { status: 502 });
@@ -117,6 +126,10 @@ export async function POST(req: NextRequest) {
   answered.add(signature);
   return NextResponse.json({ sent: true, saved, emailed });
 }
+
+// For the plain response email (no tracked clean to keep the suggestion on).
+const withSuggestion = (r: HostResponseInput, s: { date: string; time: string } | null): HostResponseInput =>
+  s ? { ...r, message: `${r.message ? `${r.message}\n\n` : ""}Suggested instead: ${shortWhen(s.date, s.time)}` } : r;
 
 async function saveResponse(jobId: string, r: HostResponseInput): Promise<boolean> {
   if (!isSupabaseConfigured()) {

@@ -19,12 +19,15 @@ import type { EmailCategory } from "@/lib/email/categories";
 import { EmailSendError, sendEmail, type Audience } from "@/lib/email/send";
 import { formatDate, formatTime } from "../dates";
 import {
+  buildCleanerBookedEmail,
+  buildCleanerBookedText,
   buildCleanerNoticeEmail,
   buildCleanerNoticeText,
   buildHostAlertEmail,
   buildHostAlertText,
   buildJobEmail,
   buildJobEmailText,
+  cleanerBookedSubject,
   cleanerNoticeSubject,
   type HostAlertInput,
 } from "../jobEmail";
@@ -44,9 +47,11 @@ import { FRESH_LINK_STEPS, syncIsFailing } from "../syncHealth";
 import { calendarPlatformOf } from "../icalUrl";
 import type { Booking, Cleaner, CleaningJob, SchedulerProperty } from "../types";
 import { supabaseRest } from "../supabase";
+import { SUGGESTION_KIND, parseSuggestion, shortWhen, suggestionHeadline, suggestionMessage, type SuggestedTime } from "../suggestion";
 import { fetchBookings, ICalFetchError, type SyncErrorType } from "./icalFetch";
 import {
   claimNotice,
+  dismissJobNotices,
   dismissNotices,
   logSync,
   insertJob,
@@ -147,14 +152,14 @@ const ACTIVITY_TYPES: Record<string, ActivityType> = {
 // kind and ref. Every alert also goes in the activity feed, with the same key.
 async function alertHost(
   ctx: Ctx,
-  n: Omit<NoticeInput, "audience"> & { dashboard?: boolean },
+  n: Omit<NoticeInput, "audience"> & { dashboard?: boolean; activity?: ActivityType },
   email: Omit<HostAlertInput, "hostName"> | null
 ): Promise<void> {
   const notice = { ...n, audience: "host" as const, showOnDashboard: n.dashboard ?? false };
   await recordActivity({
     userId: ctx.userId,
     propertyId: n.propertyId,
-    type: ACTIVITY_TYPES[n.kind] ?? "cleaning.alert",
+    type: n.activity ?? ACTIVITY_TYPES[n.kind] ?? "cleaning.alert",
     title: email?.headline ?? n.message ?? "Cleaning update",
     link: toolLink("cleaning", n.propertyId),
     key: `cleaning.${n.kind}:${n.ref}`,
@@ -295,6 +300,8 @@ export async function sendJob(
 
   const nowIso = new Date(ctx.now).toISOString();
   if (variant === "reminder") return patchJob(ctx, row, { reminder_sent_at: nowIso });
+  // A new send replaces any time the cleaner suggested for the old one.
+  await dismissJobNotices(ctx.userId, row.id, SUGGESTION_KIND).catch(() => {});
   return patchJob(ctx, row, {
     sent_at: nowIso,
     sent_cleaner_id: cleaner.id,
@@ -345,7 +352,10 @@ export async function cancelJob(ctx: Ctx, row: JobRow, reason: "host" | "booking
     cancelled_reason: reason,
     cancelled_at: new Date(ctx.now).toISOString(),
   });
-  if (row.sent_at && row.confirm_status !== "declined") await noticeCleaner(ctx, row, "cancelled", `${row.id}:${row.sent_at}`);
+  const agreed = row.confirm_status === "confirmed" && row.sent_cleaner_id;
+  if ((row.sent_at || agreed) && row.confirm_status !== "declined") {
+    await noticeCleaner(ctx, row, "cancelled", `${row.id}:${row.sent_at ?? row.responded_at}`);
+  }
   return updated;
 }
 
@@ -388,37 +398,201 @@ export async function sendToOther(ctx: Ctx, row: JobRow, cleanerId: string): Pro
   return sent;
 }
 
-// The host edits a clean's time, duration, cleaner or note (or a manual
-// clean's date). If it had been sent and the time changed, the cleaner gets
-// the new time to confirm; if the cleaner changed, the old one is told.
+// A clean moving to `date`: never before its guests check out, and never
+// onto a day that already has a clean at the property (one a day).
+function checkNewDate(ctx: Ctx, p: SchedulerProperty, row: JobRow, date: string): void {
+  const booking = row.booking_uid ? (ctx.bookings[p.id] ?? []).find((b) => b.uid === row.booking_uid) : undefined;
+  if (booking && date < booking.end) {
+    throw new SendBlockedError(`This clean can't be before the guests check out (${formatDate(booking.end)}).`, "before_checkout");
+  }
+  const other = ctx.rows.find((r) => r.property_id === p.id && r.status === "scheduled" && r.date === date && r.id !== row.id);
+  if (other) {
+    throw new SendBlockedError(`There's already a clean at ${p.name} on ${formatDate(date)}. Cancel or move that one first.`, "day_taken");
+  }
+}
+
+// The next check-in a clean has to be done by: for a booking's clean, the
+// one after its checkout (so moving the clean past it shows it won't be
+// done in time); for one the host added, the next after its day.
+function nextCheckInFor(ctx: Ctx, p: SchedulerProperty, row: JobRow, date: string): string | null {
+  const bookings = ctx.bookings[p.id] ?? [];
+  const booking = row.booking_uid ? bookings.find((b) => b.uid === row.booking_uid) : undefined;
+  return booking ? nextCheckInAfter(bookings, booking.end, booking.uid) : nextCheckInAfter(bookings, date, row.booking_uid);
+}
+
+// The host edits a clean's date, time, duration, cleaner or note.
+//  - Already agreed with the cleaner (`agreed`): it's confirmed straight
+//    away and the cleaner is emailed the booking.
+//  - Otherwise, if it had been sent: a new time goes to the cleaner to
+//    confirm again, and a new cleaner gets the job (the old one is told).
+// Either way a new date, time or cleaner clears a cleaner's "can't make
+// it": that answer was about the old one.
 export async function updateJob(
   ctx: Ctx,
   row: JobRow,
-  patch: Partial<Pick<JobRow, "date" | "start_time" | "duration_minutes" | "cleaner_id" | "note">>
-): Promise<JobRow> {
+  patch: Partial<Pick<JobRow, "date" | "start_time" | "duration_minutes" | "cleaner_id" | "note">>,
+  opts: { agreed?: boolean } = {}
+): Promise<{ row: JobRow; emailed?: boolean }> {
   const p = propertyOf(ctx, row.property_id);
   if (!p) throw new SendBlockedError("This property no longer exists.");
   const values: Partial<JobRow> = { ...patch };
   if (patch.date && patch.date !== row.date) {
-    values.next_check_in = nextCheckInAfter(ctx.bookings[p.id] ?? [], patch.date, row.booking_uid);
+    checkNewDate(ctx, p, row, patch.date);
+    values.next_check_in = nextCheckInFor(ctx, p, row, patch.date);
   }
   const before = toCleaningJob(row, p);
+  if (opts.agreed && !toCleaningJob({ ...row, ...values } as JobRow, p).cleanerId) {
+    throw new SendBlockedError("Choose the cleaner you agreed it with.", "no_cleaner");
+  }
   let updated = await patchJob(ctx, row, values);
   const after = toCleaningJob(updated, p);
-  if (!row.sent_at || row.confirm_status === "declined") return updated;
+  const moved = after.date !== before.date || after.time !== before.time;
+  const changed = moved || after.cleanerId !== before.cleanerId;
+  const previousWhen = describeWhen(row.sent_date ?? before.date, row.sent_start_time ?? before.time);
+  if (changed) await dismissJobNotices(ctx.userId, row.id, SUGGESTION_KIND).catch(() => {});
 
-  if (after.cleanerId !== row.sent_cleaner_id && after.cleanerId) {
+  const sentTo = row.sent_cleaner_id;
+  const tellOldCleaner = async () => {
+    if (sentTo && sentTo !== after.cleanerId && (row.sent_at || row.confirm_status === "confirmed") && row.confirm_status !== "declined") {
+      await noticeCleaner(ctx, row, "reassigned", `${row.id}:${row.sent_at ?? row.responded_at}`).catch(() => {});
+    }
+  };
+
+  if (opts.agreed) {
+    await tellOldCleaner();
+    return confirmJob(ctx, updated, changed ? "agreed" : "marked", moved ? previousWhen : undefined);
+  }
+  if (!row.sent_at) {
+    // Never emailed, but marked confirmed or declined: a new date, time or
+    // cleaner isn't agreed yet.
+    if (changed && row.confirm_status) {
+      await tellOldCleaner();
+      updated = await patchJob(ctx, updated, { confirm_status: null, responded_at: null });
+    }
+    return { row: updated };
+  }
+  const declined = row.confirm_status === "declined";
+  if (after.cleanerId && after.cleanerId !== sentTo && (!declined || changed)) {
     // A new cleaner: send it to them and let the old one know.
     updated = await sendJob(ctx, updated, { cleanerId: after.cleanerId, variant: "new" });
-    await noticeCleaner(ctx, row, "reassigned", `${row.id}:${row.sent_at}`).catch(() => {});
-  } else if (after.date !== before.date || after.time !== before.time || after.durationMinutes !== before.durationMinutes) {
-    updated = await sendJob(ctx, updated, {
-      variant: "moved",
-      previousWhen: `${describeWhen(row.sent_date ?? before.date, row.sent_start_time ?? before.time)}`,
-      countUsage: "best_effort",
-    });
+    await tellOldCleaner();
+  } else if (after.cleanerId && (moved || (!declined && after.durationMinutes !== before.durationMinutes))) {
+    updated = await sendJob(ctx, updated, { variant: "moved", previousWhen, countUsage: "best_effort" });
+  } else if (declined && changed) {
+    // No cleaner to send it to now: the old "can't make it" no longer applies.
+    updated = await patchJob(ctx, updated, { confirm_status: null, responded_at: null });
   }
-  return updated;
+  return { row: updated };
+}
+
+// Marks a clean confirmed without the cleaner pressing anything:
+//   marked     the host agreed it with them by phone or chat (no email)
+//   agreed     as marked, after changing it: the cleaner is emailed the booking
+//   suggested  the host accepted the time the cleaner suggested: emailed too
+export async function confirmJob(
+  ctx: Ctx,
+  row: JobRow,
+  how: "marked" | "agreed" | "suggested",
+  previousWhen?: string
+): Promise<{ row: JobRow; emailed?: boolean }> {
+  const p = propertyOf(ctx, row.property_id);
+  if (!p) throw new SendBlockedError("This property no longer exists.");
+  const job = toCleaningJob(row, p);
+  const cleaner = job.cleanerId ? ctx.cleaners[job.cleanerId] : undefined;
+  if (!cleaner) throw new SendBlockedError("Assign a cleaner to this clean first.", "no_cleaner");
+  const nowIso = new Date(ctx.now).toISOString();
+  const updated = await patchJob(ctx, row, {
+    confirm_status: "confirmed",
+    responded_at: nowIso,
+    sent_cleaner_id: cleaner.id,
+    sent_date: job.date,
+    sent_start_time: job.time,
+    reminder_sent_at: null,
+  });
+  await dismissJobNotices(ctx.userId, row.id, SUGGESTION_KIND).catch(() => {});
+  const when = describeWhen(job.date, job.time);
+  await recordActivity({
+    userId: ctx.userId,
+    propertyId: p.id,
+    type: "cleaning.confirmed",
+    title:
+      how === "suggested"
+        ? `You accepted ${cleaner.name}'s suggested time: clean at ${p.name} moved to ${when}, confirmed`
+        : how === "agreed"
+          ? `Clean at ${p.name}, ${when}, confirmed with ${cleaner.name} (agreed with them)`
+          : `You marked the clean at ${p.name}, ${when}, as confirmed with ${cleaner.name}`,
+    link: toolLink("cleaning", p.id),
+    key: `cleaning.confirmed:${row.id}:${nowIso}`,
+  });
+  if (how === "marked") return { row: updated };
+
+  let emailed = false;
+  if (ctx.host && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaner.email)) {
+    const host = ctx.host;
+    const b = {
+      how,
+      cleanerName: cleaner.name,
+      propertyName: p.name,
+      address: p.address,
+      notes: p.notes,
+      date: job.date,
+      time: job.time,
+      endTime: job.endTime,
+      mustBeDoneBy: job.nextCheckIn ? describeWhen(job.nextCheckIn, p.checkinTime) : null,
+      previousWhen,
+      host,
+    } as const;
+    try {
+      await mail(ctx, {
+        to: cleaner.email,
+        replyTo: `${host.name.replace(/[<>",]/g, "")} <${host.email}>`,
+        subject: cleanerBookedSubject(b),
+        html: buildCleanerBookedEmail(b),
+        text: buildCleanerBookedText(b),
+        key: `cleaner-booked-${row.id}-${job.date}-${job.time}-${cleaner.id}-${ctx.now}`,
+        kind: "cleaner_booked",
+        audience: "cleaner",
+        cleanerId: cleaner.id,
+      });
+      emailed = true;
+      ctx.log.push(`cleaner:booked:${row.job_key}:${cleaner.email}`);
+    } catch (err) {
+      console.error(`The booked email for clean ${row.id} failed:`, err);
+    }
+  }
+  return { row: updated, emailed };
+}
+
+// The time the cleaner suggested when they said they can't make it, if the
+// host hasn't dealt with it yet.
+export async function openSuggestion(ctx: Ctx, row: JobRow): Promise<SuggestedTime | null> {
+  if (row.confirm_status !== "declined") return null;
+  const res = await supabaseRest(
+    `cleaning_notices?user_id=eq.${ctx.userId}&job_id=eq.${row.id}&kind=eq.${SUGGESTION_KIND}&dismissed_at=is.null&select=message&order=created_at.desc&limit=1`,
+    { method: "GET" }
+  );
+  const rows = (await res.json()) as { message: string }[];
+  return rows[0] ? parseSuggestion(rows[0].message) : null;
+}
+
+// The host accepts the cleaner's suggested time: the clean moves there and
+// is confirmed (the cleaner proposed it), and they're emailed the booking.
+export async function acceptSuggestion(ctx: Ctx, row: JobRow): Promise<{ row: JobRow; emailed?: boolean }> {
+  const p = propertyOf(ctx, row.property_id);
+  if (!p) throw new SendBlockedError("This property no longer exists.");
+  const s = await openSuggestion(ctx, row);
+  if (!s) throw new SendBlockedError("There's no suggested time to accept any more. It may already have been dealt with.", "no_suggestion");
+  const before = toCleaningJob(row, p);
+  const values: Partial<JobRow> = { start_time: s.time };
+  if (s.date !== row.date) {
+    checkNewDate(ctx, p, row, s.date);
+    values.date = s.date;
+    values.next_check_in = nextCheckInFor(ctx, p, row, s.date);
+  }
+  // The cleaner who suggested it does it.
+  if (row.sent_cleaner_id && before.cleanerId !== row.sent_cleaner_id) values.cleaner_id = row.sent_cleaner_id;
+  const moved = await patchJob(ctx, row, values);
+  return confirmJob(ctx, moved, "suggested", describeWhen(before.date, before.time));
 }
 
 // ---------- Calendar sync ----------
@@ -573,6 +747,13 @@ async function reconcile(ctx: Ctx, p: SchedulerProperty, bookings: Booking[], pr
         continue;
       }
       if (date < today) continue; // a past checkout: leave it
+      // The host moved this clean (or accepted the cleaner's time) and the
+      // booking hasn't changed: it stays where they put it.
+      const was = previous.find((x) => x.uid === b.uid);
+      if (was && was.end === b.end) {
+        if (live.next_check_in !== next) await patchJob(ctx, live, { next_check_in: next });
+        continue;
+      }
       await moveJob(ctx, p, live, date, next, firstSync);
       continue;
     }
@@ -790,7 +971,7 @@ async function processJob(ctx: Ctx, p: SchedulerProperty, row: JobRow, job: Clea
 
   // Automatic mode: new cleans from bookings go straight to the cleaner.
   // (Cleans the host adds are sent from the form.)
-  if (p.bookingMode === "automatic" && row.source === "ical" && !row.sent_at && job.cleanerId) {
+  if (p.bookingMode === "automatic" && row.source === "ical" && !row.sent_at && job.cleanerId && row.confirm_status !== "confirmed") {
     try {
       // Claimed first, so two runs at once can't both send it.
       const current = row;
@@ -863,7 +1044,8 @@ async function processJob(ctx: Ctx, p: SchedulerProperty, row: JobRow, job: Clea
 
   // No cleaner, or not sent, within 48 hours. (A last-minute booking's
   // alert already said so.)
-  if ((!job.cleanerId || !row.sent_at) && untilStart <= 48 * HOUR_MS && !row.urgent) {
+  // (A clean the host marked confirmed was agreed without an email.)
+  if ((!job.cleanerId || (!row.sent_at && row.confirm_status !== "confirmed")) && untilStart <= 48 * HOUR_MS && !row.urgent) {
     const cleaner = job.cleanerId ? ctx.cleaners[job.cleanerId] : undefined;
     await alertHost(ctx, { kind: "unassigned_48h", ref: `${row.id}:${job.date}`, jobId: row.id, propertyId: p.id }, {
       tone: "danger",
@@ -918,7 +1100,8 @@ export async function recordResponse(
   row: JobRow,
   action: "confirm" | "decline",
   message: string,
-  siteUrl: string
+  siteUrl: string,
+  suggested: { date: string; time: string } | null = null
 ): Promise<{ hostAlerted: boolean }> {
   const ctx = await hostContext(row.user_id, siteUrl);
   const current = ctx.rows.find((r) => r.id === row.id) ?? row;
@@ -947,15 +1130,31 @@ export async function recordResponse(
   const cleaner = row.sent_cleaner_id ? ctx.cleaners[row.sent_cleaner_id] : undefined;
   const backup = p.backupCleanerId && p.backupCleanerId !== row.sent_cleaner_id ? ctx.cleaners[p.backupCleanerId] : undefined;
   const day = dayPossessive(job.date, ctx.now);
-  await alertHost(ctx, { kind: "declined", ref: `${row.id}:${row.sent_at}`, jobId: row.id, propertyId: p.id }, {
+  const name = cleaner?.name ?? "Your cleaner";
+  const ref = `${row.id}:${row.sent_at}`;
+  if (suggested) {
+    // Kept until the host accepts or ignores it (or the clean changes).
+    await claimNotice(ctx.userId, {
+      kind: SUGGESTION_KIND,
+      ref,
+      audience: "host",
+      jobId: row.id,
+      propertyId: p.id,
+      message: suggestionMessage({ ...suggested, note: message, cleanerName: name }),
+    });
+  }
+  await alertHost(ctx, { kind: "declined", ref, jobId: row.id, propertyId: p.id, activity: suggested ? "cleaning.suggested" : undefined }, {
     tone: "danger",
-    badge: "Can't make it",
-    headline: `${cleaner?.name ?? "Your cleaner"} can't do ${day} clean at ${p.name}`,
-    body: `${cleaner ? firstName(cleaner.name) : "Your cleaner"} declined the clean${message ? `: "${message}"` : "."}${backup ? ` You can send it to your backup cleaner, ${backup.name}, with one click.` : " You'll need to arrange someone else."}`,
-    details: jobDetails(job, p, cleaner),
+    badge: suggested ? "New time suggested" : "Can't make it",
+    headline: suggested ? `${suggestionHeadline(name, job.date, suggested)} at ${p.name}` : `${name} can't do ${day} clean at ${p.name}`,
+    body: suggested
+      ? `${firstName(name)} can't make the clean${message ? ` ("${message}")` : ""}, but could do ${shortWhen(suggested.date, suggested.time)} instead. Accept it in the Cleaning Scheduler and it's booked${backup ? `, or send the clean to your backup cleaner, ${backup.name}` : ""}.`
+      : `${cleaner ? firstName(cleaner.name) : "Your cleaner"} declined the clean${message ? `: "${message}"` : "."}${backup ? ` You can send it to your backup cleaner, ${backup.name}, with one click.` : " You'll need to arrange someone else."}`,
+    details: suggested ? [...jobDetails(job, p, cleaner), ["Suggested instead", shortWhen(suggested.date, suggested.time)]] : jobDetails(job, p, cleaner),
     buttons: [
+      ...(suggested ? [{ label: "Review the suggested time", url: `${dashboardUrl(ctx)}&suggestion=${encodeURIComponent(row.job_key)}` }] : []),
       ...(backup ? [{ label: `Send to backup cleaner (${backup.name})`, url: `${dashboardUrl(ctx)}&backup=${encodeURIComponent(row.job_key)}` }] : []),
-      { label: "Open the Cleaning Scheduler", url: dashboardUrl(ctx) },
+      ...(suggested ? [] : [{ label: "Open the Cleaning Scheduler", url: dashboardUrl(ctx) }]),
     ],
   });
   return { hostAlerted: ctx.log.some((l) => l.startsWith("host:declined")) };

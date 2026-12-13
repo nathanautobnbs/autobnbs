@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2, MapPin, CalendarDays, House } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, MapPin, CalendarDays, CalendarClock, House } from "lucide-react";
+import { addDays } from "@/lib/cleaning/dates";
+import { SUGGEST_WITHIN_DAYS, shortWhen } from "@/lib/cleaning/suggestion";
 
 export default function RespondForm({
   token,
@@ -10,6 +12,8 @@ export default function RespondForm({
   address,
   when,
   hostName,
+  cleanDate,
+  cleanTime,
 }: {
   token: string;
   action: "confirm" | "decline";
@@ -17,8 +21,15 @@ export default function RespondForm({
   address: string;
   when: string;
   hostName: string;
+  cleanDate: string;
+  cleanTime: string | null;
 }) {
   const [message, setMessage] = useState("");
+  // A decline can suggest another day and start time.
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestDate, setSuggestDate] = useState(cleanDate);
+  const [suggestTime, setSuggestTime] = useState(cleanTime ?? "10:00");
+  const [suggested, setSuggested] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
   const confirm = action === "confirm";
@@ -32,10 +43,11 @@ export default function RespondForm({
       const res = await fetch("/api/cleaning/respond", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, message }),
+        body: JSON.stringify({ token, message, ...(suggesting && !confirm ? { suggestDate, suggestTime } : {}) }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error || "Something went wrong. Please try again.");
+      setSuggested(suggesting && !confirm ? shortWhen(suggestDate, suggestTime) : null);
       setState("sent");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -51,7 +63,9 @@ export default function RespondForm({
         <p className="text-gray-600 text-sm">
           {confirm
             ? `We've let ${hostFirst} know you'll be there.`
-            : `We've let ${hostFirst} know you can't make it.`}{" "}
+            : suggested
+              ? `We've let ${hostFirst} know you can't make it, and suggested ${suggested} instead. If they accept, you'll get an email saying you're booked.`
+              : `We've let ${hostFirst} know you can't make it.`}{" "}
           You can close this page.
         </p>
       </div>
@@ -108,6 +122,53 @@ export default function RespondForm({
         />
       </label>
 
+      {!confirm && (
+        <div className="mt-5 rounded-xl border border-pink-200 bg-white p-4">
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={suggesting}
+              onChange={(e) => setSuggesting(e.target.checked)}
+              className="mt-0.5 w-5 h-5 shrink-0 accent-gray-900"
+            />
+            <span className="text-sm">
+              <span className="flex items-center gap-1.5 font-semibold text-gray-900">
+                <CalendarClock size={15} aria-hidden /> Suggest another time
+              </span>
+              <span className="block text-gray-600 mt-0.5">
+                Could you do it another day or time? {hostFirst} can accept it with one tap.
+              </span>
+            </span>
+          </label>
+          {suggesting && (
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="block text-gray-600 font-medium text-sm mb-1.5">Day</span>
+                <input
+                  type="date"
+                  required
+                  value={suggestDate}
+                  min={cleanDate}
+                  max={addDays(cleanDate, SUGGEST_WITHIN_DAYS)}
+                  onChange={(e) => setSuggestDate(e.target.value)}
+                  className="w-full rounded-xl border border-pink-200 px-3 py-2.5 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900/20"
+                />
+              </label>
+              <label className="block">
+                <span className="block text-gray-600 font-medium text-sm mb-1.5">Start time</span>
+                <input
+                  type="time"
+                  required
+                  value={suggestTime}
+                  onChange={(e) => setSuggestTime(e.target.value)}
+                  className="w-full rounded-xl border border-pink-200 px-3 py-2.5 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900/20"
+                />
+              </label>
+            </div>
+          )}
+        </div>
+      )}
+
       {error && (
         <p className="mt-4 flex items-start gap-2 text-sm text-red-700">
           <AlertCircle size={16} className="shrink-0 mt-0.5" /> {error}
@@ -122,7 +183,7 @@ export default function RespondForm({
         }`}
       >
         {state === "sending" && <Loader2 size={18} className="animate-spin" />}
-        {confirm ? "Confirm I'll be there" : `Tell ${hostFirst} I can't make it`}
+        {confirm ? "Confirm I'll be there" : suggesting ? `Send ${hostFirst} my suggested time` : `Tell ${hostFirst} I can't make it`}
       </button>
     </form>
   );

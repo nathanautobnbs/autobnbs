@@ -1,21 +1,41 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import { Send } from "lucide-react";
+import { Send, type LucideIcon } from "lucide-react";
 import type { Cleaner } from "@/lib/cleaning/types";
 import { primaryButton, secondaryButton } from "./ui";
 import Overlay from "../Overlay";
 
 // In-page confirmation before a job email goes out. Focus starts on
 // Cancel, so a stray Enter never sends; Escape or the backdrop cancels.
-export default function ConfirmSendDialog({
-  cleaner,
+export default function ConfirmSendDialog({ cleaner, onCancel, onSend }: { cleaner: Cleaner; onCancel: () => void; onSend: () => void }) {
+  return (
+    <ConfirmDialog
+      title={`Send this cleaning job to ${cleaner.name} at ${cleaner.email}?`}
+      confirmLabel="Send"
+      icon={Send}
+      onCancel={onCancel}
+      onConfirm={onSend}
+    />
+  );
+}
+
+// The same dialog for any question. Without onConfirm it only explains
+// (a Close button).
+export function ConfirmDialog({
+  title,
+  children,
+  confirmLabel,
+  icon: Icon,
   onCancel,
-  onSend,
+  onConfirm,
 }: {
-  cleaner: Cleaner;
+  title: string;
+  children?: React.ReactNode;
+  confirmLabel?: string;
+  icon: LucideIcon;
   onCancel: () => void;
-  onSend: () => void;
+  onConfirm?: () => void;
 }) {
   const titleId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -63,18 +83,21 @@ export default function ConfirmSendDialog({
         className="relative w-full max-w-sm rounded-2xl bg-white border border-pink-200 shadow-2xl p-6"
       >
         <div className="w-11 h-11 rounded-xl bg-gold-600 flex items-center justify-center mb-4">
-          <Send size={20} className="text-gray-900" />
+          <Icon size={20} className="text-gray-900" />
         </div>
         <h2 id={titleId} className="font-display font-bold text-lg text-gray-900 leading-snug">
-          Send this cleaning job to {cleaner.name} at {cleaner.email}?
+          {title}
         </h2>
+        {children && <div className="mt-3 text-sm text-gray-700 space-y-2">{children}</div>}
         <div className="mt-6 flex justify-end gap-2">
           <button ref={cancelRef} type="button" onClick={onCancel} className={secondaryButton}>
-            Cancel
+            {onConfirm ? "Cancel" : "Close"}
           </button>
-          <button type="button" onClick={onSend} className={primaryButton}>
-            <Send size={15} /> Send
-          </button>
+          {onConfirm && (
+            <button type="button" onClick={onConfirm} className={primaryButton}>
+              <Icon size={15} /> {confirmLabel}
+            </button>
+          )}
         </div>
       </div>
     </div>
