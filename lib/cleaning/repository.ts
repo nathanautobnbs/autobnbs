@@ -89,6 +89,7 @@ export const localStorageRepository: CleaningRepository = {
       manualJobs: read<ManualJob[]>(KEYS.manualJobs, []),
       statuses: read<Record<string, JobStatus>>(KEYS.statuses, {}),
       notices: [],
+      suggestions: {},
     };
   },
 

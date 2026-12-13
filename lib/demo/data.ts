@@ -77,11 +77,12 @@ const THIS_WEEK: Record<string, Record<number, PlannedClean>> = {
     0: { status: "confirmed", message: "All done, see you Thursday!" },
     3: { status: "sent" }, // same-day turnover; Ana has messaged about it
     5: { status: "declined", message: "Sorry, I've got a family thing that day." },
-    10: { status: "confirmed" }, // next week
+    10: { status: "declined", message: "I'm away that morning." }, // next week: suggested the day after (DEMO_SUGGESTION)
   },
   "demo-studio": { 1: { status: "confirmed" }, 4: { status: "not_sent" }, 6: { status: "sent" }, 12: { status: "confirmed" } },
   "demo-cottage": { 2: { status: "confirmed" }, 9: { status: "sent" } },
 };
+const DEMO_SUGGESTION = { day: 10, time: "10:00" };
 // Ana's unread message about Thursday's same-day turnover.
 export const DEMO_UNREAD = { propertyId: "demo-bach", day: 3, name: "Ana Tupou", message: "The next guests arrive at 3, so I'll start at 10 sharp. Is the spare linen still in the hall cupboard?" };
 
@@ -351,7 +352,17 @@ export function demoTables(): Tables {
         confirm_status: null, responded_at: null, reminder_sent_at: null, chat_at: null, created_at: "2026-01-01T00:00:00Z",
       },
     ],
-    cleaning_notices: [],
+    // Ana can't do next week's Bach clean but suggested the next morning
+    // (lib/cleaning/suggestion.ts). The demo database ignores the join, so
+    // the job key is on the row.
+    cleaning_notices: [
+      {
+        id: 1, user_id, job_id: `job-demo-bach:${addDays(monday, DEMO_SUGGESTION.day)}`, property_id: "demo-bach", kind: "suggestion",
+        ref: "demo", audience: "host", show_on_dashboard: false, emailed_at: null, dismissed_at: null, created_at: at(0, -4),
+        job: { job_key: `demo-bach:${addDays(monday, DEMO_SUGGESTION.day)}` },
+        message: JSON.stringify({ date: addDays(monday, DEMO_SUGGESTION.day + 1), time: DEMO_SUGGESTION.time, note: "I'm away that morning.", cleanerName: "Ana Tupou" }),
+      },
+    ],
     // The activity feed (supabase/activity.sql): a few made-up recent events.
     activity: [
       { id: 6, user_id, property_id: "demo-bach", type: "guest.needs_host", title: "Tom needs you at Paraparaumu Beach Bach: Hot water not working", link: "/dashboard?section=guests&property=demo-bach", created_at: at(0, -1), read_at: null },

@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ChevronLeft, ChevronRight, Loader2, MessageCircle, Plus, RefreshCw, Users } from "lucide-react";
+import { AlertCircle, CalendarClock, ChevronLeft, ChevronRight, Loader2, MessageCircle, Plus, RefreshCw, Users } from "lucide-react";
 import { cleaningRepository as repo } from "@/lib/cleaning/repository";
 import { cleaningJobAction, dismissCleaningNotice } from "@/lib/cleaning/supabaseRepository";
-import { cleanerConflicts, cleaningAlerts, overlappingStays, type CleaningAlert } from "@/lib/cleaning/jobs";
+import { cleanerConflicts, cleaningAlerts, moveWarnings, overlappingStays, previewMove, type CleaningAlert } from "@/lib/cleaning/jobs";
+import { shortWhen } from "@/lib/cleaning/suggestion";
 import { saveProperty as savePropertyRow, syncPropertyCalendar } from "@/lib/cleaning/properties";
 import { addDays, formatDate, todayISO, weekdayMondayFirst } from "@/lib/cleaning/dates";
 import type { Booking, Cleaner, CleaningData, CleaningJob, ManualJob, SchedulerProperty } from "@/lib/cleaning/types";
@@ -19,7 +20,7 @@ import SidePanel from "./SidePanel";
 import ManualJobForm from "./ManualJobForm";
 import CleanersManager from "./CleanersManager";
 import HostDetailsCard, { isHostComplete } from "./HostDetailsCard";
-import ConfirmSendDialog from "./ConfirmSendDialog";
+import ConfirmSendDialog, { ConfirmDialog } from "./ConfirmSendDialog";
 import ChatPanel from "./ChatPanel";
 import { useCleanerResponses } from "./useCleanerResponses";
 import { useUnreadMessages } from "./UnreadMessages";
@@ -65,6 +66,8 @@ export default function CleaningScheduler({
   // The job whose chat panel is open.
   const [chatJobId, setChatJobId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
+  // Accepting a cleaner's suggested time that needs a warning first.
+  const [pendingAccept, setPendingAccept] = useState<{ job: CleaningJob; when: string; blocked: string | null; warnings: string[] } | null>(null);
   // Weeks from this one (0 = this week, Monday to Sunday).
   const [weekOffset, setWeekOffset] = useState(0);
   const { unread } = useUnreadMessages();
@@ -237,7 +240,7 @@ export default function CleaningScheduler({
   const alerts = useMemo(
     () =>
       data
-        ? cleaningAlerts({ jobs, properties: shownProperties, cleaners: data.cleaners, bookings: data.bookings })
+        ? cleaningAlerts({ jobs, properties: shownProperties, cleaners: data.cleaners, bookings: data.bookings, suggestions: data.suggestions })
         : [],
     [data, jobs, shownProperties]
   );
@@ -263,9 +266,17 @@ export default function CleaningScheduler({
   useEffect(() => {
     if (!data || backupHandled.current) return;
     backupHandled.current = true;
-    const key = new URLSearchParams(window.location.search).get("backup");
-    if (!key) return;
+    const params = new URLSearchParams(window.location.search);
+    // From a "suggested another time" email: open that clean.
+    const suggested = params.get("suggestion");
+    const key = params.get("backup");
+    if (!key && !suggested) return;
     window.history.replaceState(null, "", dashboardPath("/dashboard?section=cleaning"));
+    if (suggested) {
+      const job = data.jobs.find((j) => j.id === suggested && j.status === "scheduled");
+      if (job) openJob(job);
+      return;
+    }
     const job = data.jobs.find((j) => j.id === key && j.status === "scheduled");
     const property = job && data.properties.find((p) => p.id === job.propertyId);
     if (job && property?.backupCleanerId) requestSend(job, property.backupCleanerId);
@@ -339,6 +350,40 @@ export default function CleaningScheduler({
   }
 
   const hostReady = isHostComplete(data.host);
+
+  // The cleaner's suggested time: warn first if it won't finish before the
+  // next check-in or clashes with another clean, then move and confirm it.
+  const acceptSuggestion = async (job: CleaningJob, warned = false) => {
+    const suggestion = data.suggestions[job.id];
+    const property = data.properties.find((p) => p.id === job.propertyId);
+    if (!suggestion || !property) return;
+    if (!warned) {
+      const bookings = data.bookings[property.id] ?? [];
+      const moved = previewMove(job, property, bookings, suggestion.date, suggestion.time);
+      const check = moveWarnings({
+        job,
+        moved,
+        cleanerId: job.sentCleanerId ?? job.cleanerId,
+        allJobs: data.jobs,
+        properties: Object.fromEntries(data.properties.map((p) => [p.id, p])),
+        cleaners: lookups.cleaners,
+        bookings,
+      });
+      if (check.blocked || check.warnings.length > 0) {
+        setPendingAccept({ job, when: shortWhen(suggestion.date, suggestion.time), ...check });
+        return;
+      }
+    }
+    setPendingAccept(null);
+    await mutate(() => cleaningJobAction({ action: "accept_suggestion", jobId: job.id })).catch(() => {});
+    emailUsage.refresh();
+  };
+  const ignoreSuggestion = (job: CleaningJob) => {
+    const suggestion = data.suggestions[job.id];
+    if (suggestion) mutate(() => dismissCleaningNotice(suggestion.noticeId)).catch(() => {});
+  };
+  // Agreed with the cleaner by phone or chat.
+  const markConfirmed = (job: CleaningJob) => mutate(() => cleaningJobAction({ action: "confirm", jobId: job.id })).catch(() => {});
   const syncingAny = Object.values(sync).some((s) => s.status === "syncing");
   const linked = shownProperties.filter((p) => p.icalUrl);
 
@@ -361,6 +406,19 @@ export default function CleaningScheduler({
     ...alerts.map((a): AttentionItem => {
       const job = a.jobKey ? jobs.find((j) => j.id === a.jobKey) : undefined;
       const backupId = job && data.properties.find((p) => p.id === job.propertyId)?.backupCleanerId;
+      const backupName = backupId && lookups.cleaners[backupId] ? lookups.cleaners[backupId].name : null;
+      if (a.action === "suggestion" && job) {
+        return {
+          key: a.key,
+          tone: a.severity,
+          message: a.message,
+          action: { label: "Accept", run: () => acceptSuggestion(job) },
+          more: [
+            ...(backupId && backupName ? [{ label: `Send to backup cleaner (${backupName})`, run: () => requestSend(job, backupId) }] : []),
+            { label: "Ignore", run: () => ignoreSuggestion(job) },
+          ],
+        };
+      }
       const label =
         a.action === "backup"
           ? `Send to backup${backupId && lookups.cleaners[backupId] ? ` (${lookups.cleaners[backupId].name})` : ""}`
@@ -571,6 +629,11 @@ export default function CleaningScheduler({
             onSendTo={(job, cleanerId) => requestSend(job, cleanerId)}
             onCancel={cancelJob}
             onUpdate={updateJob}
+            bookings={data.bookings[panelJob.propertyId] ?? []}
+            suggestion={panelJob.confirmStatus === "declined" ? data.suggestions[panelJob.id] : undefined}
+            onAcceptSuggestion={(job) => acceptSuggestion(job)}
+            onIgnoreSuggestion={ignoreSuggestion}
+            onMarkConfirmed={markConfirmed}
           />
         </SidePanel>
       )}
@@ -662,6 +725,18 @@ export default function CleaningScheduler({
           />
         );
       })()}
+
+      {pendingAccept && (
+        <ConfirmDialog
+          title={pendingAccept.blocked ? `The clean can't move to ${pendingAccept.when}` : `Move the clean to ${pendingAccept.when}?`}
+          icon={CalendarClock}
+          confirmLabel="Accept anyway"
+          onCancel={() => setPendingAccept(null)}
+          onConfirm={pendingAccept.blocked ? undefined : () => acceptSuggestion(pendingAccept.job, true)}
+        >
+          {pendingAccept.blocked ? <p>{pendingAccept.blocked}</p> : pendingAccept.warnings.map((w) => <p key={w}>{w}</p>)}
+        </ConfirmDialog>
+      )}
 
       {pendingSend && (
         <ConfirmSendDialog cleaner={pendingSend.cleaner} onCancel={() => answerSend(false)} onSend={() => answerSend(true)} />

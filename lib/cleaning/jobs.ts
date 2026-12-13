@@ -1,6 +1,7 @@
 import { daysBetween, formatDate, formatTime } from "./dates";
 import { SOON_MS, dayPossessive, hostAlertDueMs, jobTimes, nzToday, reminderDueMs } from "./schedule";
-import type { Booking, Cleaner, CleaningJob, ConfirmStatus, ISODate, ManualJob, SchedulerProperty, Stay } from "./types";
+import { suggestionHeadline } from "./suggestion";
+import type { Booking, Cleaner, CleanerSuggestion, CleaningJob, ConfirmStatus, ISODate, ManualJob, SchedulerProperty, Stay } from "./types";
 
 // Guest stays only — host-blocked periods aren't shown as stays.
 export function buildStays(
@@ -184,7 +185,8 @@ export type CleaningAlert = {
   propertyId: string;
   message: string;
   // What the host can do about it, straight from the alert.
-  action?: "backup" | "send" | "assign";
+  // suggestion: the cleaner suggested another time (accept, backup or ignore).
+  action?: "backup" | "send" | "assign" | "suggestion";
 };
 
 // How far ahead the dashboard warns about cleans with no cleaner or not sent.
@@ -198,6 +200,7 @@ export function cleaningAlerts(input: {
   properties: SchedulerProperty[];
   cleaners: Cleaner[];
   bookings: Record<string, Booking[]>;
+  suggestions?: Record<string, CleanerSuggestion>;
   now?: number;
 }): CleaningAlert[] {
   const now = input.now ?? Date.now();
@@ -215,14 +218,17 @@ export function cleaningAlerts(input: {
     const soon = job.startMs - now <= SOON_MS;
 
     if (job.confirmStatus === "declined") {
+      const suggested = input.suggestions?.[job.id];
       alerts.push({
         key: `declined:${job.id}`,
         kind: "declined",
         severity: "danger",
         jobKey: job.id,
         propertyId: p.id,
-        message: `${sentTo?.name ?? "Your cleaner"} can't do ${day} clean at ${at}.`,
-        action: backup ? "backup" : "assign",
+        message: suggested
+          ? `${suggestionHeadline(sentTo?.name ?? suggested.cleanerName, job.date, suggested)} (${at}).`
+          : `${sentTo?.name ?? "Your cleaner"} can't do ${day} clean at ${at}.`,
+        action: suggested ? "suggestion" : backup ? "backup" : "assign",
       });
       continue;
     }
@@ -257,7 +263,7 @@ export function cleaningAlerts(input: {
         message: `No cleaner is assigned to ${day} clean at ${at}.`,
         action: "assign",
       });
-    } else if (job.cleanerId && !job.sentAt && withinWarn) {
+    } else if (job.cleanerId && !job.sentAt && job.confirmStatus !== "confirmed" && withinWarn) {
       alerts.push({
         key: `not_sent:${job.id}`,
         kind: "not_sent",
@@ -338,4 +344,78 @@ export function describeTurnover(checkout: ISODate, nextCheckIn: ISODate | null)
   const days = daysBetween(checkout, nextCheckIn);
   if (days === 0) return "Same-day turnover";
   return `${days} day${days === 1 ? "" : "s"} until next check-in`;
+}
+
+// ---------- Moving a clean ----------
+
+// A clean as it would be at `date` and `time`: when it starts and ends,
+// and whether it's done before the next guests arrive. A booking's clean
+// is due by the check-in after its checkout, wherever it moves to.
+export function previewMove(
+  job: CleaningJob,
+  property: SchedulerProperty,
+  bookings: Booking[],
+  date: ISODate,
+  time: string,
+  durationMinutes = job.durationMinutes
+): CleaningJob {
+  const booking = job.bookingUid ? bookings.find((b) => b.uid === job.bookingUid) : undefined;
+  const nextCheckIn = booking
+    ? nextCheckInAfter(bookings, booking.end, booking.uid)
+    : job.source === "ical"
+      ? job.nextCheckIn
+      : nextCheckInAfter(bookings, date, null);
+  const t = jobTimes({ date, startTime: time, durationMinutes, nextCheckIn }, propertyTimes(property));
+  return {
+    ...job,
+    date,
+    time: t.startTime,
+    durationMinutes: t.durationMinutes,
+    endTime: t.endTime,
+    nextCheckIn,
+    mustBeDoneBy: t.mustBeDoneByMs === null ? null : new Date(t.mustBeDoneByMs).toISOString(),
+    fits: t.fits,
+    startMs: t.startMs,
+    endMs: t.endMs,
+  };
+}
+
+// What to tell the host before moving a clean: `blocked` if it can't go
+// there (another clean that day at the property, or before the guests
+// leave), and warnings they can accept (won't finish before the next
+// check-in, the cleaner is booked elsewhere then).
+export function moveWarnings(input: {
+  job: CleaningJob;
+  moved: CleaningJob;
+  cleanerId: string | null;
+  allJobs: CleaningJob[];
+  properties: Record<string, SchedulerProperty>;
+  cleaners: Record<string, Cleaner>;
+  bookings: Booking[];
+}): { blocked: string | null; warnings: string[] } {
+  const { job, moved } = input;
+  const property = input.properties[job.propertyId];
+  const booking = job.bookingUid ? input.bookings.find((b) => b.uid === job.bookingUid) : undefined;
+  if (booking && moved.date < booking.end) {
+    return { blocked: `The guests don't check out until ${formatDate(booking.end)}.`, warnings: [] };
+  }
+  const sameDay = input.allJobs.find((o) => o.id !== job.id && live(o) && o.propertyId === job.propertyId && o.date === moved.date);
+  if (sameDay && moved.date !== job.date) {
+    return {
+      blocked: `There's already a clean at ${property?.name ?? "this property"} on ${formatDate(moved.date)}. Cancel or move that one first.`,
+      warnings: [],
+    };
+  }
+  const warnings: string[] = [];
+  if (!moved.fits && moved.nextCheckIn) {
+    warnings.push(`It won't finish before the next guests arrive (${formatDate(moved.nextCheckIn)}, ${formatTime(property?.checkinTime ?? "15:00")}).`);
+  }
+  if (input.cleanerId) {
+    for (const c of conflictsFor(moved, input.cleanerId, input.allJobs)) {
+      warnings.push(
+        `${input.cleaners[input.cleanerId]?.name ?? "The cleaner"} is also booked at ${input.properties[c.propertyId]?.name ?? "another property"}, ${formatTime(c.time)} to ${formatTime(c.endTime)} that day.`
+      );
+    }
+  }
+  return { blocked: null, warnings };
 }

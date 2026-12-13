@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Check, Loader2, MessageCircle, Pencil, Send, Trash2, UserPlus, X, Zap } from "lucide-react";
-import type { Cleaner, CleanerResponse, CleaningJob, SchedulerProperty, UnreadSummary } from "@/lib/cleaning/types";
-import { conflictsFor } from "@/lib/cleaning/jobs";
-import { formatDate, formatDateTime, formatTime } from "@/lib/cleaning/dates";
+import { AlertTriangle, BadgeCheck, CalendarClock, Check, Loader2, MessageCircle, Pencil, Send, Trash2, UserPlus, X, Zap } from "lucide-react";
+import type { Booking, Cleaner, CleanerResponse, CleanerSuggestion, CleaningJob, SchedulerProperty, UnreadSummary } from "@/lib/cleaning/types";
+import { moveWarnings, previewMove } from "@/lib/cleaning/jobs";
+import { shortWhen } from "@/lib/cleaning/suggestion";
+import { formatDateTime, formatTime } from "@/lib/cleaning/dates";
 import { formatDuration } from "./PropertySettings";
 import { inputClass, smallButton } from "./ui";
 
@@ -16,6 +17,8 @@ export type JobPatch = {
   durationMinutes?: number | null;
   cleanerId?: string | null;
   note?: string;
+  // Already agreed with the cleaner: confirmed straight away.
+  agreed?: boolean;
 };
 
 export type JobActions = {
@@ -76,11 +79,11 @@ const CANCEL_REASON: Record<string, string> = {
 
 function turnoverLabel(job: CleaningJob): string {
   if (job.turnoverDays === null) return "Open";
+  if (job.turnoverDays < 0) return "Next guests arrive first";
   if (job.sameDay) return "Same day";
   return `${job.turnoverDays} day${job.turnoverDays === 1 ? "" : "s"}`;
 }
 
-const whenRange = (job: CleaningJob) => `${formatDate(job.date)}, ${formatTime(job.time)} to ${formatTime(job.endTime)}`;
 
 const tagClass = "inline-flex items-center gap-1 text-[10px] font-display font-bold uppercase tracking-wide px-2 py-0.5 rounded-full";
 
@@ -104,7 +107,20 @@ export default function JobDetails({
   onSendTo,
   onCancel,
   onUpdate,
-}: { job: CleaningJob; startEditing?: boolean } & JobActions) {
+  bookings,
+  suggestion,
+  onAcceptSuggestion,
+  onIgnoreSuggestion,
+  onMarkConfirmed,
+}: {
+  job: CleaningJob;
+  startEditing?: boolean;
+  bookings: Booking[]; // the property's, for moving the clean
+  suggestion?: CleanerSuggestion; // the time the cleaner suggested instead
+  onAcceptSuggestion: (job: CleaningJob) => void;
+  onIgnoreSuggestion: (job: CleaningJob) => void;
+  onMarkConfirmed: (job: CleaningJob) => void;
+} & JobActions) {
   const [editing, setEditing] = useState(startEditing);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -116,7 +132,14 @@ export default function JobDetails({
   // The cleaner's answer to the latest send (not an older one, e.g. from
   // a cleaner who declined before it went to the backup).
   const latest = responses[job.id];
-  const response = latest && (!job.sentAt || Date.parse(latest.respondedAt) >= Date.parse(job.sentAt)) ? latest : undefined;
+  // Only while it still stands: a "can't make it" is replaced by a new time
+  // or by the host marking it confirmed.
+  const response =
+    latest &&
+    (!job.sentAt || Date.parse(latest.respondedAt) >= Date.parse(job.sentAt)) &&
+    (latest.action === "decline" ? job.confirmStatus === "declined" : job.confirmStatus === "confirmed")
+      ? latest
+      : undefined;
   const unreadCount = unread[job.id]?.count ?? 0;
   const manual = job.source === "manual";
   const status = jobStatus(job);
@@ -196,7 +219,7 @@ export default function JobDetails({
       )}
 
       {/* Confirmation status and history */}
-      {!cancelled && (job.sentAt || response || sending?.status === "error") && (
+      {!cancelled && (job.sentAt || response || job.confirmStatus === "confirmed" || sending?.status === "error") && (
         <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm space-y-1.5">
           {sending?.status === "error" && (
             <p className="flex items-start gap-1.5 text-red-700">
@@ -215,6 +238,8 @@ export default function JobDetails({
                 ? `${response.cleanerName} confirmed ${formatDateTime(response.respondedAt)}${response.message ? `: "${response.message}"` : ""}`
                 : `${response.cleanerName} can't make it (${formatDateTime(response.respondedAt)}). Reason: ${response.message || "none given"}`}
             </p>
+          ) : job.confirmStatus === "confirmed" && job.respondedAt ? (
+            <p className="text-emerald-800">Confirmed {formatDateTime(job.respondedAt)}</p>
           ) : job.respondedAt ? (
             <p className="text-gray-700">Answered {formatDateTime(job.respondedAt)}</p>
           ) : job.confirmStatus === "sent" ? (
@@ -222,6 +247,32 @@ export default function JobDetails({
           ) : job.confirmStatus === "no_response" ? (
             <p className="text-amber-900">No answer from the cleaner yet.</p>
           ) : null}
+        </div>
+      )}
+
+      {/* The cleaner can't make it but suggested another time. */}
+      {!cancelled && suggestion && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 space-y-3" data-suggestion>
+          <p className="flex items-start gap-2">
+            <CalendarClock size={16} className="shrink-0 mt-0.5" />
+            <span>
+              <strong>{suggestion.cleanerName || "Your cleaner"}</strong> suggested <strong>{shortWhen(suggestion.date, suggestion.time)}</strong>{" "}
+              instead. Accept it and the clean moves there, confirmed.
+            </span>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => onAcceptSuggestion(job)} className={`${smallButton} min-h-10 px-4 bg-gray-900 text-white hover:bg-gray-800`}>
+              <Check size={13} /> Accept
+            </button>
+            {backup && (
+              <button onClick={() => onSendTo(job, backup.id)} disabled={!hostReady} className={outline}>
+                <UserPlus size={13} /> Send to backup cleaner ({backup.name})
+              </button>
+            )}
+            <button onClick={() => onIgnoreSuggestion(job)} className={outline}>
+              Ignore
+            </button>
+          </div>
         </div>
       )}
 
@@ -236,7 +287,7 @@ export default function JobDetails({
 
       {!cancelled && (
         <div className="flex flex-wrap items-center gap-2">
-          {needsBackup && backup && (
+          {needsBackup && backup && !suggestion && (
             <button
               onClick={() => onSendTo(job, backup.id)}
               disabled={!hostReady || sending?.status === "sending"}
@@ -276,6 +327,15 @@ export default function JobDetails({
               </span>
             )}
           </button>
+          {cleaner && !done && job.confirmStatus !== "confirmed" && (
+            <button
+              onClick={() => onMarkConfirmed(job)}
+              title={`You've agreed it with ${cleaner.name} by phone or chat`}
+              className={outline}
+            >
+              <BadgeCheck size={13} /> Mark as confirmed
+            </button>
+          )}
           <button onClick={() => onToggleDone(job)} className={outline}>
             <Check size={13} /> {done ? "Undo done" : "Mark done"}
           </button>
@@ -288,6 +348,7 @@ export default function JobDetails({
       {editing && !cancelled && (
         <JobEditor
           job={job}
+          bookings={bookings}
           property={property}
           cleaners={cleaners}
           allJobs={allJobs}
@@ -334,11 +395,13 @@ export default function JobDetails({
 
 const DURATION_OPTIONS = [60, 90, 120, 150, 180, 210, 240, 300, 360, 480];
 
-// Edits one clean: start time and duration (kept through calendar syncs),
-// cleaner and note, and the date of a clean the host added. Warns if the
-// cleaner is already booked elsewhere at that time.
+// Edits one clean: date, start time and duration (kept through calendar
+// syncs unless the booking itself changes), cleaner and note. Warns if it
+// won't finish before the next check-in or the cleaner is booked elsewhere.
+// "Already agreed with the cleaner" confirms it without asking them again.
 function JobEditor({
   job,
+  bookings,
   property,
   properties,
   cleaners,
@@ -347,6 +410,7 @@ function JobEditor({
   onClose,
 }: {
   job: CleaningJob;
+  bookings: Booking[];
   property: SchedulerProperty | undefined;
   properties: Record<string, SchedulerProperty>;
   cleaners: Record<string, Cleaner>;
@@ -360,29 +424,34 @@ function JobEditor({
   // "" = the property's default cleaner (booking cleans).
   const [cleanerId, setCleanerId] = useState(job.cleanerOverridden ? (job.cleanerId ?? "") : job.source === "manual" ? (job.cleanerId ?? "") : "");
   const [note, setNote] = useState(job.note);
+  const [agreed, setAgreed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const manual = job.source === "manual";
+  // A booking's clean can't be before its guests check out.
+  const checkout = job.bookingUid ? bookings.find((b) => b.uid === job.bookingUid)?.end : undefined;
 
   const effectiveCleaner = cleanerId || (manual ? null : (property?.defaultCleanerId ?? null));
-  // The job as it would be, for the clash check.
-  const startMs = job.startMs + (Date.parse(`${date}T${time}:00Z`) - Date.parse(`${job.date}T${job.time}:00Z`));
-  const preview = { ...job, date, time, startMs, endMs: startMs + duration * 60_000 };
-  const clashes = effectiveCleaner ? conflictsFor(preview, effectiveCleaner, allJobs) : [];
-  const fits = !job.mustBeDoneBy || preview.endMs <= Date.parse(job.mustBeDoneBy) || date !== job.date;
+  // The clean as it would be, for the warnings.
+  const moved = property ? previewMove(job, property, bookings, date, time, duration) : job;
+  const check = moveWarnings({ job, moved, cleanerId: effectiveCleaner, allJobs, properties, cleaners, bookings });
+  const cleanerName = effectiveCleaner ? cleaners[effectiveCleaner]?.name : undefined;
+  const declined = job.confirmStatus === "declined";
 
   const save = async () => {
+    if (check.blocked) return setError(check.blocked);
     setSaving(true);
     setError(null);
     try {
       const patch: JobPatch = {};
-      if (manual && date !== job.date) patch.date = date;
+      if (date !== job.date) patch.date = date;
       if (time !== job.time) patch.time = time === property?.checkoutTime && !manual ? null : time;
       if (duration !== job.durationMinutes) patch.durationMinutes = duration === property?.cleanDurationMinutes ? null : duration;
       const newCleaner = cleanerId || null;
       const oldCleaner = job.cleanerOverridden || manual ? job.cleanerId : null;
       if (newCleaner !== oldCleaner) patch.cleanerId = newCleaner;
       if (note.trim() !== job.note) patch.note = note.trim();
+      if (agreed) patch.agreed = true;
       if (Object.keys(patch).length === 0) return onClose();
       await onSave(patch);
     } catch (err) {
@@ -394,12 +463,10 @@ function JobEditor({
 
   return (
     <div className="rounded-xl bg-gold-600/40 border border-pink-200 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-      {manual && (
-        <label className="block">
-          <span className="block text-gray-600 mb-1">Date</span>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
-        </label>
-      )}
+      <label className="block">
+        <span className="block text-gray-600 mb-1">Date</span>
+        <input type="date" value={date} min={checkout} onChange={(e) => e.target.value && setDate(e.target.value)} className={inputClass} />
+      </label>
       <label className="block">
         <span className="block text-gray-600 mb-1">Start time</span>
         <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={inputClass} />
@@ -435,21 +502,27 @@ function JobEditor({
         <span className="block text-gray-600 mb-1">Note for the cleaner (optional)</span>
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className={inputClass} />
       </label>
-      {clashes.length > 0 && effectiveCleaner && (
-        <p className="sm:col-span-2 flex items-start gap-1.5 text-amber-900">
-          <AlertTriangle size={13} className="shrink-0 mt-px" />
-          {cleaners[effectiveCleaner]?.name} is already booked at{" "}
-          {clashes.map((c) => `${properties[c.propertyId]?.name ?? "another property"} ${whenRange(c)}`).join("; ")}.
+      {(check.blocked ? [check.blocked] : check.warnings).map((w) => (
+        <p key={w} className={`sm:col-span-2 flex items-start gap-1.5 ${check.blocked ? "text-red-700" : "text-amber-900"}`}>
+          <AlertTriangle size={13} className="shrink-0 mt-px" /> {w}
         </p>
+      ))}
+      {effectiveCleaner && (
+        <label className="sm:col-span-2 flex items-start gap-2.5 cursor-pointer text-gray-800">
+          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 w-4 h-4 shrink-0 accent-gray-900" />
+          <span>
+            <span className="font-semibold">Already agreed with {cleanerName ?? "the cleaner"}</span>
+            <span className="block text-gray-600">
+              It&apos;s marked confirmed straight away, with nothing for them to press. If you changed the date, time or cleaner, they&apos;re emailed the booking.
+            </span>
+          </span>
+        </label>
       )}
-      {!fits && (
-        <p className="sm:col-span-2 flex items-start gap-1.5 text-red-700">
-          <AlertTriangle size={13} className="shrink-0 mt-px" /> This won&apos;t finish before the next check-in ({formatDateTime(job.mustBeDoneBy!)}).
-        </p>
-      )}
-      {job.sentAt && job.confirmStatus !== "declined" && (
+      {!agreed && (job.sentAt || declined) && (
         <p className="sm:col-span-2 text-gray-600">
-          This clean was sent. A new time goes to the cleaner to confirm again; a new cleaner gets the job, and the old one is told.
+          {declined
+            ? `${cleaners[job.sentCleanerId ?? ""]?.name ?? "The cleaner"} said they can't make it. A new date, time or cleaner goes to the cleaner to confirm.`
+            : "This clean was sent. A new date or time goes to the cleaner to confirm again; a new cleaner gets the job, and the old one is told."}
         </p>
       )}
       {error && <p className="sm:col-span-2 text-red-700">{error}</p>}

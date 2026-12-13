@@ -185,6 +185,15 @@ export async function dismissNotices(userId: string, propertyId: string, kind: s
   );
 }
 
+// Dismisses one clean's open notices of a kind (e.g. a cleaner's suggested
+// time once the host has dealt with it, or the clean has changed).
+export async function dismissJobNotices(userId: string, jobId: string, kind: string): Promise<void> {
+  await supabaseRest(
+    `cleaning_notices?user_id=eq.${userId}&job_id=eq.${jobId}&kind=eq.${encodeURIComponent(kind)}&dismissed_at=is.null`,
+    { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ dismissed_at: new Date().toISOString() }) }
+  );
+}
+
 // One calendar sync, in the 30-day log (supabase/sync_health.sql).
 export async function logSync(
   userId: string,

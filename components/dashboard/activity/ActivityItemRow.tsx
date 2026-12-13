@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Bell,
   CalendarCheck,
+  CalendarClock,
   CalendarX,
   CheckCircle2,
   CreditCard,
@@ -22,6 +23,7 @@ import type { ActivityItem } from "@/lib/activity/client";
 function iconFor(type: string): { Icon: LucideIcon; tone: string } {
   if (type === "cleaning.declined" || type === "cleaning.no_response" || type === "cleaning.alert") return { Icon: AlertTriangle, tone: "text-red-700" };
   if (type === "cleaning.cancelled") return { Icon: CalendarX, tone: "text-gray-700" };
+  if (type === "cleaning.suggested") return { Icon: CalendarClock, tone: "text-amber-700" };
   if (type === "cleaning.confirmed") return { Icon: CheckCircle2, tone: "text-green-700" };
   if (type === "cleaning.sent") return { Icon: Send, tone: "text-gray-700" };
   if (type === "cleaning.undeliverable") return { Icon: MailWarning, tone: "text-red-700" };

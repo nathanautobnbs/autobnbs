@@ -206,4 +206,17 @@ export type CleaningData = {
   manualJobs: ManualJob[]; // the manual cleans, for the edit form
   statuses: Record<string, JobStatus>; // by job id
   notices: CleaningNotice[];
+  // Times cleaners suggested when they couldn't make a clean, by job id,
+  // until the host accepts or ignores them (lib/cleaning/suggestion.ts).
+  suggestions: Record<string, CleanerSuggestion>;
+};
+
+export type CleanerSuggestion = {
+  noticeId: number; // the cleaning_notices row; dismissing it ignores the suggestion
+  jobKey: string;
+  date: ISODate;
+  time: string; // "HH:MM"
+  note: string; // the cleaner's reason or note
+  cleanerName: string;
+  createdAt: string;
 };

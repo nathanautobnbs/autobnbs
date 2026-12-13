@@ -6,7 +6,8 @@ import { deletePropertyMedia } from "@/lib/properties/media";
 import { JOB_COLUMNS, manualJobId, manualJobsOf, toCleaningJob, type JobRow } from "./jobs";
 import { PROPERTY_COLUMNS, PROPERTY_COLUMNS_BASIC, toProperty, type PropertyRow } from "./propertyRow";
 import type { CleaningRepository } from "./repository";
-import type { Booking, Cleaner, CleaningNotice, HostDetails, JobStatus, SchedulerProperty } from "./types";
+import type { Booking, Cleaner, CleanerSuggestion, CleaningNotice, HostDetails, JobStatus, SchedulerProperty } from "./types";
+import { SUGGESTION_KIND, parseSuggestion } from "./suggestion";
 import { addDays, todayISO } from "./dates";
 
 // The Cleaning Scheduler's data in the signed-in host's Supabase tables
@@ -83,6 +84,30 @@ async function loadNotices(userId: string): Promise<CleaningNotice[]> {
   }));
 }
 
+// Times cleaners suggested that the host hasn't accepted or ignored yet,
+// by job id (the newest per job).
+async function loadSuggestions(userId: string): Promise<Record<string, CleanerSuggestion>> {
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const result = await browserSupabase()
+    .from("cleaning_notices")
+    .select("id,message,created_at,job:cleaning_jobs(job_key)")
+    .eq("user_id", userId)
+    .eq("kind", SUGGESTION_KIND)
+    .is("dismissed_at", null)
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (result.error) return {};
+  const out: Record<string, CleanerSuggestion> = {};
+  for (const n of (result.data ?? []) as unknown as { id: number; message: string; created_at: string; job: { job_key: string } | null }[]) {
+    const s = parseSuggestion(n.message);
+    const jobKey = n.job?.job_key;
+    if (!s || !jobKey || out[jobKey]) continue;
+    out[jobKey] = { noticeId: n.id, jobKey, ...s, createdAt: n.created_at };
+  }
+  return out;
+}
+
 // A host action on a clean (create, update, cancel, send).
 export async function cleaningJobAction(body: Record<string, unknown>): Promise<{ jobId?: string; sentAt?: string }> {
   const res = await fetch("/api/cleaning/jobs", {
@@ -143,7 +168,7 @@ export const supabaseCleaningRepository: CleaningRepository = {
     const userId = await currentUserId();
     const db = browserSupabase();
 
-    const [host, properties, cleaners, bookings, rows, notices, history] = await Promise.all([
+    const [host, properties, cleaners, bookings, rows, notices, history, suggestions] = await Promise.all([
       db
         .from("host_details")
         .select("name,email,phone")
@@ -170,6 +195,7 @@ export const supabaseCleaningRepository: CleaningRepository = {
       selectJobs(userId),
       loadNotices(userId),
       loadBookingHistory(userId),
+      loadSuggestions(userId),
     ]);
 
     const byProperty: Record<string, Booking[]> = {};
@@ -198,6 +224,7 @@ export const supabaseCleaningRepository: CleaningRepository = {
       manualJobs: manualJobsOf(jobs),
       statuses: statusesOf(rows),
       notices,
+      suggestions,
     };
   },
 

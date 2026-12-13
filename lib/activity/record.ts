@@ -13,6 +13,7 @@ export type ActivityType =
   | "cleaning.sent"
   | "cleaning.confirmed"
   | "cleaning.declined"
+  | "cleaning.suggested"
   | "cleaning.no_response"
   | "cleaning.alert"
   | "cleaning.undeliverable"

@@ -8,6 +8,8 @@ export type AttentionItem = {
   tone: "danger" | "warning" | "info";
   message: string;
   action?: { label: string; run: () => void };
+  // More choices after the main one, in plain outline buttons.
+  more?: { label: string; run: () => void }[];
   onDismiss?: () => void;
 };
 
@@ -57,6 +59,16 @@ export default function AttentionBar({ items }: { items: AttentionItem[] }) {
                 {item.action.label}
               </button>
             )}
+            {item.more?.map((m) => (
+              <button
+                key={m.label}
+                type="button"
+                onClick={m.run}
+                className="shrink-0 font-display font-semibold text-xs px-3.5 min-h-9 rounded-full bg-white border border-gray-300 text-gray-900 hover:bg-gray-50"
+              >
+                {m.label}
+              </button>
+            ))}
             {item.onDismiss && (
               <button type="button" onClick={item.onDismiss} className="-m-2 p-2 shrink-0 opacity-70 hover:opacity-100" aria-label="Dismiss">
                 <X size={16} />

@@ -93,6 +93,8 @@ export default async function RespondPage({ searchParams }: { searchParams: { t?
                 : formatDate(result.payload.date)
             }
             hostName={result.payload.hostName}
+            cleanDate={result.payload.date}
+            cleanTime={result.payload.time}
           />
         )}
       </div>
