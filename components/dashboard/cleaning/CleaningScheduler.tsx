@@ -7,7 +7,9 @@ import { cleaningJobAction, dismissCleaningNotice } from "@/lib/cleaning/supabas
 import { cleanerConflicts, cleaningAlerts, overlappingStays, type CleaningAlert } from "@/lib/cleaning/jobs";
 import { saveProperty as savePropertyRow, syncPropertyCalendar } from "@/lib/cleaning/properties";
 import { addDays, formatDate, todayISO, weekdayMondayFirst } from "@/lib/cleaning/dates";
-import type { Cleaner, CleaningData, CleaningJob, ManualJob, SchedulerProperty } from "@/lib/cleaning/types";
+import type { Booking, Cleaner, CleaningData, CleaningJob, ManualJob, SchedulerProperty } from "@/lib/cleaning/types";
+import CalendarView from "./CalendarView";
+import StayDetails from "./StayDetails";
 import JobDetails, { type JobPatch, type SendState } from "./JobDetails";
 import { CleaningSettings, type SyncState } from "./PropertySettings";
 import { Legend, PropertyWeek } from "./WeekBoard";
@@ -31,7 +33,11 @@ type Panel =
   | { kind: "job"; jobId: string; edit?: boolean }
   | { kind: "add"; propertyId: string; date: string }
   | { kind: "settings"; propertyId: string }
-  | { kind: "cleaners" };
+  | { kind: "cleaners" }
+  | { kind: "stay"; propertyId: string; stay: Booking };
+
+// The scheduler's two tabs: the week of cleans, or the calendar of stays.
+export type SchedulerView = "schedule" | "calendar";
 
 const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const short = (iso: string) => `${Number(iso.slice(8))} ${MONTH[Number(iso.slice(5, 7)) - 1]}`;
@@ -39,7 +45,15 @@ const short = (iso: string) => `${Number(iso.slice(8))} ${MONTH[Number(iso.slice
 // Whether the scheduler has been opened since the dashboard loaded.
 let openedBefore = false;
 
-export default function CleaningScheduler({ keepProperty }: { keepProperty?: React.MutableRefObject<boolean> }) {
+export default function CleaningScheduler({
+  keepProperty,
+  view = "schedule",
+  onView,
+}: {
+  keepProperty?: React.MutableRefObject<boolean>;
+  view?: SchedulerView;
+  onView?: (view: SchedulerView) => void;
+}) {
   const [data, setData] = useState<CleaningData | null>(null);
   const [sync, setSync] = useState<Record<string, SyncState>>({});
   const [send, setSend] = useState<Record<string, SendState>>({});
@@ -380,13 +394,33 @@ export default function CleaningScheduler({ keepProperty }: { keepProperty?: Rea
     <div className="space-y-5">
       {/* Header: title, week, actions */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div>
-          <h2 className={sectionHeading}>Cleaning</h2>
-          <p className="text-sm text-gray-500 mt-0.5">
-            {short(week[0])} – {short(week[6])} {week[6].slice(0, 4)}
-          </p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div>
+            <h2 className={sectionHeading}>{view === "calendar" ? "Calendar" : "Cleaning"}</h2>
+            {view === "schedule" && (
+              <p className="text-sm text-gray-500 mt-0.5">
+                {short(week[0])} – {short(week[6])} {week[6].slice(0, 4)}
+              </p>
+            )}
+          </div>
+          <div role="tablist" aria-label="Cleaning Scheduler" className="inline-flex rounded-full bg-gray-100 p-1">
+            {(["schedule", "calendar"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => onView?.(v)}
+                className={`min-h-9 px-4 rounded-full text-sm font-display font-semibold ${view === v ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"}`}
+              >
+                {v === "schedule" ? "Schedule" : "Calendar"}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {view === "schedule" && (
+          <>
           <div className="flex items-center rounded-full border border-gray-200 bg-white">
             <button type="button" onClick={() => setWeekOffset((w) => w - 1)} className={navButton} aria-label="Previous week">
               <ChevronLeft size={18} />
@@ -406,6 +440,8 @@ export default function CleaningScheduler({ keepProperty }: { keepProperty?: Rea
           >
             Today
           </button>
+          </>
+          )}
           <button
             type="button"
             onClick={() => linked.forEach((p) => syncProperty(p))}
@@ -466,6 +502,16 @@ export default function CleaningScheduler({ keepProperty }: { keepProperty?: Rea
         <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-sm text-gray-500">
           No properties yet. Add one on the Properties page, with its Airbnb iCal link, to start scheduling cleans.
         </div>
+      ) : view === "calendar" ? (
+        <CalendarView
+          properties={shownProperties}
+          stays={data.stays}
+          jobs={jobs}
+          cleaners={lookups.cleaners}
+          today={today}
+          onOpenJob={(job) => setPanel({ kind: "job", jobId: job.id })}
+          onOpenStay={(property, stay) => setPanel({ kind: "stay", propertyId: property.id, stay })}
+        />
       ) : (
         <div className="space-y-4">
           {shownProperties.map((p) => (
@@ -490,7 +536,7 @@ export default function CleaningScheduler({ keepProperty }: { keepProperty?: Rea
         </div>
       )}
 
-      <Legend />
+      {view === "schedule" && <Legend />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <UsageBadge usage={emailUsage.usage} />
         {notConfigured && <p className="text-xs text-gray-400">Cleaner responses aren&apos;t connected yet (Supabase keys missing).</p>}
@@ -521,6 +567,19 @@ export default function CleaningScheduler({ keepProperty }: { keepProperty?: Rea
             onSendTo={(job, cleanerId) => requestSend(job, cleanerId)}
             onCancel={cancelJob}
             onUpdate={updateJob}
+          />
+        </SidePanel>
+      )}
+
+      {panel?.kind === "stay" && lookups.properties[panel.propertyId] && (
+        <SidePanel title={lookups.properties[panel.propertyId].name} subtitle={panel.stay.kind === "blocked" ? "Blocked dates" : "Guest stay"} onClose={() => setPanel(null)}>
+          <StayDetails
+            stay={panel.stay}
+            property={lookups.properties[panel.propertyId]}
+            today={today}
+            clean={jobs.find((j) => j.propertyId === panel.propertyId && j.status !== "cancelled" && (j.bookingUid === panel.stay.uid || (panel.stay.kind === "reserved" && j.source === "ical" && j.date === panel.stay.end)))}
+            cleaners={lookups.cleaners}
+            onOpenClean={(job) => setPanel({ kind: "job", jobId: job.id })}
           />
         </SidePanel>
       )}

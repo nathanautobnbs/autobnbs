@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   House,
   CalendarCheck,
+  CalendarDays,
   Sparkles,
   Image as ImageIcon,
   Route,
@@ -64,6 +65,7 @@ type SectionId =
   | "activity"
   | "properties"
   | "cleaning"
+  | "calendar"
   | "listing"
   | "images"
   | "walkthrough"
@@ -84,6 +86,8 @@ const sections: { id: SectionId; label: string; icon: LucideIcon; blurb: string;
   { id: "activity", label: "Activity", icon: Bell, blurb: "Everything that's happened across your properties, newest first.", hidden: true },
   { id: "properties", label: "Properties", icon: House, blurb: "Your properties, shared by every tool. Add, edit or remove them here." },
   { id: "cleaning", label: "Cleaning Scheduler", icon: CalendarCheck, blurb: "Auto-schedule cleaners around every check-out." },
+  // The Cleaning Scheduler's Calendar tab, with its own sidebar link.
+  { id: "calendar", label: "Calendar", icon: CalendarDays, blurb: "Every stay, blocked date and clean, by week or month." },
   { id: "listing", label: "Listing Optimiser", icon: Sparkles, blurb: "Sharpen titles, descriptions and amenities to rank higher." },
   { id: "images", label: "Image Refinery", icon: ImageIcon, blurb: "Enhance and reorder listing photos for more clicks." },
   { id: "walkthrough", label: "Walkthrough Builder", icon: Route, blurb: "Turn your listing photos into a short video tour, one gently moving clip per room." },
@@ -401,7 +405,7 @@ function DashboardContent({
               </div>
             )}
 
-            {view !== "overview" && view !== "properties" && view !== "cleaning" && view !== "reports" && <p className="text-gray-500 text-sm -mt-1 mb-6">{current.blurb}</p>}
+            {view !== "overview" && view !== "properties" && view !== "cleaning" && view !== "calendar" && view !== "reports" && <p className="text-gray-500 text-sm -mt-1 mb-6">{current.blurb}</p>}
 
             {view === "profile" && selected ? (
               <PropertyProfile
@@ -419,8 +423,12 @@ function DashboardContent({
               <ActivityPage />
             ) : active === "properties" ? (
               <PropertiesPanel onOpenProfile={openProfile} />
-            ) : active === "cleaning" ? (
-              <CleaningScheduler keepProperty={keepProperty} />
+            ) : active === "cleaning" || active === "calendar" ? (
+              <CleaningScheduler
+                keepProperty={keepProperty}
+                view={active === "calendar" ? "calendar" : "schedule"}
+                onView={(v) => setActive(v === "calendar" ? "calendar" : "cleaning")}
+              />
             ) : active === "listing" ? (
               <ListingOptimiser onAddProperty={() => setActive("properties")} />
             ) : active === "images" ? (

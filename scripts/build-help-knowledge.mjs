@@ -7,11 +7,16 @@
 //
 // It reads each page's <main> (not the header or footer) and keeps only the
 // text. Nothing about accounts or hosts is in these pages.
+//
+// /help/dashboard (the dashboard guides, lib/help/dashboardGuides.ts) is
+// split into one entry per guide, "/help/dashboard#<id>", so the chat links
+// straight to the right one.
 import { writeFileSync } from "node:fs";
 
 const BASE = process.argv[2] || "http://127.0.0.1:3000";
 export const PAGES = [
   ["/help", "Help"],
+  ["/help/dashboard", "Dashboard guides"],
   ["/faq", "FAQ"],
   ["/pricing", "Pricing"],
   ["/host-tools", "Host Tools"],
@@ -51,6 +56,17 @@ for (const [path, title] of PAGES) {
   const html = await res.text();
   const main = html.match(/<main\b[^>]*>([\s\S]*)<\/main>/i);
   if (!main) throw new Error(`${path}: no <main>`);
+  if (path === "/help/dashboard") {
+    const guides = [...main[1].matchAll(/<details\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/details>/gi)];
+    if (guides.length === 0) throw new Error(`${path}: no guides`);
+    for (const [, id, body] of guides) {
+      const guideTitle = toText((body.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i) ?? ["", id])[1]).split("\n")[0];
+      const text = toText(body);
+      out.push({ path: `${path}#${id}`, title: `Dashboard guide: ${guideTitle}`, text });
+      console.log(`${path}#${id}: ${text.length} characters`);
+    }
+    continue;
+  }
   const text = toText(main[1]);
   out.push({ path, title, text });
   console.log(`${path}: ${text.length} characters`);

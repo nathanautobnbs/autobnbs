@@ -1,0 +1,298 @@
+// Step-by-step guides to the Host Tools dashboard, shown on /help/dashboard
+// and read by the help chat (scripts/build-help-knowledge.mjs). Written from
+// the dashboard's own labels: when a button or heading is renamed, update
+// the guide here and run `npm run help:knowledge`.
+
+export type Guide = {
+  id: string; // the anchor on /help/dashboard
+  title: string;
+  where: string; // how to open it
+  intro: string;
+  sections: { heading?: string; steps: string[] }[];
+};
+
+export const DASHBOARD_GUIDES: Guide[] = [
+  {
+    id: "overview",
+    title: "Overview",
+    where: "Sidebar > Overview (the first page after you log in).",
+    intro: "What needs you, the week ahead and how each tool is doing.",
+    sections: [
+      {
+        steps: [
+          "New accounts see Get started: three steps (add your property, add your Airbnb calendar link, add your cleaner). Each one opens the right page.",
+          "Needs attention lists anything to act on, such as a clean with no cleaner or a cleaner who can't make it.",
+          "This week shows the next 7 days of check-outs, cleans and check-ins. Choose Cleaning Scheduler on the card to open the full schedule.",
+          "The tiles show cleans this week, Walkthrough videos left this month and your next bill.",
+          "Recent activity shows the newest bookings, cleans and tool results. Choose See all (or the bell at the top) for the full list.",
+          "The Event Finder card shows big events near your property.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "properties",
+    title: "Properties",
+    where: "Sidebar > Properties.",
+    intro: "Your properties, shared by every tool. Add one once and every tool uses it.",
+    sections: [
+      {
+        heading: "Add a property",
+        steps: [
+          "Choose Add property.",
+          "Enter the Property name, Property type, Street address and Suburb or town.",
+          "Paste the Airbnb iCal link (see Help > Where do I find my Airbnb iCal link?). This is what turns each check-out into a clean.",
+          "Optionally add Notes for cleaner, such as a lockbox code. They're included in every job email to the cleaner.",
+          "Save. Your plan covers a set number of properties: to add more, raise the number under Billing.",
+        ],
+      },
+      {
+        heading: "A property's page",
+        steps: [
+          "Choose a property in the list (or pick it in the property switcher at the top) to open its page.",
+          "It has Details, Cleaning (default cleaner and upcoming cleans), Income estimate (your Average nightly rate, used by Reports), House info, Photos, Walkthrough videos, Latest optimised listing and Busy dates nearby.",
+          "Tools for this property opens any tool already set to that property.",
+          "To remove it, use Danger zone > Delete property. This also deletes its synced bookings and cleans. Then lower the number of properties under Billing.",
+        ],
+      },
+      {
+        heading: "The property switcher",
+        steps: [
+          "The box at the top of every page (All properties, or one property's name) chooses which property the tools show. Pick All properties to see everything.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "cleaning",
+    title: "Cleaning Scheduler",
+    where: "Sidebar > Cleaning Scheduler (the Schedule tab).",
+    intro:
+      "Every Airbnb check-out becomes a clean automatically, from the property's iCal link. The calendar syncs every hour, and when you open the scheduler.",
+    sections: [
+      {
+        heading: "The week",
+        steps: [
+          "Each property shows its cleaner, its calendar sync and a column per day with its cleans, check-outs and check-ins.",
+          "Use the arrows (or Today) to move between weeks. Sync all checks every calendar now; the arrow icon next to a property syncs just that one.",
+          "Each clean is coloured by status: green Confirmed; amber Waiting, Not sent or No response; red No cleaner, Can't make it or Won't finish in time; grey Done or Cancelled.",
+          "Needs your attention at the top lists what to act on, with a button such as Send now, Assign a cleaner or Send to backup.",
+        ],
+      },
+      {
+        heading: "Set up cleaners",
+        steps: [
+          "Choose Cleaners, then Add cleaner: their Name, Email and Phone.",
+          "Under Your details in the same panel, add your name, email and phone. They're shown to cleaners in job emails, and needed before anything can be sent.",
+          "Set each property's default cleaner on the property's page (Cleaning), or in Settings on the property in the scheduler.",
+        ],
+      },
+      {
+        heading: "A clean",
+        steps: [
+          "Choose a clean to open it.",
+          "Send to cleaner emails the job. The cleaner confirms or says they can't make it with one tap, and the status updates.",
+          "Message opens a chat with the cleaner about this clean. Their replies show here (a red dot means unread).",
+          "Edit changes the date, start time, how long, cleaner or note. If it was already sent, the cleaner is asked to confirm again.",
+          "Mark done when it's finished, or Cancel this clean.",
+        ],
+      },
+      {
+        heading: "Add a clean by hand",
+        steps: [
+          "Choose Add clean (or the + in a day).",
+          "Pick the Property, Date, Time and Cleaner, and add a note if you like (e.g. Deep clean, including oven and windows).",
+          "Choose Send to cleaner, or Save without sending.",
+        ],
+      },
+      {
+        heading: "Cleaning settings for a property",
+        steps: [
+          "Choose Settings on the property.",
+          "Set the standard checkout time (when cleans start), the standard check-in time (when they must be done by), how long a clean takes and an optional backup cleaner.",
+          "New cleans from Airbnb bookings: Manual (you review and send each one) or Automatic (each new clean is emailed to the default cleaner straight away).",
+          "Choose how long the cleaner has to confirm before they're reminded.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "calendar",
+    title: "Calendar (stays and cleans)",
+    where: "Sidebar > Calendar, or the Calendar tab at the top of the Cleaning Scheduler.",
+    intro:
+      "A calendar of every stay from your Airbnb calendar, the dates you've blocked, and each clean, by month or week. Use it to see your upcoming stays at a glance.",
+    sections: [
+      {
+        steps: [
+          "Open Calendar in the sidebar (or the Calendar tab in the Cleaning Scheduler).",
+          "Month is shown first. Choose Week for a closer look, and the arrows (or Today) to move between months or weeks.",
+          "Each property is a row. Each guest stay is a blue bar from check-in to checkout, showing the number of nights. Past stays this month still show.",
+          "Dates you've blocked on Airbnb show as grey striped bars marked Blocked.",
+          "Each clean shows on its checkout day, coloured by the cleaner's status: green confirmed, amber waiting, red no cleaner (or can't make it), grey done.",
+          "Tap a stay to see its check-in and checkout dates and times, the number of nights, and the clean after it.",
+          "Tap a clean to open the usual clean panel, where you can send it, message the cleaner or edit it.",
+          "To see one property, pick it in the property switcher at the top.",
+          "On a phone, the calendar is a list by day: check-ins, checkouts, blocked dates and cleans.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "listing",
+    title: "Listing Optimiser",
+    where: "Sidebar > Listing Optimiser.",
+    intro: "Rewrites your Airbnb title, description and amenities to rank higher, from the details you give it.",
+    sections: [
+      {
+        steps: [
+          "Pick the property in the property switcher.",
+          "Under Your current listing, paste at least your Title or Description, and fill in Property type, Location, Who it suits and Amenities (Add more). Choose a Tone: Any, Warm, Luxury or Practical.",
+          "Choose Optimise listing.",
+          "Your new listing is laid out like Airbnb's listing editor: copy each field into the matching box, or use Copy all. Fill in anything highlighted in [square brackets] first.",
+          "Alternatives shows other versions of a section: choose Use this to swap one in. You can regenerate a single section too (it counts as a fifth of an optimisation).",
+          "It also shows Top selling points, Amenities to tick in Airbnb, Search phrases worked in and Why we changed it.",
+          "Listing history keeps your last 20 optimisations for the property. Choose Open to see one again.",
+          "To put it on Airbnb, see Help > How do I update my Airbnb listing with the Listing Optimiser's results?",
+          "Your plan includes 50 optimisations a month.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "images",
+    title: "Image Refinery",
+    where: "Sidebar > Image Refinery.",
+    intro: "Enhance your listing photos and get advice on the best cover photo and order. Photos are saved to the property.",
+    sections: [
+      {
+        steps: [
+          "Pick the property in the property switcher, then choose Add photos.",
+          "The first time, read Before you enhance photos and tick the box: edited photos must still match the real space, as Airbnb requires.",
+          "Auto enhance is free and doesn't use AI. AI enhance (one photo) or AI enhance all uses your monthly AI enhances (100 a month). Turn on Tidy up on a photo first to also remove loose, movable clutter (it takes about 2 minutes a photo).",
+          "Use Before and the version picker to compare. Full size opens a photo larger.",
+          "Photo advice suggests the Best cover photo and a Recommended order. Make cover sets the cover photo.",
+          "Clear all deletes every saved photo for the property and their enhanced versions.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "walkthrough",
+    title: "Walkthrough Builder",
+    where: "Sidebar > Walkthrough Builder.",
+    intro: "Turns your listing photos into a short video tour, one gently moving clip per room.",
+    sections: [
+      {
+        steps: [
+          "Pick the property in the property switcher.",
+          "Add your photos: one per room, in landscape, with the lights on and no people in them. Put the entrance first and outside last.",
+          "Drag the photos (or use the arrows) to set the order the video plays them in.",
+          "Choose Generate walkthrough. It takes about 3 to 8 minutes, and we email you when it's ready.",
+          "A photo with a person in it is marked Person detected: remove it and try again.",
+          "When it's done, choose Download. Regenerate makes a new version (uses 1 video).",
+          "Saved walkthroughs lists every video made for the property, newest first. You can delete one.",
+          "Your plan includes 3 videos a month.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "events",
+    title: "Event Finder",
+    where: "Sidebar > Event Finder.",
+    intro: "Local events that drive demand near your properties, so you can plan pricing and availability.",
+    sections: [
+      {
+        steps: [
+          "Pick a property in the property switcher to search around it, or type an address, suburb or town under Near.",
+          "Set the Radius and Dates.",
+          "Events lists what's on; Busy dates shows the calendar with High demand days highlighted.",
+          "Filter by Category and Est. size (estimated size).",
+          "The first search for an area can take up to 15 seconds.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "reports",
+    title: "Reports",
+    where: "Sidebar > Reports.",
+    intro: "How your properties are doing, month by month.",
+    sections: [
+      {
+        steps: [
+          "This month so far shows live numbers; Monthly reports below keeps each finished month (saved on the 1st, and emailed if you have Monthly report on in Email settings).",
+          "Bookings: Nights booked, Occupancy, Stays and Average stay.",
+          "Income: an estimate from your Average nightly rate. Choose Set a nightly rate to add it on the property's page.",
+          "Cleaning: Cleans completed, Cleaner confirm rate, Average time to confirm and Problems caught.",
+          "Listing and marketing: Photos enhanced, Videos made and Listing optimisations. Time saved estimates the hours the tools saved you (How it's worked out explains it).",
+          "Pick a property in the switcher to see just that one.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "newsletter",
+    title: "Newsletter",
+    where: "Sidebar > Newsletter.",
+    intro: "Hosting tips, platform changes and what's new in Host Tools, newest first.",
+    sections: [
+      {
+        steps: [
+          "Open Newsletter to read the issues. A red dot in the sidebar means a new one.",
+          "Choose Email settings to choose whether you're emailed when a new issue is published.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "billing",
+    title: "Billing",
+    where: "Sidebar > Billing.",
+    intro: "Your Host Tools plan, usage and payment details.",
+    sections: [
+      {
+        steps: [
+          "Payment and subscription shows your status, number of properties and monthly total.",
+          "Usage this month shows what's left of each monthly limit.",
+          "Change number of properties: set the new number and choose Update plan. Adding one is charged straight away; removing one lowers the price from your next billing date.",
+          "Update your card changes the card you pay with.",
+          "Cancel subscription opens Stripe's secure portal to confirm. You keep access until the end of the month you've paid for.",
+          "If your subscription has ended, choose Resubscribe.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "account",
+    title: "Account",
+    where: "Your initial (top right) > Account, or Account at the bottom of the sidebar.",
+    intro: "Your details, email, password, two-step verification, email settings, and deleting your account.",
+    sections: [
+      {
+        steps: [
+          "Your details: your Name and Phone (also shown to cleaners in job emails). Save changes.",
+          "Email: Change email sends a confirmation link to the new address.",
+          "Password: enter your Current password, the New password (at least 10 characters) and confirm it, then Change password.",
+          "Two-step verification: Set up two-step verification adds a code from an authenticator app each time you log in.",
+          "Delete my account is at the bottom. Cancel your subscription in Billing first.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "email-settings",
+    title: "Email settings",
+    where: "Account > Email settings (also linked from Newsletter).",
+    intro: "Choose which emails you get. Changes save straight away.",
+    sections: [
+      {
+        steps: [
+          "You can turn these off: Cleaner confirmed, Routine cleaning schedule updates, Walkthrough video ready, Monthly report, Newsletter, and Welcome and tips.",
+          "Always sent: payments and billing, security, your account, a cleaner who declined or didn't respond, cancellations, urgent (no cleaner booked), undeliverable emails, and messages that need you.",
+        ],
+      },
+    ],
+  },
+];

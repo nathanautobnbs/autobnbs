@@ -193,6 +193,12 @@ export default async function HelpPage() {
             </span>
             <h1 className="font-display font-extrabold text-4xl sm:text-5xl text-gray-900 mb-5 tracking-tight">Help</h1>
             <p className="text-gray-600 text-lg leading-relaxed">Quick answers to the questions hosts ask most.</p>
+            <p className="mt-4 text-sm text-gray-700">
+              Looking for how to use a part of your dashboard?{" "}
+              <Link href="/help/dashboard" className="font-semibold text-gray-900 underline underline-offset-4">
+                See the step-by-step dashboard guides
+              </Link>
+            </p>
           </AnimatedSection>
         </div>
       </div>
