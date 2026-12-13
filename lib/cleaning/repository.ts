@@ -82,6 +82,7 @@ export const localStorageRepository: CleaningRepository = {
       properties: read<SchedulerProperty[]>(KEYS.properties, []).map((p) => ({ ...DEFAULT_PROPERTY_SETTINGS, ...p, address: p.address ?? "", notes: p.notes ?? "", area: p.area ?? "", propertyType: p.propertyType ?? "" })),
       cleaners: read<Cleaner[]>(KEYS.cleaners, []),
       bookings: read<Record<string, Booking[]>>(KEYS.bookings, {}),
+      stays: read<Record<string, Booking[]>>(KEYS.bookings, {}),
       // Cleans are stored server-side now; this browser data is only read
       // to import its manual cleans and bookings.
       jobs: [],

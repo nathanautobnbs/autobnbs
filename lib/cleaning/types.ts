@@ -70,7 +70,7 @@ export type Booking = {
   kind: "reserved" | "blocked";
 };
 
-// A guest booking tagged with its property, for the calendar's stay bars.
+// A guest booking tagged with its property.
 export type Stay = Booking & { propertyId: string };
 
 export type JobStatus = {
@@ -198,6 +198,10 @@ export type CleaningData = {
   properties: SchedulerProperty[];
   cleaners: Cleaner[];
   bookings: Record<string, Booking[]>; // by property id
+  // For the calendar, by property id: the live calendar plus past stays
+  // from booking_history (Airbnb drops stays from the feed once they're
+  // over). Cancelled bookings are left out.
+  stays: Record<string, Booking[]>;
   jobs: CleaningJob[]; // every clean, including cancelled ones
   manualJobs: ManualJob[]; // the manual cleans, for the edit form
   statuses: Record<string, JobStatus>; // by job id

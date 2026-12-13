@@ -7,6 +7,7 @@ import { JOB_COLUMNS, manualJobId, manualJobsOf, toCleaningJob, type JobRow } fr
 import { PROPERTY_COLUMNS, PROPERTY_COLUMNS_BASIC, toProperty, type PropertyRow } from "./propertyRow";
 import type { CleaningRepository } from "./repository";
 import type { Booking, Cleaner, CleaningNotice, HostDetails, JobStatus, SchedulerProperty } from "./types";
+import { addDays, todayISO } from "./dates";
 
 // The Cleaning Scheduler's data in the signed-in host's Supabase tables
 // (supabase/accounts.sql and cleaning_reliability.sql). RLS limits every
@@ -112,12 +113,37 @@ export async function loadPropertyList(): Promise<SchedulerProperty[]> {
   return selectProperties(await currentUserId());
 }
 
+// Past stays for the calendar (booking_history, cancelled ones left out),
+// from about a year back. Empty if booking_history.sql hasn't been run, so
+// the calendar still shows the live bookings.
+async function loadBookingHistory(userId: string): Promise<BookingRow[]> {
+  const since = addDays(todayISO(), -400);
+  try {
+    return await selectAll<BookingRow>(
+      (from, to) =>
+        browserSupabase()
+          .from("booking_history")
+          .select("property_id,uid,start_date,end_date,kind")
+          .eq("user_id", userId)
+          .neq("status", "cancelled")
+          .gte("end_date", since)
+          .order("start_date")
+          .order("uid")
+          .range(from, to),
+        "load your past stays"
+    );
+  } catch (err) {
+    console.error("Loading booking history failed:", err);
+    return [];
+  }
+}
+
 export const supabaseCleaningRepository: CleaningRepository = {
   async load() {
     const userId = await currentUserId();
     const db = browserSupabase();
 
-    const [host, properties, cleaners, bookings, rows, notices] = await Promise.all([
+    const [host, properties, cleaners, bookings, rows, notices, history] = await Promise.all([
       db
         .from("host_details")
         .select("name,email,phone")
@@ -143,12 +169,22 @@ export const supabaseCleaningRepository: CleaningRepository = {
       ),
       selectJobs(userId),
       loadNotices(userId),
+      loadBookingHistory(userId),
     ]);
 
     const byProperty: Record<string, Booking[]> = {};
     for (const b of bookings) {
       (byProperty[b.property_id] ??= []).push({ uid: b.uid, start: b.start_date, end: b.end_date, kind: b.kind });
     }
+
+    // The calendar: the live bookings, plus past stays the feed has dropped.
+    const stays: Record<string, Booking[]> = {};
+    for (const [propertyId, list] of Object.entries(byProperty)) stays[propertyId] = [...list];
+    for (const b of history) {
+      const list = (stays[b.property_id] ??= []);
+      if (!list.some((x) => x.uid === b.uid)) list.push({ uid: b.uid, start: b.start_date, end: b.end_date, kind: b.kind });
+    }
+    for (const list of Object.values(stays)) list.sort((a, b) => a.start.localeCompare(b.start));
 
     const byId = Object.fromEntries(properties.map((p) => [p.id, p]));
     const jobs = rows.flatMap((r) => (byId[r.property_id] ? [toCleaningJob(r, byId[r.property_id])] : []));
@@ -157,6 +193,7 @@ export const supabaseCleaningRepository: CleaningRepository = {
       properties,
       cleaners: cleaners.map((c): Cleaner => ({ id: c.id, name: c.name, email: c.email, phone: c.phone })),
       bookings: byProperty,
+      stays,
       jobs,
       manualJobs: manualJobsOf(jobs),
       statuses: statusesOf(rows),

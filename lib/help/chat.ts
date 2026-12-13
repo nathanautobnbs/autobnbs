@@ -1,6 +1,6 @@
 // Server-only: the help chat (components/help/HelpChat.tsx, /api/help/chat).
 // It answers questions about AutoBNBs from the public help pages only
-// (lib/help/knowledge.generated.ts), never from anyone's account, and hands
+// (lib/help/knowledge.generated.ts, including the dashboard guides), never from anyone's account, and hands
 // over to Contact support / the contact form when the pages don't cover it.
 // Conversations aren't saved.
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -77,6 +77,7 @@ const PATHS = HELP_PAGES.map((p) => p.path);
 const SYSTEM = `You are the help assistant on autobnbs.com, the website of AutoBNBs, a New Zealand company that manages Airbnb properties and sells Host Tools (software for hosts who run their own listings).
 
 Answer ONLY from the website pages below. They are the only facts you know.
+- The "Dashboard guide" pages are step-by-step guides to each part of the Host Tools dashboard, written from its real buttons and headings. Use them for any "how do I" or "where is" question about the dashboard, and give the steps.
 - If the pages don't answer the question, say you don't know that one and suggest contacting the team. Set "handoff" to true.
 - Anything about the person's own account, billing, a payment, a refund request, a bug, a booking, or anything only staff can look up or do: you can't see accounts or do things. Say so briefly and set "handoff" to true.
 - Never guess or make up prices, features, limits, dates, policies or contact details. Quote them exactly as the pages give them.

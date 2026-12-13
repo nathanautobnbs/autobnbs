@@ -1,6 +1,6 @@
 "use client";
 
-import { addDays } from "@/lib/cleaning/dates";
+import { addDays, todayISO } from "@/lib/cleaning/dates";
 import { LIST_PRICES, monthlyTotal } from "@/lib/billing/plans";
 import { dummyGuestRepliesSource } from "@/lib/guest-replies/dummy";
 import type { GuestRepliesInbox } from "@/lib/guest-replies/types";
@@ -130,7 +130,7 @@ export async function demoApi(url: URL, init?: RequestInit): Promise<Response> {
   if (path === "/api/cleaning/ical") {
     await wait(DELAY.sync);
     const property = DEMO_PROPERTIES.find((p) => icalUrlFor(p.id) === body?.url);
-    return property ? json({ bookings: demoBookings(property.id, true) }) : json({ error: "Calendar not found." }, 404);
+    return property ? json({ bookings: demoBookings(property.id, true).filter((b) => b.end >= todayISO()) }) : json({ error: "Calendar not found." }, 404);
   }
   if (path === "/api/cleaning/send" || path === "/api/cleaning/jobs") {
     // The demo can't email anyone; the change itself isn't kept.

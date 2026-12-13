@@ -56,6 +56,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'monthly',
       priority: 0.5,
     },
+    {
+      url: 'https://www.autobnbs.com/help/dashboard',
+      lastModified: new Date(),
+      changeFrequency: 'monthly',
+      priority: 0.4,
+    },
     ...['terms', 'privacy', 'refunds'].map((page) => ({
       url: `https://www.autobnbs.com/${page}`,
       lastModified: new Date(),

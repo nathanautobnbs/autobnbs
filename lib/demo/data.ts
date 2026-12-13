@@ -46,11 +46,22 @@ const CLEANERS = [
 // 6 = Sunday), so this week always looks like a busy host's. Back-to-back
 // stays make same-day turnovers.
 const STAYS: Record<string, [number, number][]> = {
-  "demo-bach": [[-9, -5], [-2, 0], [1, 3], [3, 5], [7, 10], [14, 17], [18, 22], [25, 28], [30, 33]],
-  "demo-studio": [[-6, -3], [-1, 1], [2, 4], [5, 6], [9, 12], [14, 15], [19, 23], [26, 30]],
-  "demo-cottage": [[-8, -4], [-3, 2], [4, 9], [12, 16], [19, 21], [25, 28]],
+  "demo-bach": [[-9, -5], [-2, 0], [1, 3], [3, 5], [7, 10], [14, 17], [18, 22], [25, 28], [30, 33], [35, 39], [41, 44], [46, 50], [53, 56]],
+  "demo-studio": [[-6, -3], [-1, 1], [2, 4], [5, 6], [9, 12], [14, 15], [19, 23], [26, 30], [32, 34], [36, 40], [43, 45], [48, 51], [54, 57]],
+  "demo-cottage": [[-8, -4], [-3, 2], [4, 9], [12, 16], [19, 21], [25, 28], [31, 38], [42, 46], [50, 55]],
 };
-const BLOCKED: Record<string, [number, number][]> = { "demo-studio": [[16, 18]] };
+const BLOCKED: Record<string, [number, number][]> = {
+  "demo-studio": [[16, 18]],
+  "demo-cottage": [[-14, -11], [29, 31]],
+  "demo-bach": [[59, 63]],
+};
+// Older stays Airbnb has already dropped from the calendar feed: only in
+// booking_history (completed), so the calendar still shows them.
+const PAST_STAYS: Record<string, [number, number][]> = {
+  "demo-bach": [[-40, -36], [-34, -31], [-29, -25], [-22, -19], [-16, -12]],
+  "demo-studio": [[-38, -35], [-33, -29], [-27, -24], [-21, -18], [-15, -13], [-11, -8]],
+  "demo-cottage": [[-37, -31], [-28, -24], [-21, -17]],
+};
 
 // A booking that only arrives on the first calendar sync, so the
 // scheduler visibly picks up a new stay (and its clean).
@@ -86,6 +97,11 @@ export function demoBookings(propertyId: string, includeNew: boolean): DemoBooki
     ...stays.map(([a, b], i) => ({ uid: `${propertyId}-r${i}-${a}`, start: addDays(monday, a), end: addDays(monday, b), kind: "reserved" as const })),
     ...(BLOCKED[propertyId] ?? []).map(([a, b], i) => ({ uid: `${propertyId}-b${i}`, start: addDays(monday, a), end: addDays(monday, b), kind: "blocked" as const })),
   ].sort((x, y) => x.start.localeCompare(y.start));
+}
+
+export function demoPastStays(propertyId: string): DemoBooking[] {
+  const monday = demoMonday();
+  return (PAST_STAYS[propertyId] ?? []).map(([a, b], i) => ({ uid: `${propertyId}-p${i}-${a}`, start: addDays(monday, a), end: addDays(monday, b), kind: "reserved" as const }));
 }
 
 // The planned status of a booking clean (by its job key), if it's this week's.
@@ -237,15 +253,17 @@ export function demoTables(): Tables {
   const at = (days: number, hours = 0) => new Date(Date.now() + days * 86_400_000 + hours * 3_600_000).toISOString();
   const user_id = DEMO_USER.id;
 
+  // The live calendar, as Airbnb sends it: stays that are over have
+  // dropped off (they're in booking_history below).
   const bookings = DEMO_PROPERTIES.flatMap((p) =>
-    demoBookings(p.id, false).map((b, i) => ({ id: `${p.id}-${i}`, user_id, property_id: p.id, uid: b.uid, start_date: b.start, end_date: b.end, kind: b.kind })),
+    demoBookings(p.id, false).filter((b) => b.end >= today).map((b, i) => ({ id: `${p.id}-${i}`, user_id, property_id: p.id, uid: b.uid, start_date: b.start, end_date: b.end, kind: b.kind })),
   );
 
   const monday = demoMonday();
   // Cleans before this week are done; this week's follow THIS_WEEK (sent a
   // couple of days ago); later ones haven't been sent yet.
   const statuses = DEMO_PROPERTIES.flatMap((p) =>
-    demoBookings(p.id, false)
+    [...demoPastStays(p.id), ...demoBookings(p.id, false)]
       .filter((b) => b.kind === "reserved")
       .map((b) => b.end)
       .filter((end, i, all) => all.indexOf(end) === i)
@@ -283,6 +301,12 @@ export function demoTables(): Tables {
     })),
     cleaners: CLEANERS.map((c, i) => ({ ...c, user_id, created_at: `2026-0${i + 1}-01T00:00:00Z` })),
     bookings,
+    // Every stay the sync has seen (supabase/booking_history.sql): the live
+    // calendar plus the older ones the feed no longer has.
+    booking_history: DEMO_PROPERTIES.flatMap((p) => [
+      ...demoPastStays(p.id).map((b) => ({ user_id, property_id: p.id, uid: b.uid, kind: b.kind, start_date: b.start, end_date: b.end, status: "completed" })),
+      ...demoBookings(p.id, false).map((b) => ({ user_id, property_id: p.id, uid: b.uid, kind: b.kind, start_date: b.start, end_date: b.end, status: b.end >= today ? "listed" : "completed" })),
+    ]),
     manual_jobs: [
       { id: "demo-deep-clean", user_id, property_id: "demo-cottage", date: addDays(monday, 18), time: "10:00", cleaner_id: "demo-lucy", note: "Deep clean before summer: windows, oven and deck.", created_at: "2026-01-01T00:00:00Z" },
       { id: unassigned.id, user_id, property_id: "demo-cottage", date: unassigned.date, time: "11:00", cleaner_id: null, note: unassigned.note, created_at: "2026-01-01T00:00:00Z" },
@@ -291,7 +315,7 @@ export function demoTables(): Tables {
     // The cleans themselves (cleaning_jobs), one per checkout plus the deep clean.
     cleaning_jobs: [
       ...DEMO_PROPERTIES.flatMap((p) => {
-        const reserved = demoBookings(p.id, false).filter((b) => b.kind === "reserved");
+        const reserved = [...demoPastStays(p.id), ...demoBookings(p.id, false)].filter((b) => b.kind === "reserved");
         return reserved
           .filter((b, i, all) => all.findIndex((o) => o.end === b.end) === i)
           .map((b) => {
