@@ -4,7 +4,7 @@ import { LogIn, LogOut, Moon, Sparkles } from "lucide-react";
 import type { Booking, Cleaner, CleaningJob, SchedulerProperty } from "@/lib/cleaning/types";
 import { formatDate, formatTime } from "@/lib/cleaning/dates";
 import { TONE_CLASS, TONE_DOT, jobStatus } from "./JobDetails";
-import { nightsLabel, nightsOf } from "./CalendarView";
+import { nightsLabel, nightsOf } from "./calendarShared";
 
 // A stay (or blocked dates) tapped on the calendar: its dates and nights,
 // and the clean after it, which opens the usual clean panel.

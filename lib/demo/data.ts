@@ -44,11 +44,12 @@ const CLEANERS = [
 
 // Stays as [check-in, checkout] days from this week's Monday (0 = Monday,
 // 6 = Sunday), so this week always looks like a busy host's. Back-to-back
-// stays make same-day turnovers.
+// stays make same-day turnovers. Day 22 is busy: all three check out, so
+// the month calendar shows "+1 more".
 const STAYS: Record<string, [number, number][]> = {
   "demo-bach": [[-9, -5], [-2, 0], [1, 3], [3, 5], [7, 10], [14, 17], [18, 22], [25, 28], [30, 33], [35, 39], [41, 44], [46, 50], [53, 56]],
-  "demo-studio": [[-6, -3], [-1, 1], [2, 4], [5, 6], [9, 12], [14, 15], [19, 23], [26, 30], [32, 34], [36, 40], [43, 45], [48, 51], [54, 57]],
-  "demo-cottage": [[-8, -4], [-3, 2], [4, 9], [12, 16], [19, 21], [25, 28], [31, 38], [42, 46], [50, 55]],
+  "demo-studio": [[-6, -3], [-1, 1], [2, 4], [5, 6], [9, 12], [14, 15], [19, 22], [26, 30], [32, 34], [36, 40], [43, 45], [48, 51], [54, 57]],
+  "demo-cottage": [[-8, -4], [-3, 2], [4, 9], [12, 16], [19, 22], [25, 28], [31, 38], [42, 46], [50, 55]],
 };
 const BLOCKED: Record<string, [number, number][]> = {
   "demo-studio": [[16, 18]],
@@ -67,8 +68,8 @@ const PAST_STAYS: Record<string, [number, number][]> = {
 // scheduler visibly picks up a new stay (and its clean).
 export const NEW_BOOKING = { propertyId: "demo-bach", stay: [11, 13] as [number, number] };
 
-// This week's cleans, by property and checkout day (from Monday): every
-// status a busy host sees. Anything not listed is "not sent" (future) or
+// This week's and next week's cleans, by property and checkout day (from
+// Monday): every status a busy host sees. Anything not listed is "not sent" (future) or
 // done (before this week).
 type PlannedClean = { status: "confirmed" | "sent" | "declined" | "not_sent"; message?: string };
 const THIS_WEEK: Record<string, Record<number, PlannedClean>> = {
@@ -76,9 +77,10 @@ const THIS_WEEK: Record<string, Record<number, PlannedClean>> = {
     0: { status: "confirmed", message: "All done, see you Thursday!" },
     3: { status: "sent" }, // same-day turnover; Ana has messaged about it
     5: { status: "declined", message: "Sorry, I've got a family thing that day." },
+    10: { status: "confirmed" }, // next week
   },
-  "demo-studio": { 1: { status: "confirmed" }, 4: { status: "not_sent" }, 6: { status: "sent" } },
-  "demo-cottage": { 2: { status: "confirmed" } },
+  "demo-studio": { 1: { status: "confirmed" }, 4: { status: "not_sent" }, 6: { status: "sent" }, 12: { status: "confirmed" } },
+  "demo-cottage": { 2: { status: "confirmed" }, 9: { status: "sent" } },
 };
 // Ana's unread message about Thursday's same-day turnover.
 export const DEMO_UNREAD = { propertyId: "demo-bach", day: 3, name: "Ana Tupou", message: "The next guests arrive at 3, so I'll start at 10 sharp. Is the spare linen still in the hall cupboard?" };

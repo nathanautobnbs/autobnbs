@@ -4,42 +4,25 @@ import { useMemo, useState } from "react";
 import { Ban, ChevronLeft, ChevronRight, LogIn, LogOut, Sparkles } from "lucide-react";
 import type { Booking, Cleaner, CleaningJob, SchedulerProperty } from "@/lib/cleaning/types";
 import { addDays, daysBetween, daysInMonth, formatMonthYear, formatTime, monthStart, weekdayMondayFirst } from "@/lib/cleaning/dates";
-import { TONE_CLASS, TONE_DOT, jobStatus, type Tone } from "./JobDetails";
+import { TONE_CLASS, TONE_DOT, jobStatus } from "./JobDetails";
+import MonthCalendar from "./MonthCalendar";
+import { BLOCKED_BG, CALENDAR_LEGEND, WEEKDAY, firstName, monthOf, nightsLabel, nightsOf, short } from "./calendarShared";
 
-// The Calendar tab: each property's stays (from the Airbnb calendar and the
-// booking history) as bars from check-in to checkout, host-blocked dates
-// greyed, and each clean on its day coloured by the cleaner's status.
-// Month (the default) or Week; on phones, a list by day.
+// The Calendar tab: stays (from the Airbnb calendar and the booking
+// history), host-blocked dates and cleans, three ways:
+// - Month (the default): a normal month calendar (./MonthCalendar.tsx).
+// - Week and Timeline: a row per property with each stay as a bar from
+//   check-in to checkout, for one week or the whole month. On phones, a
+//   list by day.
 
-export type CalendarMode = "month" | "week";
-
-// Host-blocked dates: grey stripes.
-const BLOCKED_BG = "bg-[repeating-linear-gradient(135deg,#f3f4f6_0,#f3f4f6_4px,#e5e7eb_4px,#e5e7eb_8px)]";
-
-const WEEKDAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const short = (iso: string) => `${Number(iso.slice(8))} ${MONTH[Number(iso.slice(5, 7)) - 1]}`;
-const firstName = (name: string) => name.trim().split(/\s+/)[0];
-export const nightsOf = (b: Booking) => daysBetween(b.start, b.end);
-export const nightsLabel = (n: number) => `${n} ${n === 1 ? "night" : "nights"}`;
-
-// The calendar's three cleaner statuses (plus done/cancelled in grey).
-const CALENDAR_LEGEND: [Tone, string][] = [
-  ["green", "Confirmed"],
-  ["amber", "Waiting on the cleaner"],
-  ["red", "No cleaner (or can't make it)"],
-  ["grey", "Done"],
-];
+export type CalendarMode = "week" | "month" | "timeline";
 
 function rangeFor(mode: CalendarMode, today: string, offset: number): string[] {
   if (mode === "week") {
     const monday = addDays(today, -weekdayMondayFirst(today) + offset * 7);
     return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   }
-  const y = Number(today.slice(0, 4));
-  const m = Number(today.slice(5, 7)) - 1 + offset;
-  const year = y + Math.floor(m / 12);
-  const month = ((m % 12) + 12) % 12;
+  const { year, month } = monthOf(today, offset);
   const first = monthStart(year, month);
   return Array.from({ length: daysInMonth(year, month) }, (_, i) => addDays(first, i));
 }
@@ -58,20 +41,25 @@ function lanesFor(stays: Booking[], from: string, to: string): Booking[][] {
 
 export default function CalendarView({
   properties,
+  allProperties,
   stays,
   jobs,
   cleaners,
   today,
   onOpenJob,
   onOpenStay,
+  onOpenDay,
 }: {
   properties: SchedulerProperty[];
+  // Every property, for their colours.
+  allProperties: SchedulerProperty[];
   stays: Record<string, Booking[]>;
   jobs: CleaningJob[];
   cleaners: Record<string, Cleaner>;
   today: string;
   onOpenJob: (job: CleaningJob) => void;
   onOpenStay: (property: SchedulerProperty, stay: Booking) => void;
+  onOpenDay: (date: string) => void;
 }) {
   const [mode, setMode] = useState<CalendarMode>("month");
   const [offset, setOffset] = useState(0);
@@ -81,7 +69,7 @@ export default function CalendarView({
   const liveJobs = useMemo(() => jobs.filter((j) => j.status !== "cancelled" && j.date >= from && j.date <= to), [jobs, from, to]);
 
   const label =
-    mode === "month"
+    mode !== "week"
       ? formatMonthYear(Number(from.slice(0, 4)), Number(from.slice(5, 7)) - 1)
       : `${short(from)} – ${short(to)} ${to.slice(0, 4)}`;
   const navButton = "w-10 h-10 flex items-center justify-center rounded-full text-gray-700 hover:bg-gray-100";
@@ -96,13 +84,13 @@ export default function CalendarView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <div className="flex items-center rounded-full border border-gray-200 bg-white">
-            <button type="button" onClick={() => setOffset((o) => o - 1)} className={navButton} aria-label={mode === "month" ? "Previous month" : "Previous week"}>
+            <button type="button" onClick={() => setOffset((o) => o - 1)} className={navButton} aria-label={mode === "week" ? "Previous week" : "Previous month"}>
               <ChevronLeft size={18} />
             </button>
             <span className="min-w-[9rem] text-center text-sm font-display font-semibold text-gray-900" aria-live="polite">
               {label}
             </span>
-            <button type="button" onClick={() => setOffset((o) => o + 1)} className={navButton} aria-label={mode === "month" ? "Next month" : "Next week"}>
+            <button type="button" onClick={() => setOffset((o) => o + 1)} className={navButton} aria-label={mode === "week" ? "Next week" : "Next month"}>
               <ChevronRight size={18} />
             </button>
           </div>
@@ -116,7 +104,7 @@ export default function CalendarView({
           </button>
         </div>
         <div role="group" aria-label="Calendar view" className="inline-flex rounded-full border border-gray-200 bg-white p-1">
-          {(["week", "month"] as const).map((m) => (
+          {(["week", "month", "timeline"] as const).map((m) => (
             <button
               key={m}
               type="button"
@@ -124,7 +112,7 @@ export default function CalendarView({
               aria-pressed={mode === m}
               className={`min-h-9 px-4 rounded-full text-sm font-display font-semibold ${mode === m ? "bg-gray-900 text-white" : "text-gray-700 hover:bg-gray-100"}`}
             >
-              {m === "week" ? "Week" : "Month"}
+              {m === "week" ? "Week" : m === "month" ? "Month" : "Timeline"}
             </button>
           ))}
         </div>
@@ -134,11 +122,25 @@ export default function CalendarView({
         <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-sm text-gray-500">
           No properties yet. Add one on the Properties page, with its Airbnb iCal link, to see its stays here.
         </div>
+      ) : mode === "month" ? (
+        <MonthCalendar
+          key={label}
+          days={days}
+          properties={properties}
+          allProperties={allProperties}
+          stays={stays}
+          jobs={jobs.filter((j) => j.status !== "cancelled")}
+          cleaners={cleaners}
+          today={today}
+          onOpenJob={onOpenJob}
+          onOpenStay={onOpenStay}
+          onOpenDay={onOpenDay}
+        />
       ) : (
         <>
           {/* md and up: a row per property, a column per day */}
           <div className="hidden md:block rounded-2xl border border-gray-200 bg-white overflow-x-auto">
-            <div className={mode === "month" ? "min-w-[60rem]" : ""}>
+            <div className={mode === "timeline" ? "min-w-[60rem]" : ""}>
               <Grid days={days} today={today} mode={mode} header />
               {properties.map((p) => (
                 <PropertyRow
@@ -172,9 +174,11 @@ export default function CalendarView({
       )}
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-gray-600">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-5 h-3 rounded bg-sky-100 border border-sky-300" aria-hidden /> Guest stay (nights)
-        </span>
+        {mode !== "month" && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-5 h-3 rounded bg-sky-100 border border-sky-300" aria-hidden /> Guest stay (nights)
+          </span>
+        )}
         <span className="inline-flex items-center gap-1.5">
           <span className={`w-5 h-3 rounded ${BLOCKED_BG} border border-gray-300`} aria-hidden /> Blocked by you
         </span>
@@ -213,7 +217,7 @@ function Grid({ days, today, mode, header }: { days: string[]; today: string; mo
               style={{ gridColumn: `${i * 2 + 1} / span 2` }}
               className={`py-1.5 text-center leading-tight ${isToday ? "bg-gold-600 text-gray-900" : weekday >= 5 ? "text-gray-700" : "text-gray-500"}`}
             >
-              <span className="block text-[10px] font-semibold uppercase">{mode === "month" ? WEEKDAY[weekday].slice(0, 1) : WEEKDAY[weekday]}</span>
+              <span className="block text-[10px] font-semibold uppercase">{mode === "timeline" ? WEEKDAY[weekday].slice(0, 1) : WEEKDAY[weekday]}</span>
               <span className="block text-xs font-display font-bold">{Number(d.slice(8))}</span>
               {isToday && <span className="sr-only">(today)</span>}
             </div>
@@ -279,7 +283,7 @@ function PropertyRow({
             const blocked = b.kind === "blocked";
             // Short ("2n") when the bar is narrow on screen: a short stay, or one cut off by the month's edge.
             const shown = (endLine - startLine) / 2;
-            const text = blocked ? "Blocked" : mode === "month" && shown < 3 ? `${nights}n` : nightsLabel(nights);
+            const text = blocked ? "Blocked" : mode === "timeline" && shown < 3 ? `${nights}n` : nightsLabel(nights);
             const what = blocked ? "Blocked" : "Stay";
             return (
               <button

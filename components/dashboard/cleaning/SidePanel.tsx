@@ -4,17 +4,21 @@ import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import Overlay from "../Overlay";
 
-// A panel sliding in from the right (full screen on phones), above the
-// site header. Escape or the backdrop closes it.
+// A panel sliding in from the right (full screen on phones, or a bottom
+// sheet with `sheet`), above the site header. Escape or the backdrop
+// closes it.
 export default function SidePanel({
   title,
   subtitle,
   onClose,
+  sheet,
   children,
 }: {
   title: string;
   subtitle?: React.ReactNode;
   onClose: () => void;
+  // Phones: a sheet up from the bottom instead of the full screen.
+  sheet?: boolean;
   children: React.ReactNode;
 }) {
   const onCloseRef = useRef(onClose);
@@ -32,12 +36,14 @@ export default function SidePanel({
 
   return (
     <Overlay>
-    <div className="fixed inset-x-0 top-0 h-dvh z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
+    <div className={`fixed inset-x-0 top-0 h-dvh z-50 flex justify-end ${sheet ? "items-end sm:items-stretch" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-gray-900/30 touch-exempt" onClick={onClose} aria-hidden />
       <div
         ref={panel}
         tabIndex={-1}
-        className="relative w-full sm:w-[460px] h-full bg-white shadow-2xl flex flex-col outline-none"
+        className={`relative w-full sm:w-[460px] bg-white shadow-2xl flex flex-col outline-none ${
+          sheet ? "max-h-[85dvh] rounded-t-2xl sm:max-h-none sm:h-full sm:rounded-none" : "h-full"
+        }`}
       >
         <div className="flex items-start gap-3 px-5 py-4 border-b border-gray-200">
           <div className="min-w-0 flex-1">
