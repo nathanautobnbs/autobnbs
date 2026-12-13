@@ -121,19 +121,34 @@ export const DASHBOARD_GUIDES: Guide[] = [
     title: "Calendar (stays and cleans)",
     where: "Sidebar > Calendar, or the Calendar tab at the top of the Cleaning Scheduler.",
     intro:
-      "A calendar of every stay from your Airbnb calendar, the dates you've blocked, and each clean, by month or week. Use it to see your upcoming stays at a glance.",
+      "A calendar of every stay from your Airbnb calendar, the dates you've blocked, and each clean. Use it to see your upcoming stays at a glance. It has three views: Week, Month and Timeline.",
     sections: [
       {
+        heading: "Month (shown first)",
         steps: [
-          "Open Calendar in the sidebar (or the Calendar tab in the Cleaning Scheduler).",
-          "Month is shown first. Choose Week for a closer look, and the arrows (or Today) to move between months or weeks.",
-          "Each property is a row. Each guest stay is a blue bar from check-in to checkout, showing the number of nights. Past stays this month still show.",
-          "Dates you've blocked on Airbnb show as grey striped bars marked Blocked.",
-          "Each clean shows on its checkout day, coloured by the cleaner's status: green confirmed, amber waiting, red no cleaner (or can't make it), grey done.",
-          "Tap a stay to see its check-in and checkout dates and times, the number of nights, and the clean after it.",
-          "Tap a clean to open the usual clean panel, where you can send it, message the cleaner or edit it.",
-          "To see one property, pick it in the property switcher at the top.",
-          "On a phone, the calendar is a list by day: check-ins, checkouts, blocked dates and cleans.",
+          "Open Calendar in the sidebar (or the Calendar tab in the Cleaning Scheduler). Month is shown first: a normal calendar, Monday to Sunday, one row per week. Today is highlighted pink, and days from the months either side are greyed.",
+          "Use the arrows to move to the previous or next month, and Today to come back.",
+          "Each guest stay is a bar from the check-in afternoon to the checkout morning, labelled Guest stay and the number of nights. A stay that runs past Sunday carries on in the next week's row. Past stays this month still show.",
+          "With All properties selected, each property has its own colour and its name is on the bar. The colour key above the calendar shows which is which. To see one property, pick it in the property switcher at the top.",
+          "Dates you've blocked on Airbnb have light grey stripes.",
+          "Each clean is a small chip on its day with the time and the cleaner's name, coloured by status: green confirmed, amber waiting, red no cleaner (or can't make it), grey done. If a day has too much to fit, it shows +2 more (or similar).",
+          "Tap a day to open everything on it: check-outs, cleans, check-ins, guests staying and blocked dates. Tap a clean there to open the usual clean panel, where you can send it, message the cleaner or edit it.",
+          "Tap a stay's bar to see its check-in and checkout dates and times, the number of nights, and the clean after it.",
+        ],
+      },
+      {
+        heading: "On a phone",
+        steps: [
+          "Month shows the same calendar with coloured dots instead of bars: a dot in each property's colour for nights with guests, and a small square for cleans in the colour of their status.",
+          "Tap a day: its check-outs, cleans, check-ins and blocked dates are listed underneath, like the iPhone Calendar app.",
+        ],
+      },
+      {
+        heading: "Week and Timeline",
+        steps: [
+          "Week shows one week with a row per property: each stay as a bar with its nights, and each clean with its time and cleaner.",
+          "Timeline shows the whole month the same way, a row per property, so you can compare properties side by side.",
+          "On a phone, Week and Timeline are a list by day.",
         ],
       },
     ],

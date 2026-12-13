@@ -9,6 +9,7 @@ import { saveProperty as savePropertyRow, syncPropertyCalendar } from "@/lib/cle
 import { addDays, formatDate, todayISO, weekdayMondayFirst } from "@/lib/cleaning/dates";
 import type { Booking, Cleaner, CleaningData, CleaningJob, ManualJob, SchedulerProperty } from "@/lib/cleaning/types";
 import CalendarView from "./CalendarView";
+import { DayDetails } from "./MonthCalendar";
 import StayDetails from "./StayDetails";
 import JobDetails, { type JobPatch, type SendState } from "./JobDetails";
 import { CleaningSettings, type SyncState } from "./PropertySettings";
@@ -34,7 +35,8 @@ type Panel =
   | { kind: "add"; propertyId: string; date: string }
   | { kind: "settings"; propertyId: string }
   | { kind: "cleaners" }
-  | { kind: "stay"; propertyId: string; stay: Booking };
+  | { kind: "stay"; propertyId: string; stay: Booking }
+  | { kind: "day"; date: string };
 
 // The scheduler's two tabs: the week of cleans, or the calendar of stays.
 export type SchedulerView = "schedule" | "calendar";
@@ -505,12 +507,14 @@ export default function CleaningScheduler({
       ) : view === "calendar" ? (
         <CalendarView
           properties={shownProperties}
+          allProperties={data.properties}
           stays={data.stays}
           jobs={jobs}
           cleaners={lookups.cleaners}
           today={today}
           onOpenJob={(job) => setPanel({ kind: "job", jobId: job.id })}
           onOpenStay={(property, stay) => setPanel({ kind: "stay", propertyId: property.id, stay })}
+          onOpenDay={(date) => setPanel({ kind: "day", date })}
         />
       ) : (
         <div className="space-y-4">
@@ -567,6 +571,21 @@ export default function CleaningScheduler({
             onSendTo={(job, cleanerId) => requestSend(job, cleanerId)}
             onCancel={cancelJob}
             onUpdate={updateJob}
+          />
+        </SidePanel>
+      )}
+
+      {panel?.kind === "day" && (
+        <SidePanel title={formatDate(panel.date)} subtitle={panel.date === today ? "Today" : undefined} onClose={() => setPanel(null)} sheet>
+          <DayDetails
+            date={panel.date}
+            properties={shownProperties}
+            allProperties={data.properties}
+            stays={data.stays}
+            jobs={jobs.filter((j) => j.status !== "cancelled")}
+            cleaners={lookups.cleaners}
+            onOpenJob={(job) => setPanel({ kind: "job", jobId: job.id })}
+            onOpenStay={(property, stay) => setPanel({ kind: "stay", propertyId: property.id, stay })}
           />
         </SidePanel>
       )}
