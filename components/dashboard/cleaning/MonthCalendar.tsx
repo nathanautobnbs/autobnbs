@@ -286,7 +286,7 @@ function PhoneDay({
     (stays[p.id] ?? []).some((b) => b.kind === "reserved" && b.start <= date && date < b.end)
   );
   const dayJobs = jobs.filter((j) => j.date === date && properties.some((p) => p.id === j.propertyId));
-  const order = ["red", "amber", "green", "grey"] as const;
+  const order = ["red", "purple", "amber", "green", "grey"] as const;
   const cleanTone = dayJobs.length ? order.find((t) => dayJobs.some((j) => jobStatus(j).tone === t)) : undefined;
   const blocked = properties.some((p) => blockedOn(stays[p.id] ?? [], date));
   const isToday = date === today;

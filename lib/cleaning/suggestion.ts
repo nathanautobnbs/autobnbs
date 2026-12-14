@@ -16,6 +16,13 @@ export type SuggestedTime = { date: ISODate; time: string; note: string; cleaner
 export const shortDay = (date: ISODate) => formatDate(date).replace(/ \d{4}$/, "");
 export const shortWhen = (date: ISODate, time: string) => `${shortDay(date)} ${formatTime(time)}`;
 
+// "Sat 26, 10am" or "Sat 26, 10:30am": short, for the status on a clean.
+export function suggestedShort(date: ISODate, time: string): string {
+  const [h, m] = time.split(":").map(Number);
+  const hour = h % 12 || 12;
+  return `${formatDate(date).split(" ").slice(0, 2).join(" ")}, ${hour}${m ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`;
+}
+
 // A suggestion for a clean on `cleanDate` is from that day to two weeks after.
 export function suggestionProblem(cleanDate: ISODate, date: unknown, time: unknown): string | null {
   if (!isISODate(date) || !isTime(time)) return "Pick a day and a start time to suggest.";

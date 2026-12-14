@@ -8,6 +8,7 @@ import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import {
   EmailError,
   SendBlockedError,
+  checkSuggestion,
   acceptSuggestion,
   cancelJob,
   confirmJob,
@@ -30,7 +31,9 @@ const duration = (v: unknown) => (Number.isInteger(v) && (v as number) >= 15 && 
 //   update  { jobId, date?, time?, durationMinutes?, cleanerId?, note?, agreed? }  (null resets to
 //           the property's; agreed: already agreed with the cleaner, so it's confirmed)
 //   confirm { jobId }  mark it confirmed (agreed with the cleaner by phone or chat)
-//   accept_suggestion { jobId }  move it to the time the cleaner suggested, confirmed
+//   accept_suggestion { jobId, force? }  move it to the time the cleaner suggested, confirmed.
+//                     Without force, a 409 { code: "warnings", warnings } first if it won't
+//                     finish before the next check-in or clashes (the host then accepts anyway).
 //   cancel  { jobId }  (emails the cleaner if it was sent)
 //   send    { jobId, cleanerId? }  (to its cleaner, or another one: the backup)
 //   calendar_cleans { propertyId, decision: "cancel" | "keep" }  after the
@@ -109,6 +112,13 @@ export async function POST(req: NextRequest) {
 
     if (action === "confirm" || action === "accept_suggestion") {
       if (row.status !== "scheduled") return NextResponse.json({ error: "This clean is cancelled." }, { status: 409 });
+      if (action === "accept_suggestion") {
+        const check = await checkSuggestion(ctx, row);
+        if (check.blocked) return NextResponse.json({ error: check.blocked, code: "blocked" }, { status: 409 });
+        if (check.warnings.length && body.force !== true) {
+          return NextResponse.json({ error: check.warnings.join(" "), code: "warnings", warnings: check.warnings }, { status: 409 });
+        }
+      }
       const updated = action === "confirm" ? await confirmJob(ctx, row, "marked") : await acceptSuggestion(ctx, row);
       return NextResponse.json({ jobId: updated.row.job_key, emailed: updated.emailed });
     }

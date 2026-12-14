@@ -308,6 +308,7 @@ const LEGEND: [Tone, string][] = [
   ["green", "Confirmed"],
   ["amber", "Waiting, not sent or no response"],
   ["red", "No cleaner, can't make it or won't finish in time"],
+  ["purple", "New time suggested"],
   ["grey", "Done or cancelled"],
 ];
 

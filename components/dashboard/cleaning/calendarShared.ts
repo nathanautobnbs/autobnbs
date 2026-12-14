@@ -20,19 +20,20 @@ export const CALENDAR_LEGEND: [Tone, string][] = [
   ["green", "Confirmed"],
   ["amber", "Waiting on the cleaner"],
   ["red", "No cleaner (or can't make it)"],
+  ["purple", "New time suggested"],
   ["grey", "Done"],
 ];
 
 // Each property's colour on the calendar, by its place in the full list (so
 // it keeps its colour when the switcher shows just one). Kept clear of the
-// clean status colours (green, amber, red, grey) and today's pink.
+// clean status colours (green, amber, red, purple, grey) and today's pink.
 export const PROPERTY_COLOURS = [
   { bar: "bg-sky-100 border-sky-300 text-sky-950", dot: "bg-sky-500" },
-  { bar: "bg-violet-100 border-violet-300 text-violet-950", dot: "bg-violet-500" },
+  { bar: "bg-blue-100 border-blue-300 text-blue-950", dot: "bg-blue-500" },
   { bar: "bg-teal-100 border-teal-300 text-teal-950", dot: "bg-teal-600" },
   { bar: "bg-indigo-100 border-indigo-300 text-indigo-950", dot: "bg-indigo-500" },
   { bar: "bg-cyan-100 border-cyan-300 text-cyan-950", dot: "bg-cyan-600" },
-  { bar: "bg-purple-100 border-purple-300 text-purple-950", dot: "bg-purple-500" },
+  { bar: "bg-orange-50 border-orange-300 text-orange-950", dot: "bg-orange-500" },
 ] as const;
 export type PropertyColour = (typeof PROPERTY_COLOURS)[number];
 

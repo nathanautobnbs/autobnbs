@@ -23,6 +23,8 @@ import HostDetailsCard, { isHostComplete } from "./HostDetailsCard";
 import ConfirmSendDialog, { ConfirmDialog } from "./ConfirmSendDialog";
 import ChatPanel from "./ChatPanel";
 import { useCleanerResponses } from "./useCleanerResponses";
+import { onCleaningChanged, onOpenClean, takeOpenClean } from "./cleanEvents";
+import { useActivity } from "../activity/ActivityContext";
 import { useUnreadMessages } from "./UnreadMessages";
 import { sectionHeading } from "./ui";
 import { usePropertySelection } from "../PropertyContext";
@@ -268,7 +270,7 @@ export default function CleaningScheduler({
     backupHandled.current = true;
     const params = new URLSearchParams(window.location.search);
     // From a "suggested another time" email: open that clean.
-    const suggested = params.get("suggestion");
+    const suggested = params.get("suggestion") ?? params.get("clean");
     const key = params.get("backup");
     if (!key && !suggested) return;
     window.history.replaceState(null, "", dashboardPath("/dashboard?section=cleaning"));
@@ -283,6 +285,47 @@ export default function CleaningScheduler({
     // Runs once, when the schedule first loads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
+
+  // Keeps up with the cleaners: their replies and suggested times come in
+  // while the page is open. Reloads every minute, when the tab comes back
+  // into view, and when the bell or Activity page acts on a clean.
+  useEffect(() => {
+    const timer = window.setInterval(() => document.visibilityState === "visible" && refresh(), 60_000);
+    const onVisible = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    const stop = onCleaningChanged(refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      stop();
+    };
+  }, [refresh]);
+  // A new notification (a cleaner replied): reload now, not in a minute.
+  const { latest: activity } = useActivity();
+  const newestActivity = activity?.[0]?.id;
+  const seenActivity = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (newestActivity === undefined) return;
+    if (seenActivity.current !== undefined && seenActivity.current !== newestActivity) refresh();
+    seenActivity.current = newestActivity;
+  }, [newestActivity, refresh]);
+
+  // A notification or alert asked for one clean: reload (it may have just
+  // changed), then open it.
+  useEffect(() => {
+    if (!data) return;
+    const openRequested = async () => {
+      const key = takeOpenClean();
+      if (!key) return;
+      const fresh = await repo.load().catch(() => null);
+      if (fresh) setData(fresh);
+      const job = (fresh ?? data).jobs.find((j) => j.id === key);
+      if (job) openJob(job);
+    };
+    openRequested();
+    return onOpenClean(openRequested);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!data]);
 
   // Opens a clean in the side panel, moving the week to it.
   const openJob = (job: CleaningJob, edit = false) => {
@@ -375,7 +418,7 @@ export default function CleaningScheduler({
       }
     }
     setPendingAccept(null);
-    await mutate(() => cleaningJobAction({ action: "accept_suggestion", jobId: job.id })).catch(() => {});
+    await mutate(() => cleaningJobAction({ action: "accept_suggestion", jobId: job.id, force: true })).catch(() => {});
     emailUsage.refresh();
   };
   const ignoreSuggestion = (job: CleaningJob) => {
