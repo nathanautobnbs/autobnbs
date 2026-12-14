@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AlertTriangle, BadgeCheck, CalendarClock, Check, Loader2, MessageCircle, Pencil, Send, Trash2, UserPlus, X, Zap } from "lucide-react";
 import type { Booking, Cleaner, CleanerResponse, CleanerSuggestion, CleaningJob, SchedulerProperty, UnreadSummary } from "@/lib/cleaning/types";
 import { moveWarnings, previewMove } from "@/lib/cleaning/jobs";
-import { shortWhen } from "@/lib/cleaning/suggestion";
+import { shortWhen, suggestedShort } from "@/lib/cleaning/suggestion";
 import { formatDateTime, formatTime } from "@/lib/cleaning/dates";
 import { formatDuration } from "./PropertySettings";
 import { inputClass, smallButton } from "./ui";
@@ -41,7 +41,7 @@ export type JobActions = {
   onUpdate: (job: CleaningJob, patch: JobPatch) => Promise<void>;
 };
 
-export type Tone = "green" | "amber" | "red" | "grey";
+export type Tone = "green" | "amber" | "red" | "purple" | "grey";
 
 // A clean's status as one word or two, coloured: green when it's sorted,
 // amber while waiting on someone, red when the host must act.
@@ -49,6 +49,9 @@ export function jobStatus(job: CleaningJob): { label: string; tone: Tone } {
   if (job.status === "cancelled") return { label: "Cancelled", tone: "grey" };
   if (job.done) return { label: "Done", tone: "grey" };
   if (!job.cleanerId) return { label: "No cleaner", tone: "red" };
+  if (job.confirmStatus === "declined" && job.suggested) {
+    return { label: `New time suggested: ${suggestedShort(job.suggested.date, job.suggested.time)}`, tone: "purple" };
+  }
   if (job.confirmStatus === "declined") return { label: "Can't make it", tone: "red" };
   if (!job.fits) return { label: "Won't finish in time", tone: "red" };
   if (job.confirmStatus === "no_response") return { label: "No response", tone: "amber" };
@@ -61,6 +64,7 @@ export const TONE_CLASS: Record<Tone, string> = {
   green: "bg-emerald-50 border-emerald-200 text-emerald-900",
   amber: "bg-amber-50 border-amber-200 text-amber-900",
   red: "bg-red-50 border-red-200 text-red-900",
+  purple: "bg-purple-50 border-purple-300 text-purple-900",
   grey: "bg-gray-50 border-gray-200 text-gray-500",
 };
 
@@ -68,6 +72,7 @@ export const TONE_DOT: Record<Tone, string> = {
   green: "bg-emerald-500",
   amber: "bg-amber-500",
   red: "bg-red-600",
+  purple: "bg-purple-600",
   grey: "bg-gray-400",
 };
 

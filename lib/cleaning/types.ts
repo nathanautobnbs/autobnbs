@@ -135,6 +135,9 @@ export type CleaningJob = {
   confirmStatus: ConfirmStatus | null;
   respondedAt: string | null;
   reminderSentAt: string | null;
+  // A cleaner who can't make it suggested this time instead (the host hasn't
+  // accepted or ignored it yet). Only on a declined clean.
+  suggested?: { date: ISODate; time: string } | null;
   startMs: number;
   endMs: number;
 };

@@ -35,6 +35,7 @@ import { PlanContext } from "@/components/dashboard/PlanContext";
 import { importBrowserData } from "@/lib/accounts/importBrowserData";
 import WalkthroughBuilder from "@/components/dashboard/WalkthroughBuilder";
 import CleaningScheduler from "@/components/dashboard/cleaning/CleaningScheduler";
+import { cleanOfLink, requestOpenClean } from "@/components/dashboard/cleaning/cleanEvents";
 import ListingOptimiser from "@/components/dashboard/listing/ListingOptimiser";
 import ImageRefinery from "@/components/dashboard/images/ImageRefinery";
 import EventFinder from "@/components/dashboard/events/EventFinder";
@@ -306,6 +307,9 @@ function DashboardContent({
       if (property) select(property);
       keepProperty.current = !!property;
       const section = url.searchParams.get("section");
+      // One clean (a notification about it): open its panel.
+      const clean = cleanOfLink(url);
+      if (clean && (section === "cleaning" || section === "calendar")) requestOpenClean(clean);
       setActive(sections.some((s) => s.id === section) ? (section as SectionId) : "overview");
       window.scrollTo({ top: 0 });
     },

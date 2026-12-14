@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { cleaningRepository } from "@/lib/cleaning/repository";
 import { cleaningAlerts } from "@/lib/cleaning/jobs";
+import { suggestedShort } from "@/lib/cleaning/suggestion";
+import { onCleaningChanged } from "../cleaning/cleanEvents";
 import { noticeStillApplies } from "@/lib/cleaning/syncHealth";
 import { addDays, formatDate, formatTime, todayISO } from "@/lib/cleaning/dates";
 import type { CleaningData, CleaningJob } from "@/lib/cleaning/types";
@@ -59,6 +61,8 @@ export default function Overview({
   const [plan, setPlan] = useState<Plan | undefined>(undefined);
 
   const guestRepliesLive = useGuestRepliesLive();
+  // Reloads the cleans when the bell or Activity page acts on one.
+  useEffect(() => onCleaningChanged(() => cleaningRepository.load().then(setData, () => {})), []);
   useEffect(() => {
     cleaningRepository
       .load()
@@ -143,13 +147,16 @@ const shortTime = (t: string) => formatTime(t).replace(":00", "").replace(" ", "
 
 // ---------- The week's entries ----------
 
-type Status = { label: string; tone: "ok" | "wait" | "bad" };
+type Status = { label: string; tone: "ok" | "wait" | "bad" | "suggested" };
 type Entry = { key: string; date: string; order: number; kind: "out" | "clean" | "in"; time: string; status?: Status; propertyId: string };
 
 function cleanerStatus(job: CleaningJob, cleaners: Record<string, string>): Status {
   const who = job.sentCleanerId ? cleaners[job.sentCleanerId] : job.cleanerId ? cleaners[job.cleanerId] : undefined;
   const first = who?.split(" ")[0] ?? "Cleaner";
   if (job.confirmStatus === "confirmed") return { label: `${first} confirmed`, tone: "ok" };
+  if (job.confirmStatus === "declined" && job.suggested) {
+    return { label: `New time suggested: ${suggestedShort(job.suggested.date, job.suggested.time)}`, tone: "suggested" };
+  }
   if (job.confirmStatus === "declined") return { label: `${first} declined`, tone: "bad" };
   if (job.confirmStatus === "no_response") return { label: `No reply from ${first}`, tone: "bad" };
   if (job.sentAt) return { label: `Sent to ${first}`, tone: "wait" };
@@ -234,9 +241,12 @@ function NeedsAttention({
   onOpenTool: (t: ToolId) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const { openLink } = useActivity();
+  const go = (i: { tool: ToolId; link?: string }) => (i.link ? openLink(i.link) : onOpenTool(i.tool));
   // Most urgent first: a failed payment, then cleaning problems, then notices.
   const items = useMemo(() => {
-    const list: { key: string; message: string; tool: ToolId; action: string; danger: boolean }[] = [];
+    // link: one clean's panel, for an alert about it.
+    const list: { key: string; message: string; tool: ToolId; action: string; danger: boolean; link?: string }[] = [];
     if (paymentDueBy !== undefined) {
       list.push({
         key: "payment",
@@ -255,9 +265,17 @@ function NeedsAttention({
           list.push({ key: `notice:${n.id}`, message: n.message, tool: "cleaning", action: "Open", danger: true });
         }
       }
-      const alerts = cleaningAlerts({ jobs: data.jobs, properties: data.properties, cleaners: data.cleaners, bookings: data.bookings });
+      const alerts = cleaningAlerts({ jobs: data.jobs, properties: data.properties, cleaners: data.cleaners, bookings: data.bookings, suggestions: data.suggestions });
       for (const a of [...alerts.filter((x) => x.severity === "danger"), ...alerts.filter((x) => x.severity !== "danger")]) {
-        if (inScope(a.propertyId)) list.push({ key: a.key, message: a.message, tool: "cleaning", action: "Sort it out", danger: a.severity === "danger" });
+        if (!inScope(a.propertyId)) continue;
+        list.push({
+          key: a.key,
+          message: a.message,
+          tool: "cleaning",
+          action: a.action === "suggestion" ? "Review new time" : "Sort it out",
+          danger: a.severity === "danger",
+          link: a.jobKey ? `/dashboard?section=cleaning&property=${encodeURIComponent(a.propertyId)}&clean=${encodeURIComponent(a.jobKey)}` : undefined,
+        });
       }
       for (const n of data.notices) {
         if (n.kind === "sync_failing" || !noticeStillApplies(n, data.properties)) continue;
@@ -280,7 +298,7 @@ function NeedsAttention({
             and {rest.length} more <ChevronDown size={15} className={`transition-transform ${expanded ? "rotate-180" : ""}`} />
           </button>
         )}
-        <button type="button" onClick={() => onOpenTool(top.tool)} className="inline-flex items-center gap-1.5 bg-gray-900 text-white font-display font-semibold text-sm px-4 min-h-10 rounded-full hover:bg-gray-800">
+        <button type="button" onClick={() => go(top)} className="inline-flex items-center gap-1.5 bg-gray-900 text-white font-display font-semibold text-sm px-4 min-h-10 rounded-full hover:bg-gray-800">
           {top.action} <ArrowRight size={15} />
         </button>
       </div>
@@ -288,7 +306,7 @@ function NeedsAttention({
         <ul className="border-t border-current/10 px-4 sm:px-5 py-2">
           {rest.map((i) => (
             <li key={i.key}>
-              <button type="button" onClick={() => onOpenTool(i.tool)} className="w-full text-left flex items-start gap-2 py-2 text-sm hover:underline">
+              <button type="button" onClick={() => go(i)} className="w-full text-left flex items-start gap-2 py-2 text-sm hover:underline">
                 <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${i.danger ? "bg-red-600" : "bg-amber-500"}`} aria-hidden />
                 <span className="flex-1 min-w-0 break-words text-gray-900">{i.message}</span>
               </button>
@@ -395,6 +413,7 @@ const CHIP_TONE: Record<Status["tone"], string> = {
   ok: "bg-green-50 text-green-900 border-green-200",
   wait: "bg-amber-50 text-amber-900 border-amber-200",
   bad: "bg-red-50 text-red-900 border-red-200",
+  suggested: "bg-purple-50 text-purple-900 border-purple-300",
 };
 const KIND: Record<Entry["kind"], { label: string; icon: LucideIcon }> = {
   out: { label: "Check-out", icon: LogOut },

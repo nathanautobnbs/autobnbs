@@ -75,7 +75,7 @@ export const DASHBOARD_GUIDES: Guide[] = [
         steps: [
           "Each property shows its cleaner, its calendar sync and a column per day with its cleans, check-outs and check-ins.",
           "Use the arrows (or Today) to move between weeks. Sync all checks every calendar now; the arrow icon next to a property syncs just that one.",
-          "Each clean is coloured by status: green Confirmed; amber Waiting, Not sent or No response; red No cleaner, Can't make it or Won't finish in time; grey Done or Cancelled.",
+          "Each clean is coloured by status: green Confirmed; amber Waiting, Not sent or No response; red No cleaner, Can't make it or Won't finish in time; purple New time suggested (the cleaner can't make it but suggested another time, for example New time suggested: Sat 26, 10am); grey Done or Cancelled.",
           "Needs your attention at the top lists what to act on, with a button such as Send now, Assign a cleaner or Send to backup.",
         ],
       },
@@ -104,6 +104,9 @@ export const DASHBOARD_GUIDES: Guide[] = [
         steps: [
           "When a cleaner taps I can't make it, the clean turns red (Can't make it) and you get an alert and an email, with their reason if they gave one.",
           "Cleaners can also suggest another time (a day and start time, plus a note). You then see one alert, for example: tommy can't do Sat 26 Dec, but suggested Sun 27 Dec 10:00 am, with Accept, Send to backup cleaner and Ignore. The same choices are in the clean when you open it.",
+          "A clean with a suggested time is purple, labelled New time suggested with the day and time, in the Schedule, the Calendar (Week, Month and Timeline) and the Overview. Tap it to open the clean and accept.",
+          "The notification bell and the Activity page show the suggestion with its own buttons: Accept new time, Send to backup and Ignore, so you can answer it there. Tapping the notification itself opens that clean.",
+          "The Cleaning Scheduler updates by itself when a cleaner replies (within a minute, or straight away when the notification arrives), so you don't need to reload the page.",
           "Accept moves the clean to the suggested time and marks it Confirmed (the cleaner proposed it), clears the alert, and emails the cleaner \"Booked\" with the new time. If the new time won't finish before the next guests check in, or clashes with another clean, you're warned first.",
           "Send to backup cleaner emails the clean to the property's backup cleaner instead.",
           "Ignore dismisses the suggestion. The clean stays as Can't make it until you arrange someone or move it.",
@@ -144,7 +147,7 @@ export const DASHBOARD_GUIDES: Guide[] = [
           "Each guest stay is a bar from the check-in afternoon to the checkout morning, labelled Guest stay and the number of nights. A stay that runs past Sunday carries on in the next week's row. Past stays this month still show.",
           "With All properties selected, each property has its own colour and its name is on the bar. The colour key above the calendar shows which is which. To see one property, pick it in the property switcher at the top.",
           "Dates you've blocked on Airbnb have light grey stripes.",
-          "Each clean is a small chip on its day with the time and the cleaner's name, coloured by status: green confirmed, amber waiting, red no cleaner (or can't make it), grey done. If there are more stays or cleans on a day than fit, it shows +2 more (or similar); tap it to see them all. Only stays and cleans are counted (blocked dates are the grey stripes, not part of +2 more).",
+          "Each clean is a small chip on its day with the time and the cleaner's name, coloured by status: green confirmed, amber waiting, red no cleaner (or can't make it), purple new time suggested, grey done. If there are more stays or cleans on a day than fit, it shows +2 more (or similar); tap it to see them all. Only stays and cleans are counted (blocked dates are the grey stripes, not part of +2 more).",
           "Tap a day to open everything on it: check-outs, cleans, check-ins, guests staying and blocked dates. Tap a clean there to open the usual clean panel, where you can send it, message the cleaner or edit it.",
           "Tap a stay's bar to see its check-in and checkout dates and times, the number of nights, and the clean after it.",
         ],

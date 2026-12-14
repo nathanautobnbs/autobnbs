@@ -31,7 +31,7 @@ import {
   cleanerNoticeSubject,
   type HostAlertInput,
 } from "../jobEmail";
-import { nextCheckInAfter, overlappingStays, toCleaningJob, type JobRow } from "../jobs";
+import { moveWarnings, nextCheckInAfter, overlappingStays, previewMove, toCleaningJob, type JobRow } from "../jobs";
 import { responseExpiry, signResponseToken } from "../responseToken";
 import {
   SOON_MS,
@@ -77,6 +77,10 @@ export async function hostContext(userId: string, siteUrl: string, now = Date.no
 }
 
 const propertyOf = (ctx: Ctx, id: string) => ctx.properties.find((p) => p.id === id);
+// The Cleaning Scheduler with this clean open (activity items, alert emails).
+const cleanLink = (propertyId: string | null | undefined, jobKey: string | null | undefined) =>
+  `${toolLink("cleaning", propertyId)}${jobKey ? `&clean=${encodeURIComponent(jobKey)}` : ""}`;
+const jobKeyOf = (ctx: Ctx, jobId: string | null | undefined) => (jobId ? ctx.rows.find((r) => r.id === jobId)?.job_key : undefined);
 const dashboardUrl = (ctx: Ctx) => `${ctx.siteUrl}/dashboard?section=cleaning`;
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -161,7 +165,7 @@ async function alertHost(
     propertyId: n.propertyId,
     type: n.activity ?? ACTIVITY_TYPES[n.kind] ?? "cleaning.alert",
     title: email?.headline ?? n.message ?? "Cleaning update",
-    link: toolLink("cleaning", n.propertyId),
+    link: cleanLink(n.propertyId, jobKeyOf(ctx, n.jobId)),
     key: `cleaning.${n.kind}:${n.ref}`,
   });
   if (!email || !ctx.alertEmail) {
@@ -283,7 +287,7 @@ export async function sendJob(
       propertyId: p.id,
       type: "cleaning.sent",
       title: `Clean at ${p.name}, ${describeWhen(job.date, job.time)}, sent to ${cleaner.name}`,
-      link: toolLink("cleaning", p.id),
+      link: cleanLink(p.id, row.job_key),
       key: `cleaning.sent:${row.id}:${ctx.now}`,
     });
   }
@@ -521,7 +525,7 @@ export async function confirmJob(
         : how === "agreed"
           ? `Clean at ${p.name}, ${when}, confirmed with ${cleaner.name} (agreed with them)`
           : `You marked the clean at ${p.name}, ${when}, as confirmed with ${cleaner.name}`,
-    link: toolLink("cleaning", p.id),
+    link: cleanLink(p.id, row.job_key),
     key: `cleaning.confirmed:${row.id}:${nowIso}`,
   });
   if (how === "marked") return { row: updated };
@@ -573,6 +577,33 @@ export async function openSuggestion(ctx: Ctx, row: JobRow): Promise<SuggestedTi
   );
   const rows = (await res.json()) as { message: string }[];
   return rows[0] ? parseSuggestion(rows[0].message) : null;
+}
+
+// What accepting the suggested time would mean: blocked (it can't go
+// there) or warnings the host should see first (won't finish before the
+// next check-in, the cleaner is booked elsewhere then). The same checks
+// as the dashboard's, so the bell's Accept warns too.
+export async function checkSuggestion(
+  ctx: Ctx,
+  row: JobRow
+): Promise<{ suggestion: SuggestedTime | null; blocked: string | null; warnings: string[] }> {
+  const p = propertyOf(ctx, row.property_id);
+  const s = await openSuggestion(ctx, row);
+  if (!p || !s) return { suggestion: s, blocked: null, warnings: [] };
+  const job = toCleaningJob(row, p);
+  const bookings = ctx.bookings[p.id] ?? [];
+  const moved = previewMove(job, p, bookings, s.date, s.time);
+  const allJobs = ctx.rows.flatMap((r) => (r.id === row.id ? [] : jobOf(ctx, r) ?? []));
+  const check = moveWarnings({
+    job,
+    moved,
+    cleanerId: row.sent_cleaner_id ?? job.cleanerId,
+    allJobs,
+    properties: Object.fromEntries(ctx.properties.map((x) => [x.id, x])),
+    cleaners: ctx.cleaners,
+    bookings,
+  });
+  return { suggestion: s, ...check };
 }
 
 // The host accepts the cleaner's suggested time: the clean moves there and
@@ -809,7 +840,7 @@ async function reconcile(ctx: Ctx, p: SchedulerProperty, bookings: Booking[], pr
         propertyId: p.id,
         type: "cleaning.new",
         title: `New booking at ${p.name}: clean on ${formatDate(date)}`,
-        link: toolLink("cleaning", p.id),
+        link: cleanLink(p.id, row.job_key),
         key: `cleaning.new:${row.id}`,
       });
     }
@@ -1119,7 +1150,7 @@ export async function recordResponse(
         propertyId: p.id,
         type: "cleaning.confirmed",
         title: `${who ?? "Your cleaner"} confirmed ${dayPossessive(job.date, ctx.now)} clean at ${p.name}`,
-        link: toolLink("cleaning", p.id),
+        link: cleanLink(p.id, row.job_key),
         key: `cleaning.confirmed:${row.id}:${row.sent_at}`,
       });
     }

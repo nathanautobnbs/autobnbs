@@ -108,6 +108,66 @@ async function loadSuggestions(userId: string): Promise<Record<string, CleanerSu
   return out;
 }
 
+// A suggested time still waiting on the host, for the bell and Activity
+// page's buttons: which clean, and who the backup cleaner is.
+export type OpenSuggestion = CleanerSuggestion & {
+  propertyId: string | null;
+  sentCleanerId: string | null;
+  backup: { id: string; name: string } | null;
+};
+
+export async function loadOpenSuggestions(): Promise<OpenSuggestion[]> {
+  const userId = await currentUserId();
+  const db = browserSupabase();
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const [notices, properties, cleaners] = await Promise.all([
+    db
+      .from("cleaning_notices")
+      .select("id,property_id,message,created_at,job:cleaning_jobs(job_key,property_id,confirm_status,status,sent_cleaner_id)")
+      .eq("user_id", userId)
+      .eq("kind", SUGGESTION_KIND)
+      .is("dismissed_at", null)
+      .gte("created_at", since)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    db.from("properties").select("id,backup_cleaner_id").eq("user_id", userId),
+    db.from("cleaners").select("id,name").eq("user_id", userId),
+  ]);
+  if (notices.error) return [];
+  const backupOf = Object.fromEntries(((properties.data ?? []) as { id: string; backup_cleaner_id: string | null }[]).map((p) => [p.id, p.backup_cleaner_id]));
+  const nameOf = Object.fromEntries(((cleaners.data ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name]));
+  type Row = {
+    id: number;
+    property_id: string | null;
+    message: string;
+    created_at: string;
+    job: { job_key: string; property_id?: string; confirm_status?: string | null; status?: string; sent_cleaner_id?: string | null } | null;
+  };
+  const seen = new Set<string>();
+  const out: OpenSuggestion[] = [];
+  for (const n of (notices.data ?? []) as unknown as Row[]) {
+    const s = parseSuggestion(n.message);
+    const job = n.job;
+    if (!s || !job?.job_key || seen.has(job.job_key)) continue;
+    seen.add(job.job_key);
+    // Only while the clean is still declined and on.
+    if ((job.confirm_status !== undefined && job.confirm_status !== "declined") || (job.status !== undefined && job.status !== "scheduled")) continue;
+    const propertyId = job.property_id ?? n.property_id;
+    const sentCleanerId = job.sent_cleaner_id ?? null;
+    const backupId = propertyId ? backupOf[propertyId] : null;
+    out.push({
+      noticeId: n.id,
+      jobKey: job.job_key,
+      ...s,
+      createdAt: n.created_at,
+      propertyId,
+      sentCleanerId,
+      backup: backupId && backupId !== sentCleanerId && nameOf[backupId] ? { id: backupId, name: nameOf[backupId] } : null,
+    });
+  }
+  return out;
+}
+
 // A host action on a clean (create, update, cancel, send).
 export async function cleaningJobAction(body: Record<string, unknown>): Promise<{ jobId?: string; sentAt?: string }> {
   const res = await fetch("/api/cleaning/jobs", {
@@ -117,9 +177,10 @@ export async function cleaningJobAction(body: Record<string, unknown>): Promise<
   });
   const json = await res.json().catch(() => null);
   if (!res.ok) {
-    const err = new Error(json?.error || `That didn't work (${res.status}).`) as Error & { status?: number; code?: string };
+    const err = new Error(json?.error || `That didn't work (${res.status}).`) as Error & { status?: number; code?: string; warnings?: string[] };
     err.status = res.status;
     err.code = json?.code;
+    err.warnings = Array.isArray(json?.warnings) ? json.warnings : undefined;
     throw err;
   }
   return json ?? {};
@@ -213,7 +274,13 @@ export const supabaseCleaningRepository: CleaningRepository = {
     for (const list of Object.values(stays)) list.sort((a, b) => a.start.localeCompare(b.start));
 
     const byId = Object.fromEntries(properties.map((p) => [p.id, p]));
-    const jobs = rows.flatMap((r) => (byId[r.property_id] ? [toCleaningJob(r, byId[r.property_id])] : []));
+    // A declined clean with a time the cleaner suggested shows it.
+    const jobs = rows.flatMap((r) => {
+      if (!byId[r.property_id]) return [];
+      const job = toCleaningJob(r, byId[r.property_id]);
+      const s = job.confirmStatus === "declined" ? suggestions[job.id] : undefined;
+      return [s ? { ...job, suggested: { date: s.date, time: s.time } } : job];
+    });
     return {
       host,
       properties,
