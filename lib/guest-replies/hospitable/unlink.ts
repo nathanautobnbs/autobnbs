@@ -3,12 +3,12 @@
 //
 // When it ends (cancelled, unpaid or gone), every linked property is marked
 // "needs unlinking": the AI stops answering for it (see sync.ts), it shows
-// under "To unlink" on /admin/hospitable, and the admins (ADMIN_EMAILS) get
+// under "To unlink" on /admin/hospitable, and our inbox (ADMIN_ALERT_EMAILS) gets
 // an email so someone leaves the co-host role on Airbnb, as Terms §13
 // promises. If they resubscribe before that, the marks are cleared.
 
 import { sendEmail } from "@/lib/email/send";
-import { adminEmails } from "@/lib/admin";
+import { adminAlertEmails } from "@/lib/admin";
 import { isEntitled } from "@/lib/billing/status";
 import { escapeHtml } from "@/lib/cleaning/jobEmail";
 import { SITE_ORIGIN } from "@/lib/site";
@@ -39,8 +39,8 @@ export async function updateLinksForSubscription(
 export async function notifyAdminsOfDeletedAccount(host: { id: string; name: string; email: string }): Promise<void> {
   const links = await store.linksFor(host.id);
   if (links.length === 0) return;
-  if (adminEmails().length === 0 || !process.env.RESEND_API_KEY) {
-    throw new Error("ADMIN_EMAILS or RESEND_API_KEY is missing, so admins can't be told to remove the co-host role.");
+  if (!process.env.RESEND_API_KEY) {
+    throw new Error("RESEND_API_KEY is missing, so admins can't be told to remove the co-host role.");
   }
   await emailAdmins(host, { kind: "deleted" }, links);
 }
@@ -56,11 +56,11 @@ async function emailAdmins(
   reason: { kind: "ended"; status: string } | { kind: "deleted" } | { kind: "disconnected" },
   links: store.LinkRow[]
 ): Promise<void> {
-  const to = adminEmails();
+  const to = adminAlertEmails();
   const key = process.env.RESEND_API_KEY;
-  if (to.length === 0 || !key) {
+  if (!key) {
     // Still marked, so they show on the admin page.
-    console.error("Unlink email not sent: ADMIN_EMAILS or RESEND_API_KEY is missing.");
+    console.error("Unlink email not sent: RESEND_API_KEY is missing.");
     return;
   }
 
