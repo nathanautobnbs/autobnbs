@@ -53,23 +53,54 @@ Keep the room exactly as it is in the photo:
 
 Natural, realistic and true to the photo.`;
 
+// For two rooms the host says connect (you can walk straight from one into
+// the next): a clip from the end of the first room's clip (first frame) to
+// the start of the next one's (last frame). Its middle frames are checked
+// for anything invented (lib/walkthrough/jobs.ts).
+export const TRANSITION_PROMPT = `A short real estate video clip: one smooth, continuous drone glide through a real home, from the first image to the last image. Both images are real photos of this home.
+
+Camera: already moving at the very first frame, at one slow, steady speed the whole way, like a stabilised drone or gimbal: smooth and level, no shake, no cuts, no fades. It travels along the real path between the two views: within the same room, or through the real opening that leads from the first space into the second. It ends exactly on the last image.
+
+Only show what is in the two images:
+- Don't add rooms, hallways, doors, doorways, openings, windows, stairs, furniture, decor or features that aren't in the images.
+- Don't change the layout or make spaces look bigger.
+- Keep every object, surface and finish the same, in the same condition. Keep the lighting and time of day as they are.
+- No people, no animals, no text or captions.
+
+Natural, realistic and true to the photos.`;
+
 const CONTENT_FILTER = /SensitiveContent|ContentFilter|Moderation|RiskControl|PolicyViolation|inappropriate/i;
 const ACCOUNT_ERRORS = /AuthenticationError|InvalidApiKey|ModelNotOpen|AccessDenied|AccountOverdue|Insufficient|Quota/i;
 
-// Starts one clip from one photo (a public URL or a base64 data URI).
+// Starts one room's clip from its photo (a public URL or a base64 data URI).
 // Async: returns the BytePlus task id to poll.
 // A failure that isn't the photo's (a filtered photo) emails the admins,
 // at most hourly (lib/ai/outage.ts).
 export async function startClip(imageUrl: string): Promise<string> {
+  return startTask(CLIP_PROMPT, [{ type: "image_url", image_url: { url: imageUrl }, role: "first_frame" }]);
+}
+
+// Starts a transition between two connected rooms: from `firstUrl` (the
+// end of the first room's clip) to `lastUrl` (the start of the next).
+export async function startTransition(firstUrl: string, lastUrl: string): Promise<string> {
+  return startTask(TRANSITION_PROMPT, [
+    { type: "image_url", image_url: { url: firstUrl }, role: "first_frame" },
+    { type: "image_url", image_url: { url: lastUrl }, role: "last_frame" },
+  ]);
+}
+
+type ImagePart = { type: "image_url"; image_url: { url: string }; role: "first_frame" | "last_frame" };
+
+async function startTask(prompt: string, images: ImagePart[]): Promise<string> {
   try {
-    return await startClipOnce(imageUrl);
+    return await startTaskOnce(prompt, images);
   } catch (err) {
     if (!(err instanceof ContentFilterError)) await alertProviderFailure("BytePlus", err);
     throw err;
   }
 }
 
-async function startClipOnce(imageUrl: string): Promise<string> {
+async function startTaskOnce(prompt: string, images: ImagePart[]): Promise<string> {
   let res: Response;
   try {
     res = await fetch(`${ARK_BASE_URL}/contents/generations/tasks`, {
@@ -78,12 +109,9 @@ async function startClipOnce(imageUrl: string): Promise<string> {
       signal: AbortSignal.timeout(60_000),
       body: JSON.stringify({
         model: SEEDANCE_MODEL,
-        content: [
-          { type: "text", text: CLIP_PROMPT },
-          { type: "image_url", image_url: { url: imageUrl }, role: "first_frame" },
-        ],
-        // The photo's own shape: any other ratio would crop it or make the
-        // model invent what's beyond its edges.
+        content: [{ type: "text", text: prompt }, ...images],
+        // The (first) photo's own shape: any other ratio would crop it or
+        // make the model invent what's beyond its edges.
         ratio: "adaptive",
         resolution: VIDEO_RESOLUTION,
         duration: CLIP_SECONDS,

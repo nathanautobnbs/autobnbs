@@ -1,7 +1,7 @@
 // Server-only: one walkthrough video, from the host's photos to the
 // finished file. Each photo becomes its own clip (lib/walkthrough/seedance.ts);
-// the clips are checked, then joined into one continuous glide, with the
-// host's choice of music or none (lib/walkthrough/ffmpeg.ts).
+// the clips are checked, then joined into one continuous glide
+// (lib/walkthrough/ffmpeg.ts).
 //
 // The job lives in walkthrough_jobs (supabase/walkthrough_clips.sql). It's
 // moved along by whoever gets its lease: the background worker
@@ -25,7 +25,7 @@ import { isEmailConfigured, sendEmail } from "@/lib/email/send";
 import { recordActivity, toolLink } from "@/lib/activity/record";
 import { movedSceneMatch } from "@/lib/images/sceneMatch";
 import { deleteMediaFiles, deleteMediaFolder, downloadMedia, uploadMedia } from "@/lib/supabase/storage";
-import { clipInfo, joinClips, parseMusic, type MusicTrack } from "./ffmpeg";
+import { clipInfo, joinClips } from "./ffmpeg";
 import { CLIP_SECONDS, WALKTHROUGH_MIN_PHOTOS, checkSeedanceTaskStatus, startClip } from "./seedance";
 
 // A clip's first or last frame scoring below this (movedSceneMatch, which
@@ -88,39 +88,12 @@ async function saveJob(jobId: string, patch: Partial<JobRow>): Promise<void> {
   await supabaseRest(jobFilter(jobId), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(patch) });
 }
 
-export async function createJob(ticket: UsageTicket, jobId: string, propertyId: string, clips: Clip[], music: MusicTrack | null): Promise<void> {
-  const insert = (withMusic: boolean) =>
-    supabaseRest("walkthrough_jobs", {
-      method: "POST",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({
-        task_id: jobId,
-        user_id: ticket.userId,
-        month: ticket.month,
-        property_id: propertyId,
-        clips,
-        ...(withMusic && music ? { music } : {}),
-      }),
-    });
-  try {
-    await insert(true);
-  } catch (err) {
-    // Before the music column exists (supabase/walkthrough_clips.sql), the
-    // video is still made, without music.
-    if (!music || !/music/i.test(String(err))) throw err;
-    console.error("walkthrough_jobs has no music column yet: making the video without music.", err);
-    await insert(false);
-  }
-}
-
-// The music the host chose, or null (none, or no music column yet).
-async function jobMusic(jobId: string): Promise<MusicTrack | null> {
-  try {
-    const res = await supabaseRest(`${jobFilter(jobId)}&select=music`, { method: "GET" });
-    return parseMusic(((await res.json()) as { music: unknown }[])[0]?.music);
-  } catch {
-    return null;
-  }
+export async function createJob(ticket: UsageTicket, jobId: string, propertyId: string, clips: Clip[]): Promise<void> {
+  await supabaseRest("walkthrough_jobs", {
+    method: "POST",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ task_id: jobId, user_id: ticket.userId, month: ticket.month, property_id: propertyId, clips }),
+  });
 }
 
 // Takes the job for `ms` if no one else has it (one update, so two can't
@@ -215,10 +188,10 @@ async function finishVideo(job: JobRow, clips: Clip[]): Promise<string> {
     clips.map(async (c) => {
       const status = await checkSeedanceTaskStatus(c.taskId!);
       if (!status.videoUrl) throw new Error("A finished clip has no video.");
-      return { video: await fetchVideo(status.videoUrl), seconds: c.seconds ?? CLIP_SECONDS };
+      return { video: await fetchVideo(status.videoUrl), seconds: c.seconds ?? CLIP_SECONDS, kind: "room" as const };
     })
   );
-  const joined = await joinClips(videos, { width: clips[0].width ?? 1280, height: clips[0].height ?? 720 }, await jobMusic(job.task_id));
+  const joined = await joinClips(videos, videos.slice(1).map(() => "dissolve" as const), { width: clips[0].width ?? 1280, height: clips[0].height ?? 720 });
   const path = `${jobFolder(job.user_id, job.property_id!, job.task_id)}/walkthrough.mp4`;
   await uploadMedia(path, new Uint8Array(joined).buffer as ArrayBuffer, "video/mp4");
   return path;

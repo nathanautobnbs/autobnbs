@@ -1,11 +1,11 @@
 // Server-only: video work for the Walkthrough Builder with the ffmpeg
 // binary from ffmpeg-static (included in the walkthrough functions'
 // bundles by next.config.mjs). Pulls a clip's first and last frames for the
-// layout check, and joins the clips into one continuous glide: each clip
-// speeds up gently into the join and out of it, and a short dissolve while
-// both are moving takes it straight into the next room. Nothing is made
-// between rooms: every frame is from one of the host's own clips. Optional
-// background music is made here too (see MUSIC).
+// layout check, and joins the clips into one video. Rooms the host says
+// connect are joined through an AI transition clip with straight cuts, so
+// they play as one continuous flight; other rooms flow into each other with
+// a short dissolve while moving. A photo that's a different shape from the
+// video sits on a blurred, enlarged copy of itself instead of black bars.
 
 import { execFile } from "child_process";
 import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
@@ -56,37 +56,48 @@ export async function clipInfo(video: Buffer): Promise<ClipInfo> {
 
 // ---------- Joining ----------
 
-// The dissolve between two clips, and the speed ramp either side of it:
-// the clip's speed rises to RAMP_SPEED over its last RAMP_OUT seconds and
-// falls back from it over the next clip's first RAMP_IN seconds.
+// The dissolve between two rooms that don't connect, and the speed ramp
+// either side of a join: the clip's speed rises to RAMP_SPEED over its last
+// RAMP_OUT seconds and falls back from it over the next one's first
+// RAMP_IN seconds.
 export const DISSOLVE_SECONDS = 0.3;
 const RAMP_SPEED = 1.6;
 const RAMP_IN = 0.5;
 const RAMP_OUT = 0.6;
 
-// How long a clip of `seconds` plays for once its ends are sped up.
-export function rampedSeconds(seconds: number, first: boolean, last: boolean): number {
-  const squeeze = Math.log(RAMP_SPEED) / (RAMP_SPEED - 1); // < 1
-  const head = first ? 0 : RAMP_IN;
-  const tail = last ? 0 : RAMP_OUT;
-  return seconds - (head + tail) * (1 - squeeze);
+// One piece of the video: a room's clip, or a transition between two rooms.
+export type Segment = { video: Buffer; seconds: number; kind: "room" | "transition" };
+// How each piece leads into the next: through a transition (a straight
+// cut, on both sides of it) or a dissolve.
+export type Join = "cut" | "dissolve";
+
+// Room clips speed up into a join and out of it; transitions play as made.
+function ramps(segments: Segment[], i: number): { head: number; tail: number } {
+  if (segments[i].kind !== "room") return { head: 0, tail: 0 };
+  return { head: i > 0 ? RAMP_IN : 0, tail: i < segments.length - 1 ? RAMP_OUT : 0 };
+}
+
+const SQUEEZE = Math.log(RAMP_SPEED) / (RAMP_SPEED - 1); // < 1
+
+// How long a piece plays for once its ends are sped up.
+function playSeconds(segments: Segment[], i: number): number {
+  const { head, tail } = ramps(segments, i);
+  return segments[i].seconds - (head + tail) * (1 - SQUEEZE);
 }
 
 // The whole video's length.
-export function joinedSeconds(clipSeconds: number[]): number {
-  const n = clipSeconds.length;
-  const plays = clipSeconds.map((s, i) => rampedSeconds(s, i === 0, i === n - 1));
-  return plays.reduce((a, b) => a + b, 0) - Math.max(0, n - 1) * DISSOLVE_SECONDS;
+export function joinedSeconds(segments: Segment[], joins: Join[]): number {
+  const plays = segments.map((_, i) => playSeconds(segments, i));
+  return plays.reduce((a, b) => a + b, 0) - joins.filter((j) => j === "dissolve").length * DISSOLVE_SECONDS;
 }
 
 // setpts for the ramp: maps the clip's own time (T, seconds) to when it
 // plays. The speed changes smoothly (linearly), so the time is a log.
-function rampPts(seconds: number, first: boolean, last: boolean): string {
+function rampPts(seconds: number, h: number, e: number): string {
+  if (h === 0 && e === 0) return "PTS";
   const k = RAMP_SPEED - 1;
-  const h = first ? 0 : RAMP_IN;
-  const e = last ? 0 : RAMP_OUT;
   const a = seconds - e; // the tail starts here
-  const H = (h * Math.log(RAMP_SPEED)) / k; // how long the head plays
+  const H = h * SQUEEZE; // how long the head plays
   const f = (x: number) => x.toFixed(4);
   const head = h > 0 ? `(${f(h / k)})*log(${f(RAMP_SPEED)}/(${f(RAMP_SPEED)}-${f(k / h)}*T))` : "0";
   const middle = `(${f(H)}+T-${f(h)})`;
@@ -94,43 +105,56 @@ function rampPts(seconds: number, first: boolean, last: boolean): string {
   return `if(lt(T,${f(h)}),${head},if(lt(T,${f(a)}),${middle},${tail}))/TB`;
 }
 
-// Joins the clips in order (see the top of this file), at the first clip's
-// size (others are fitted inside it, never cropped). With music, adds that
-// track under it; otherwise no sound.
-export async function joinClips(
-  clips: { video: Buffer; seconds: number }[],
-  size: { width: number; height: number },
-  music: MusicTrack | null = null
-): Promise<Buffer> {
-  if (clips.length === 0) throw new Error("No clips to join.");
+// Fits [in] inside W x H on a blurred, enlarged copy of itself, as [out].
+// (A picture the video's own shape just fills it.)
+export function fitOnBlur(input: string, output: string, W: number, H: number, tag: string): string {
+  return (
+    `[${input}]split[${tag}a][${tag}b];` +
+    `[${tag}a]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},gblur=sigma=40,eq=brightness=-0.06:saturation=0.85[${tag}bg];` +
+    `[${tag}b]scale=${W}:${H}:force_original_aspect_ratio=decrease[${tag}fg];` +
+    `[${tag}bg][${tag}fg]overlay=(W-w)/2:(H-h)/2,setsar=1[${output}]`
+  );
+}
+
+const even = (n: number) => Math.round(n / 2) * 2;
+
+// Joins the pieces in order (see the top of this file) at `size`. No sound.
+// joins[i] is how piece i leads into piece i + 1.
+export async function joinClips(segments: Segment[], joins: Join[], size: { width: number; height: number }): Promise<Buffer> {
+  const n = segments.length;
+  if (n === 0) throw new Error("No clips to join.");
+  if (joins.length !== n - 1) throw new Error("Each pair of clips needs a join.");
   // Even sizes, which H.264 needs.
-  const W = Math.round(size.width / 2) * 2;
-  const H = Math.round(size.height / 2) * 2;
-  const n = clips.length;
+  const W = even(size.width);
+  const H = even(size.height);
   return inTempDir(async (dir) => {
     const inputs: string[] = [];
     for (let i = 0; i < n; i++) {
       const file = join(dir, `clip${i}.mp4`);
-      await writeFile(file, clips[i].video);
+      await writeFile(file, segments[i].video);
       inputs.push("-i", file);
     }
-    const plays = clips.map((c, i) => rampedSeconds(c.seconds, i === 0, i === n - 1));
-    const filters = clips.map(
-      (c, i) =>
-        `[${i}:v]trim=duration=${c.seconds.toFixed(3)},setpts=PTS-STARTPTS,setpts='${rampPts(c.seconds, i === 0, i === n - 1)}',fps=24,` +
-        `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p,` +
-        `trim=duration=${plays[i].toFixed(3)},setpts=PTS-STARTPTS[v${i}]`
-    );
+    const plays = segments.map((_, i) => playSeconds(segments, i));
+    const filters: string[] = [];
+    segments.forEach((c, i) => {
+      const { head, tail } = ramps(segments, i);
+      filters.push(`[${i}:v]trim=duration=${c.seconds.toFixed(3)},setpts=PTS-STARTPTS,setpts='${rampPts(c.seconds, head, tail)}',fps=24[r${i}]`);
+      filters.push(fitOnBlur(`r${i}`, `f${i}`, W, H, `b${i}`));
+      filters.push(`[f${i}]format=yuv420p,trim=duration=${plays[i].toFixed(3)},setpts=PTS-STARTPTS[v${i}]`);
+    });
     let last = "v0";
-    let offset = 0;
+    let length = plays[0];
     for (let i = 1; i < n; i++) {
-      offset += plays[i - 1] - DISSOLVE_SECONDS;
       const out = i === n - 1 ? "vout" : `x${i}`;
-      filters.push(`[${last}][v${i}]xfade=transition=fade:duration=${DISSOLVE_SECONDS}:offset=${offset.toFixed(3)}[${out}]`);
+      if (joins[i - 1] === "dissolve") {
+        filters.push(`[${last}][v${i}]xfade=transition=fade:duration=${DISSOLVE_SECONDS}:offset=${(length - DISSOLVE_SECONDS).toFixed(3)}[${out}]`);
+        length += plays[i] - DISSOLVE_SECONDS;
+      } else {
+        filters.push(`[${last}][v${i}]concat=n=2:v=1:a=0[${out}]`);
+        length += plays[i];
+      }
       last = out;
     }
-    const total = joinedSeconds(clips.map((c) => c.seconds));
-    if (music) filters.push(musicFilter(music, total, "aout"));
     const output = join(dir, "walkthrough.mp4");
     await run(
       [
@@ -139,7 +163,7 @@ export async function joinClips(
         filters.join(";"),
         "-map",
         n === 1 ? "[v0]" : "[vout]",
-        ...(music ? ["-map", "[aout]", "-c:a", "aac", "-b:a", "128k", "-shortest"] : ["-an"]),
+        "-an",
         "-c:v",
         "libx264",
         "-preset",
@@ -153,74 +177,40 @@ export async function joinClips(
         "-y",
         output,
       ],
-      240_000
+      300_000
     );
     return readFile(output);
   });
 }
 
-// ---------- Music ----------
-//
-// Calm background tracks, made here from plain sine tones (soft chords
-// that change every few seconds), so they're ours and free to use: no
-// licence, nothing to download. The host picks one, or none.
-
-export const MUSIC_TRACKS = ["calm", "warm", "bright"] as const;
-export type MusicTrack = (typeof MUSIC_TRACKS)[number];
-
-export function parseMusic(value: unknown): MusicTrack | null {
-  return typeof value === "string" && (MUSIC_TRACKS as readonly string[]).includes(value) ? (value as MusicTrack) : null;
+// A still (JPEG) fitted to W x H on its own blurred copy: a transition's
+// last frame when the next photo is a different shape, so the transition
+// lands exactly on how that room's clip is shown.
+export async function fitStill(image: Buffer, size: { width: number; height: number }): Promise<Buffer> {
+  const W = even(size.width);
+  const H = even(size.height);
+  return inTempDir(async (dir) => {
+    const input = join(dir, "in.png");
+    const output = join(dir, "out.jpg");
+    await writeFile(input, image);
+    await run(["-i", input, "-filter_complex", fitOnBlur("0:v", "o", W, H, "s"), "-map", "[o]", "-frames:v", "1", "-q:v", "2", "-y", output]);
+    return readFile(output);
+  });
 }
 
-// Four chords each (MIDI notes, bass first), and how each track sounds.
-const TRACKS: Record<MusicTrack, { chords: number[][]; bar: number; brightness: number; sparkle: boolean }> = {
-  // C major 7, A minor 7, F major 7, G6
-  calm: { chords: [[36, 55, 59, 64, 67], [33, 55, 60, 64, 69], [29, 57, 60, 64, 65], [31, 55, 59, 62, 64]], bar: 5, brightness: 1600, sparkle: false },
-  // F major 9, D minor 7, B flat major 7, C sus
-  warm: { chords: [[29, 57, 60, 64, 67], [26, 57, 60, 62, 65], [34, 57, 62, 65, 69], [36, 55, 60, 65, 67]], bar: 4, brightness: 1300, sparkle: false },
-  // G add 9, E minor 7, C major 7, D6, with a soft high arpeggio
-  bright: { chords: [[31, 59, 62, 67, 69], [28, 59, 62, 64, 67], [36, 59, 64, 67, 71], [38, 57, 62, 66, 71]], bar: 4, brightness: 2600, sparkle: true },
-};
-
-const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
-
-// One channel of a track (detune makes the two channels differ slightly).
-function musicExpr(t: (typeof TRACKS)[MusicTrack], detune: number): string {
-  const L = t.bar;
-  const X = 1.5; // chord crossfade
-  // Voices A and B take turns (A the even chords, B the odd), each fading
-  // in and out, so a chord change is a smooth crossfade.
-  const env = (shift: number) => {
-    const tau = `mod(t+${X / 2}-${shift}+${4 * L},${2 * L})`;
-    return `pow(sin(PI/2*clip(${tau}/${X},0,1)),2)*pow(cos(PI/2*clip((${tau}-${L})/${X},0,1)),2)`;
-  };
-  const index = (shift: number, odd: number) => `mod(2*floor((t+${X / 2}-${shift}+${4 * L})/${2 * L})+${odd},4)`;
-  const pick = (reg: number, note: number) =>
-    t.chords.reduceRight<string>((acc, chord, i) => (acc ? `if(eq(ld(${reg}),${i}),${(hz(chord[note]) * detune).toFixed(3)},${acc})` : (hz(chord[note]) * detune).toFixed(3)), "");
-  const tone = (f: string, amp: number) => `${amp}*(sin(2*PI*${f}*t)+0.3*sin(4*PI*${f}*t)+0.08*sin(6*PI*${f}*t))`;
-  const voice = (reg: number, envReg: number) => {
-    const parts = [tone(pick(reg, 0), 0.22)]; // bass
-    for (let k = 1; k < 5; k++) parts.push(tone(pick(reg, k), 0.1));
-    return `ld(${envReg})*(${parts.join("+")})`;
-  };
-  let expr = `st(0,${index(0, 0)})+st(1,${env(0)})+st(2,${index(L, 1)})+st(3,${env(L)})`;
-  expr = `0*(${expr})+${voice(0, 1)}+${voice(2, 3)}`;
-  if (t.sparkle) {
-    // A note of the current chord every half second, an octave up, decaying.
-    expr += `+0.05*exp(-5*mod(t,0.5))*sin(2*PI*if(lt(ld(1),0.5),${pick(2, 0)},${pick(0, 0)})*${(Math.pow(2, 3) * 1).toFixed(0)}*t)`;
-  }
-  // Slow swell.
-  return `(${expr})*(0.85+0.15*sin(2*PI*t/${3 * L}))`;
-}
-
-// A filter making `seconds` of the track as [label].
-function musicFilter(track: MusicTrack, seconds: number, label: string): string {
-  const t = TRACKS[track];
-  const d = seconds.toFixed(3);
-  const fadeOut = Math.max(0, seconds - 2.5).toFixed(3);
-  return (
-    `aevalsrc=exprs='${musicExpr(t, 1)}|${musicExpr(t, 1.004)}':c=stereo:s=44100:d=${d},` +
-    `lowpass=f=${t.brightness},aecho=0.8:0.6:70|110:0.25|0.18,` +
-    `afade=t=in:d=1.5,afade=t=out:st=${fadeOut}:d=2.5,loudnorm=I=-26:TP=-3,aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[${label}]`
-  );
+// Frames from a clip at the given fractions of its length (PNG).
+export async function framesAt(video: Buffer, fractions: number[]): Promise<Buffer[]> {
+  const info = await clipInfo(video);
+  return inTempDir(async (dir) => {
+    const input = join(dir, "clip.mp4");
+    await writeFile(input, video);
+    const out: Buffer[] = [];
+    for (let i = 0; i < fractions.length; i++) {
+      const f = fractions[i];
+      const file = join(dir, `f${i}.png`);
+      await run(["-ss", (info.seconds * f).toFixed(3), "-i", input, "-frames:v", "1", "-y", file]);
+      out.push(await readFile(file));
+    }
+    return out;
+  });
 }

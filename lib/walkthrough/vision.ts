@@ -105,3 +105,50 @@ export function orderByRoomType(checks: PhotoCheck[]): PhotoCheck[] {
     return diff !== 0 ? diff : a.index - b.index;
   });
 }
+
+// ---------- Transitions between connected rooms ----------
+
+export type TransitionCheck = { ok: boolean; reason: string };
+
+// Compares a transition's middle frames with the two real photos it joins:
+// not ok if they show a room, hallway, doorway, opening, window, stairs,
+// furniture or feature that's in neither photo (or people or text). Images
+// are public URLs or data URIs. Throws VisionCheckError (or
+// GatewayBusyError) if it can't tell: the caller treats that as a fail.
+export async function checkTransition(photoA: string, photoB: string, frames: string[]): Promise<TransitionCheck> {
+  const content: ContentPart[] = [
+    {
+      type: "text",
+      text: `You are checking an AI-made video transition for a real estate listing. Photo A and Photo B are real photos of a home. The transition is meant to be a camera glide from the view in Photo A to the view in Photo B, moving only through space that is really there. Then come ${frames.length} frames from the middle of the transition, in order.
+
+Answer ok = false if ANY frame shows something that is not in Photo A or Photo B and couldn't simply be the space between them as the camera moves: a different or extra room, a hallway, a doorway, door, opening, window or stairs that isn't in either photo, furniture, decor or fittings that aren't in either photo, a changed layout, a space that looks bigger, a change of lighting or time of day, people, animals or text. Parts of the two photos seen from a new angle, or the floor, walls and ceiling between the two views, are fine. Answer ok = true only if every frame is plausibly the same real space. Give a short reason either way.`,
+    },
+    { type: "text", text: "Photo A:" },
+    { type: "image_url", image_url: { url: photoA } },
+    { type: "text", text: "Photo B:" },
+    { type: "image_url", image_url: { url: photoB } },
+  ];
+  frames.forEach((url, i) => {
+    content.push({ type: "text", text: `Transition frame ${i + 1}:` });
+    content.push({ type: "image_url", image_url: { url } });
+  });
+  try {
+    const out = await generateJson<{ ok: boolean; reason: string }>({
+      name: "transition_check",
+      model: AI_MODELS.walkthroughPhotoCheck,
+      user: content,
+      schema: {
+        type: "object",
+        properties: { ok: { type: "boolean" }, reason: { type: "string" } },
+        required: ["ok", "reason"],
+        additionalProperties: false,
+      },
+    });
+    if (typeof out?.ok !== "boolean") throw new VisionCheckError("The transition check didn't answer.");
+    return { ok: out.ok, reason: String(out.reason ?? "").slice(0, 300) };
+  } catch (err) {
+    if (err instanceof GatewayBusyError || err instanceof VisionCheckError) throw err;
+    if (err instanceof GatewayNotConfiguredError) throw new VisionCheckError("AI_GATEWAY_API_KEY is not configured.");
+    throw new VisionCheckError(err instanceof Error ? err.message : "Transition check request failed.");
+  }
+}
