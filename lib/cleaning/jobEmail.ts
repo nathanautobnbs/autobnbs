@@ -142,6 +142,13 @@ export type JobEmailInput = {
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || "there";
 
+// The last line of every email to a cleaner: its Reply-To is the host.
+const replyLine = (hostName: string) => `Reply to this email to contact ${firstName(hostName)} directly.`;
+const replyRow = (hostName: string) => `
+        <tr>
+          <td style="padding:16px 4px 0;font-size:14px;line-height:20px;color:${MUTED};">${escapeHtml(replyLine(hostName))}</td>
+        </tr>`;
+
 function whenText(job: Pick<JobEmailInput, "date" | "time">): string {
   return job.time ? `${formatDate(job.date)} at ${formatTime(job.time)}` : formatDate(job.date);
 }
@@ -222,11 +229,7 @@ export function buildJobEmail(job: JobEmailInput): string {
           </td>
         </tr>
         ${hostBlock(job.host, "Your host")}
-        <tr>
-          <td style="padding:12px 4px 0;font-size:14px;line-height:20px;color:${MUTED};">
-            Questions? Reply to this email and it will go straight to ${escapeHtml(firstName(job.host.name))}.
-          </td>
-        </tr>`;
+        ${replyRow(job.host.name)}`;
 
   return emailShell(`${variant.label}: ${when} at ${job.propertyName}. Tap to confirm or let your host know.`, content);
 }
@@ -259,7 +262,7 @@ export function buildJobEmailText(job: JobEmailInput): string {
     `Phone: ${job.host.phone}`,
     `Email: ${job.host.email}`,
     "",
-    `Reply to this email to reach ${firstName(job.host.name)} directly.`,
+    replyLine(job.host.name),
   ];
   return lines.filter((l, i) => l !== "" || lines[i - 1] !== "").join("\n");
 }
@@ -312,7 +315,7 @@ export function buildCleanerNoticeEmail(n: CleanerNoticeInput): string {
             </table>
           </td>
         </tr>
-        ${hostBlock(n.host, "Your host")}`;
+        ${hostBlock(n.host, "Your host")}${replyRow(n.host.name)}`;
   return emailShell(cleanerNoticeSubject(n), content);
 }
 
@@ -327,6 +330,8 @@ export function buildCleanerNoticeText(n: CleanerNoticeInput): string {
     `Was: ${whenText(n)}`,
     "",
     `Your host: ${n.host.name}, ${n.host.phone}, ${n.host.email}`,
+    "",
+    replyLine(n.host.name),
   ]
     .filter((l, i, all) => l !== "" || all[i - 1] !== "")
     .join("\n");
@@ -389,7 +394,7 @@ export function buildCleanerBookedEmail(b: CleanerBookedInput): string {
             </table>
           </td>
         </tr>
-        ${hostBlock(b.host, "Your host")}`;
+        ${hostBlock(b.host, "Your host")}${replyRow(b.host.name)}`;
   return emailShell(cleanerBookedSubject(b), content);
 }
 
@@ -407,6 +412,8 @@ export function buildCleanerBookedText(b: CleanerBookedInput): string {
     b.notes ? `Notes: ${b.notes}` : "",
     "",
     `Your host: ${b.host.name}, ${b.host.phone}, ${b.host.email}`,
+    "",
+    replyLine(b.host.name),
   ]
     .filter((l, i, all) => l !== "" || all[i - 1] !== "")
     .join("\n");
@@ -619,7 +626,7 @@ export function buildChatEmail(e: ChatEmailInput, to: "cleaner" | "host"): strin
               ? `Tap Reply to see the whole conversation and answer ${escapeHtml(firstName(e.fromName))}. No login needed.`
               : `Replies you send from the dashboard are emailed to ${escapeHtml(firstName(e.fromName))}.`
           }</td>
-        </tr>`;
+        </tr>${to === "cleaner" ? replyRow(e.fromName) : ""}`;
   return emailShell(`${e.fromName}: ${e.message.slice(0, 90)}`, content);
 }
 
@@ -629,6 +636,6 @@ export function buildChatEmailText(e: ChatEmailInput, to: "cleaner" | "host"): s
     "",
     e.message,
     "",
-    to === "cleaner" ? `Reply: ${e.buttonUrl}` : `Open the chat: ${e.buttonUrl}`,
+    to === "cleaner" ? `Reply: ${e.buttonUrl}\n\n${replyLine(e.fromName)}` : `Open the chat: ${e.buttonUrl}`,
   ].join("\n");
 }

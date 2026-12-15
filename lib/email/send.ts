@@ -25,6 +25,8 @@ export const FROM = "AutoBNBs <contact@autobnbs.com>";
 // Host Tools emails (to hosts, cleaners and us) come from this name, so
 // they stand apart from Management emails in the shared inbox.
 export const HOST_TOOLS_FROM = "AutoBNBs Host Tools <contact@autobnbs.com>";
+// Hosts' replies come to us (they're customers asking for help).
+export const HOST_REPLY_TO = "contact@autobnbs.com";
 
 // What the subject starts with, e.g. "[Host Tools] New clean: …".
 export type EmailLabel = "Host Tools" | "Management";
@@ -79,6 +81,8 @@ export async function sendEmail(m: EmailMessage): Promise<SendResult> {
   if (!apiKey) throw new EmailSendError("Email isn't set up: RESEND_API_KEY is missing on the server.");
   const to = (Array.isArray(m.to) ? m.to : [m.to]).map((a) => a.trim()).filter(Boolean);
   if (to.length === 0) throw new EmailSendError(`No address to send the ${m.kind} email to.`);
+  // A cleaner's replies go to their host, never to us.
+  if (m.audience === "cleaner" && !m.replyTo) throw new EmailSendError(`The ${m.kind} email to a cleaner has no Reply-To (it must be the host).`);
 
   if (m.category !== "essential" && m.userId && !emailEnabled(await emailSettings(m.userId), m.category)) {
     return { sent: false, reason: "turned_off" };
@@ -108,6 +112,9 @@ export async function sendEmail(m: EmailMessage): Promise<SendResult> {
   const text = optional ? `${m.text}\n\nManage email settings: ${settingsUrl}` : m.text;
   const key = (m.idempotencyKey ?? (m.once ? `${m.kind}-${m.once}` : undefined))?.slice(0, 256);
 
+  // Replies: a host's come to us unless the email says otherwise (a
+  // cleaner's message to them).
+  const replyTo = m.replyTo ?? (m.audience === "host" ? HOST_REPLY_TO : undefined);
   const label = m.label === undefined ? "Host Tools" : m.label;
   const from = m.from ?? (label === "Host Tools" ? HOST_TOOLS_FROM : FROM);
   const subject = labelSubject(m.subject, label);
@@ -115,7 +122,7 @@ export async function sendEmail(m: EmailMessage): Promise<SendResult> {
   try {
     const id = await deliver(
       new Resend(apiKey),
-      { from, to, replyTo: m.replyTo, subject, html, text, attachments: m.attachments },
+      { from, to, replyTo, subject, html, text, attachments: m.attachments },
       key
     );
     if (logId !== null) await updateLog(logId, { status: "sent", resend_id: id }).catch(() => {});

@@ -4,9 +4,10 @@
 //
 // - The host sees AI_UNAVAILABLE (and the route gives back the use, so it
 //   isn't counted against their monthly limit).
-// - The admins (ADMIN_EMAILS) get an email saying which provider failed, at
+// - Our inbox (ADMIN_ALERT_EMAILS) gets an email saying which provider failed, at
 //   most one per provider per hour. "Once per hour" is enforced through
 //   email_log (sendEmail's `once`), so it holds across server instances.
+import { adminAlertEmails } from "@/lib/admin";
 import { sendEmail } from "@/lib/email/send";
 import { escapeHtml } from "@/lib/cleaning/jobEmail";
 
@@ -15,18 +16,11 @@ export type AiProvider = "BytePlus" | "AI Gateway";
 export const AI_UNAVAILABLE = "This AI feature is temporarily unavailable. Please try again later.";
 export const NOT_COUNTED = "It hasn't been counted against your monthly limit.";
 
-function adminEmails(): string[] {
-  return (process.env.ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((e) => e.trim())
-    .filter(Boolean);
-}
-
 // Never throws, and never holds up the host's request for long.
 export async function alertProviderFailure(provider: AiProvider, err: unknown): Promise<void> {
   const detail = (err instanceof Error ? `${err.name}: ${err.message}` : String(err)).slice(0, 600);
   console.error(`AI provider failure (${provider}): ${detail}`);
-  const to = adminEmails();
+  const to = adminAlertEmails();
   if (to.length === 0 || !process.env.RESEND_API_KEY) return;
   const hour = new Date().toISOString().slice(0, 13); // 2026-11-30T05 (UTC)
   const slug = provider === "BytePlus" ? "byteplus" : "ai-gateway";
