@@ -16,6 +16,7 @@ import { isSupabaseConfigured } from "@/lib/cleaning/supabase";
 import { siteUrl } from "@/lib/cleaning/http";
 import { requireSubscriber } from "@/lib/billing/entitlement";
 import { isPropertyId, ownsProperty } from "@/lib/walkthrough/videoStore";
+import { parseMusic } from "@/lib/walkthrough/ffmpeg";
 import { createJob, driveJob, jobFolder, kickWorker, newJobId, type Clip } from "@/lib/walkthrough/jobs";
 import { deleteMediaFolder, uploadMedia } from "@/lib/supabase/storage";
 
@@ -75,6 +76,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "The photos didn't arrive. Check your connection and try again." }, { status: 400 });
   }
   const files = formData.getAll("photos").filter((entry): entry is File => entry instanceof File);
+  // Background music, or none.
+  const music = parseMusic(formData.get("music"));
 
   // The property the video is saved to: one of the host's.
   const propertyId = formData.get("propertyId");
@@ -194,7 +197,7 @@ export async function POST(req: NextRequest) {
       await uploadMedia(path, new Uint8Array(photos[i].jpeg).buffer as ArrayBuffer, "image/jpeg");
       clips.push({ photo: path, taskId: null, attempts: 0, startedAt: null, state: "waiting" });
     }
-    await createJob(ticket, jobId, propertyId, clips);
+    await createJob(ticket, jobId, propertyId, clips, music);
   } catch (err) {
     console.error("Saving the walkthrough photos failed:", err);
     await refundUsage(ticket);

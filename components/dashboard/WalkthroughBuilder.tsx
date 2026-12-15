@@ -33,9 +33,20 @@ import { BUSY_MESSAGE, fetchWithBusyRetry, type BusyInfo } from "@/lib/ai/busy";
 const MIN_PHOTOS = 2;
 const MAX_PHOTOS = 12;
 const CLIP_SECONDS = 4;
-const FADE_SECONDS = 0.5;
+// What each join takes off: the dissolve and the sped-up ends
+// (lib/walkthrough/ffmpeg.ts joinedSeconds).
+const JOIN_SECONDS = 0.54;
 const RESOLUTION = "720p HD";
-const videoSeconds = (photos: number) => Math.round(photos * CLIP_SECONDS - Math.max(0, photos - 1) * FADE_SECONDS);
+const videoSeconds = (photos: number) => Math.round(photos * CLIP_SECONDS - Math.max(0, photos - 1) * JOIN_SECONDS);
+
+// lib/walkthrough/ffmpeg.ts MUSIC_TRACKS, and none.
+type Music = "none" | "calm" | "warm" | "bright";
+const MUSIC_CHOICES: { id: Music; label: string; hint: string }[] = [
+  { id: "none", label: "No music", hint: "Silent" },
+  { id: "calm", label: "Calm", hint: "Soft, slow chords" },
+  { id: "warm", label: "Warm", hint: "Low and mellow" },
+  { id: "bright", label: "Bright", hint: "Light, with a gentle sparkle" },
+];
 
 // Photos are sent as JPEG copies this size, so even 12 fit in one request.
 const SEND_LONG_EDGE = 1280;
@@ -108,6 +119,7 @@ function PropertyWalkthroughBuilder({ property }: { property: SchedulerProperty 
   const [dragOver, setDragOver] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
+  const [music, setMusic] = useState<Music>("none");
   // The photo check is waiting to retry because the AI service is busy.
   const [checkBusy, setCheckBusy] = useState<BusyInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -257,6 +269,7 @@ function PropertyWalkthroughBuilder({ property }: { property: SchedulerProperty 
         const body = new FormData();
         blobs.forEach((b, i) => body.append("photos", b, `photo-${i + 1}.jpg`));
         body.append("propertyId", propertyId);
+        body.append("music", music);
         return fetch("/api/walkthrough/generate", { method: "POST", body });
       }, setCheckBusy);
       const data = await res.json().catch(() => ({}));
@@ -591,7 +604,28 @@ function PropertyWalkthroughBuilder({ property }: { property: SchedulerProperty 
                     </p>
                   </div>
                 )}
-                <div className={`${usage ? "mt-4" : "mt-6"} flex flex-wrap items-center justify-between gap-3`}>
+                <fieldset className={usage ? "mt-4" : "mt-6"}>
+                  <legend className="font-display font-semibold text-sm text-gray-900">Background music</legend>
+                  <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Background music">
+                    {MUSIC_CHOICES.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={music === m.id}
+                        onClick={() => setMusic(m.id)}
+                        title={m.hint}
+                        className={`min-h-11 px-4 rounded-full border text-sm font-display font-semibold transition-colors ${
+                          music === m.id ? "border-gray-900 bg-gray-900 text-white" : "border-gray-300 bg-white text-gray-700 hover:border-gray-500"
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-xs text-gray-500">Royalty-free tracks we make ourselves, so you can post the video anywhere.</p>
+                </fieldset>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                   <p className="text-xs text-gray-500">
                     {photos.length >= MIN_PHOTOS
                       ? `${photos.length} clips, about ${videoSeconds(photos.length)} seconds. ${costNote}`
@@ -640,11 +674,14 @@ function TipsAndLimits() {
         </p>
         <ul className="mt-2 text-sm text-gray-700 space-y-1 list-disc pl-5">
           <li>
-            {MIN_PHOTOS} to {MAX_PHOTOS} photos. Each becomes its own {CLIP_SECONDS}-second clip, with the camera moving gently inside that room.
+            {MIN_PHOTOS} to {MAX_PHOTOS} photos. Each becomes its own {CLIP_SECONDS}-second clip, with the camera gliding slowly forward inside that room.
           </li>
-          <li>Clips are joined with a fade, so the video never suggests how rooms connect.</li>
           <li>
-            Up to {videoSeconds(MAX_PHOTOS)} seconds long, {RESOLUTION} in your photos&apos; shape, no sound.
+            Clips flow into each other with a quick dissolve while the camera keeps moving, like one drone flythrough. Nothing is made between
+            rooms, so the video never suggests how rooms connect.
+          </li>
+          <li>
+            Up to {videoSeconds(MAX_PHOTOS)} seconds long, {RESOLUTION} in your photos&apos; shape, with calm music or none.
           </li>
           <li>Takes about 3 to 8 minutes. We&apos;ll email you when it&apos;s ready.</li>
         </ul>
