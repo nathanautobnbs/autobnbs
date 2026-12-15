@@ -212,13 +212,14 @@ export const DASHBOARD_GUIDES: Guide[] = [
     id: "walkthrough",
     title: "Walkthrough Builder",
     where: "Sidebar > Walkthrough Builder.",
-    intro: "Turns your listing photos into a short video tour, one gently moving clip per room.",
+    intro: "Turns your listing photos into a short video tour: one clip per room, gliding slowly forward, flowing into the next with a quick dissolve like one drone flythrough.",
     sections: [
       {
         steps: [
           "Pick the property in the property switcher.",
           "Add your photos: one per room, in landscape, with the lights on and no people in them. Put the entrance first and outside last.",
           "Drag the photos (or use the arrows) to set the order the video plays them in.",
+          "Under Background music, pick Calm, Warm or Bright, or No music. The tracks are made by us and free to use anywhere.",
           "Choose Generate walkthrough. It takes about 3 to 8 minutes, and we email you when it's ready.",
           "A photo with a person in it is marked Person detected: remove it and try again.",
           "When it's done, choose Download. Regenerate makes a new version (uses 1 video).",

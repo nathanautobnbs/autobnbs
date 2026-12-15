@@ -18,7 +18,9 @@ alter table public.walkthrough_jobs
   -- When the host was emailed that it's ready (or failed). Once only.
   add column if not exists notified_at timestamptz,
   -- Why it failed, in words for the host.
-  add column if not exists error text check (char_length(error) <= 500);
+  add column if not exists error text check (char_length(error) <= 500),
+  -- Background music the host chose (lib/walkthrough/ffmpeg.ts), or null.
+  add column if not exists music text check (music in ('calm', 'warm', 'bright'));
 
 comment on column public.walkthrough_jobs.clips is
   'Walkthrough Builder: one clip per photo (lib/walkthrough/jobs.ts Clip). Null for videos made before clips.';

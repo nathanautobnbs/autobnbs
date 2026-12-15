@@ -3,11 +3,12 @@
 //
 // Honesty first: every photo becomes its own short clip, made from that one
 // photo (it is the clip's first frame), with gentle camera movement inside
-// that room only. The clips are joined with a plain fade through black
-// (lib/walkthrough/ffmpeg.ts), so the video never shows the camera moving
-// from one room into another and never implies how rooms connect. Each
-// clip's first and last frames are checked against its photo
-// (lib/walkthrough/jobs.ts).
+// that room only. Every clip glides forward the same way, so joined with a
+// short dissolve while moving (lib/walkthrough/ffmpeg.ts) they play like
+// one continuous flythrough, but nothing is ever made between two rooms:
+// the video never shows the camera travelling from one room into another
+// and never implies how rooms connect. Each clip's first and last frames
+// are checked against its photo (lib/walkthrough/jobs.ts).
 
 import { ARK_BASE_URL, BytePlusAccountError, ContentFilterError, MissingApiKeyError, arkAuthHeader } from "@/lib/ai/byteplus";
 import { AI_MODELS } from "@/lib/ai/models";
@@ -31,21 +32,17 @@ export const SEEDANCE_MAX_ASPECT_RATIO = 2.5;
 export const WALKTHROUGH_MIN_PHOTOS = 2;
 export const WALKTHROUGH_MAX_PHOTOS = 12;
 
-// Each clip, and the fade through black between two clips. Also shown to
-// the host (components/dashboard/WalkthroughBuilder.tsx mirrors them).
+// Each clip's length. Seedance charges by the second, so longer clips
+// would cost more per video: kept at 4. Also shown to the host
+// (components/dashboard/WalkthroughBuilder.tsx mirrors it).
 export const CLIP_SECONDS = 4;
-export const FADE_SECONDS = 0.5;
 export const VIDEO_RESOLUTION = "720p";
-
-export function walkthroughSeconds(clips: number): number {
-  return Math.max(0, clips * CLIP_SECONDS - (clips - 1) * FADE_SECONDS);
-}
 
 // The same for every clip. It names no rooms and describes no route: the
 // photo is the whole scene.
 export const CLIP_PROMPT = `A short real estate video clip of the one room in this photo, filmed on a stabilised gimbal.
 
-Camera: a very slow, slight push-in towards the middle of the photo, as if the camera glides forward about half a step. Smooth and level, no shake, no cuts. No panning, turning or rotating, and no travelling down hallways or across the room. Everything visible at the end of the clip must already be visible in the photo: never show anything beyond the photo's edges. The camera never moves through a doorway, window or opening and never leaves this room.
+Camera: one section of a smooth drone flythrough. The camera is already moving at the very first frame and creeps straight forward very slowly at one steady speed for the whole clip: no speeding up, slowing down or stopping. The whole clip covers only a tiny distance, about 30 centimetres (one small step), so the view at the end is almost the same as the photo, just slightly closer. Like a stabilised drone or gimbal: perfectly smooth and level, no shake, no cuts. Straight ahead only, towards the middle of the photo: no turning, panning, tilting, rotating or sideways drift. Never travel down hallways, across the room or towards a door. Everything visible at the end of the clip must already be visible in the photo: never show anything beyond the photo's edges. The camera never moves through a doorway, window or opening and never leaves this room.
 
 Keep the room exactly as it is in the photo:
 - Don't add doors, openings, windows, rooms, furniture, decor or features that aren't in the photo.
