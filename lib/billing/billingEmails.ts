@@ -70,7 +70,6 @@ async function sendOnce(ref: string, kind: Kind, profile: Profile, email: Email)
   if (!(await claim(ref, kind, profile.id))) return false;
   try {
     await sendEmail({
-      from: `AutoBNBs <${SUPPORT_INBOX}>`,
       to: profile.email,
       replyTo: SUPPORT_INBOX,
       subject: email.subject,

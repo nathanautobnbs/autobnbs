@@ -10,6 +10,8 @@
 // - One retry: a temporary Resend error (rate limit, Resend's own error, a
 //   dropped connection) is retried once, with the same idempotency key so
 //   it can't arrive twice.
+// - Labelled: Host Tools emails come from "AutoBNBs Host Tools" with
+//   "[Host Tools]" in front of the subject (see `label`).
 // - Every email is logged with Resend's id, so /api/resend/webhook can tell
 //   whose email bounced or was marked as spam.
 
@@ -20,6 +22,20 @@ import { SITE_ORIGIN } from "@/lib/site";
 import { EMAIL_SETTINGS_PATH, emailEnabled, type EmailCategory } from "./categories";
 
 export const FROM = "AutoBNBs <contact@autobnbs.com>";
+// Host Tools emails (to hosts, cleaners and us) come from this name, so
+// they stand apart from Management emails in the shared inbox.
+export const HOST_TOOLS_FROM = "AutoBNBs Host Tools <contact@autobnbs.com>";
+
+// What the subject starts with, e.g. "[Host Tools] New clean: …".
+export type EmailLabel = "Host Tools" | "Management";
+
+// "[Host Tools] " in front of the subject, once (a subject that already
+// has it is left alone).
+export function labelSubject(subject: string, label: EmailLabel | null): string {
+  if (!label) return subject;
+  const tag = `[${label}]`;
+  return subject.includes(tag) ? subject : `${tag} ${subject}`;
+}
 const RETRY_DELAY_MS = 1500;
 
 export type Audience = "host" | "cleaner" | "admin" | "other";
@@ -31,6 +47,9 @@ export type EmailMessage = {
   text: string;
   replyTo?: string;
   from?: string;
+  // Subject prefix and sender name. Host Tools unless said otherwise; null
+  // for emails that are neither (the newsletter).
+  label?: EmailLabel | null;
   // What the email is: "welcome", "cleaning.declined"… For the log.
   kind: string;
   audience: Audience;
@@ -89,10 +108,14 @@ export async function sendEmail(m: EmailMessage): Promise<SendResult> {
   const text = optional ? `${m.text}\n\nManage email settings: ${settingsUrl}` : m.text;
   const key = (m.idempotencyKey ?? (m.once ? `${m.kind}-${m.once}` : undefined))?.slice(0, 256);
 
+  const label = m.label === undefined ? "Host Tools" : m.label;
+  const from = m.from ?? (label === "Host Tools" ? HOST_TOOLS_FROM : FROM);
+  const subject = labelSubject(m.subject, label);
+
   try {
     const id = await deliver(
       new Resend(apiKey),
-      { from: m.from ?? FROM, to, replyTo: m.replyTo, subject: m.subject, html, text, attachments: m.attachments },
+      { from, to, replyTo: m.replyTo, subject, html, text, attachments: m.attachments },
       key
     );
     if (logId !== null) await updateLog(logId, { status: "sent", resend_id: id }).catch(() => {});

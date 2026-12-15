@@ -119,7 +119,6 @@ export async function POST(req: NextRequest) {
     };
     const emails = buildSupportEmails(request);
     await sendEmail({
-      from: `AutoBNBs Host Tools <${SUPPORT_INBOX}>`,
       to: SUPPORT_INBOX,
       replyTo: emails.replyTo,
       subject: emails.toUs.subject,
@@ -139,7 +138,6 @@ export async function POST(req: NextRequest) {
 
     // A copy for the host. Ours has already gone, so a failure here isn't one for them.
     const confirmationSent = await sendEmail({
-      from: `AutoBNBs <${SUPPORT_INBOX}>`,
       to: user.email,
       replyTo: SUPPORT_INBOX,
       subject: emails.toCustomer.subject,

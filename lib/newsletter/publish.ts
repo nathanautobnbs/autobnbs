@@ -43,6 +43,7 @@ export async function emailCustomers(issue: IssueRow, siteUrl: string, budgetMs:
         to: c.email!,
         ...message,
         kind: "newsletter.issue",
+        label: null,
         audience: "host",
         userId: c.id,
         category: "newsletter",
