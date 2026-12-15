@@ -74,7 +74,7 @@ export function broadcastResend(): Resend {
 export async function sendConfirmEmail(email: string, siteUrl: string): Promise<void> {
   const link = `${siteUrl.replace(/\/+$/, "")}/newsletter/confirm?token=${encodeURIComponent(signConfirmToken(email))}`;
   const message = buildNewsletterConfirmEmail(link);
-  await sendEmail({ to: email, ...message, kind: "newsletter.confirm", audience: "other", category: "essential" });
+  await sendEmail({ to: email, ...message, kind: "newsletter.confirm", label: null, audience: "other", category: "essential" });
 }
 
 // Adds (or re-subscribes) the address as a contact in the newsletter

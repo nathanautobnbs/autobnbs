@@ -309,6 +309,7 @@ export async function POST(req: NextRequest) {
         html: enquiry.html,
         text: enquiry.text,
         kind: "contact.enquiry",
+        label: interest === "host-tools" ? "Host Tools" : "Management",
         audience: "admin",
         category: "essential",
       });
@@ -329,6 +330,7 @@ export async function POST(req: NextRequest) {
           html,
           text: htmlToText(html),
           kind: "contact.confirmation",
+          label: interest === "host-tools" ? "Host Tools" : null,
           audience: "other",
           category: "essential",
         });

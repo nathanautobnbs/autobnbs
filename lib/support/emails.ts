@@ -50,7 +50,7 @@ export function buildSupportEmails(r: SupportRequest) {
   ];
 
   const toUs = {
-    subject: `[Support] ${r.subject} (${c.email})`,
+    subject: `Support: ${r.subject} (${c.email})`,
     html: `<p><strong>Support request from the Host Tools dashboard.</strong> Reply to this email to answer ${escapeHtml(name)}.</p>
 <table cellpadding="4" cellspacing="0" style="border-collapse:collapse;font-size:14px">
 ${details.map(([k, v]) => `<tr><td style="color:#6b7280;padding-right:16px">${k}</td><td>${escapeHtml(v)}</td></tr>`).join("\n")}
