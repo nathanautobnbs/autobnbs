@@ -41,7 +41,7 @@ export default function HostToolsPlan({
   showEyebrow?: boolean;
 }) {
   const [properties, setProperties] = useState(1);
-  // During the founding member week: the founding member price.
+  // While the founding member offer runs: the founding member price.
   const { active: founding, prices } = useFoundingOffer();
 
   return (

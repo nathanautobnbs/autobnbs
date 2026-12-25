@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import PricingCards from "@/components/pricing/PricingCards";
 import HostToolsPlan from "@/components/pricing/HostToolsPlan";
+import { FromPrice } from "@/components/pricing/FoundingOffer";
 import { guestRepliesAvailable } from "@/lib/guest-replies/availability";
 import PathBadge, { type Path } from "@/components/paths/PathBadge";
 import PathComparison from "@/components/paths/PathComparison";
@@ -16,9 +18,11 @@ export const metadata: Metadata = {
   },
 };
 
-const paths: { href: string; path: Path; name: string; price: string }[] = [
+// The Host Tools price is the founding member price while that offer runs
+// (worked out in the browser, so a cached page still switches on time).
+const paths: { href: string; path: Path; name: string; price: ReactNode }[] = [
   { href: "#management", path: "management", name: "Management plans", price: "15% or 20% of earnings" },
-  { href: "#host-tools", path: "host-tools", name: "Host Tools", price: `From ${priceWithGst(HOST_TOOLS_PLAN.firstPropertyPrice)}/month` },
+  { href: "#host-tools", path: "host-tools", name: "Host Tools", price: <>From <FromPrice /></> },
 ];
 
 // Re-rendered every 10 minutes, so AI Guest Replies' "Coming soon" state

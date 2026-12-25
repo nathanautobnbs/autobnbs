@@ -45,27 +45,34 @@ const must = async (p, what) => {
   return r;
 };
 
-async function signIn(email, password) {
-  const r = await must(call("POST", "/auth/v1/token?grant_type=password", { apikey: PUB, "Content-Type": "application/json" }, { email, password }), `sign in ${email}`);
+// Password sign-in needs a captcha (Turnstile is on in Supabase Auth), so
+// the test signs in through a magic link made with the secret key instead.
+async function signIn(email) {
+  const link = await must(call("POST", "/auth/v1/admin/generate_link", svc, { type: "magiclink", email }), `magic link for ${email}`);
+  const tokenHash = link.json.hashed_token ?? link.json.properties?.hashed_token;
+  const r = await must(call("POST", "/auth/v1/verify", { apikey: PUB, "Content-Type": "application/json" }, { type: "magiclink", token_hash: tokenHash }), `sign in ${email}`);
   return r.json;
 }
 
 // --- setup -------------------------------------------------------------------
 
-async function makeUser(label) {
+// Added to \`users\` as soon as it exists, so teardown removes it even if
+// a later step fails.
+async function makeUser(label, users) {
   const email = `delivered+isolation-${label.toLowerCase()}@resend.dev`;
   const password = `Iso-${randomBytes(9).toString("base64url")}`;
   const created = await must(call("POST", "/auth/v1/admin/users", svc, {
     email, password, email_confirm: true, user_metadata: { name: `Isolation ${label}`, terms_version: TERMS },
   }), `create ${label}`);
   const id = created.json.id;
+  const u = { label, id, email, password, cleanerId: randomUUID(), propertyId: randomUUID(), manualId: randomUUID() };
+  users.push(u);
   await must(call("PATCH", `/rest/v1/profiles?id=eq.${id}`, svc, {
     subscription_status: "active", property_limit: 2, terms_version: TERMS, terms_accepted_at: new Date().toISOString(),
   }), `activate ${label}`);
-  const session = await signIn(email, password);
+  const session = await signIn(email);
   const marker = `SECRET-${label}-${randomBytes(4).toString("hex")}`;
-  return { label, id, email, password, token: session.access_token, session, marker,
-    cleanerId: randomUUID(), propertyId: randomUUID(), manualId: randomUUID() };
+  return Object.assign(u, { token: session.access_token, session, marker });
 }
 
 async function seed(u) {
@@ -318,9 +325,7 @@ if (cmd === "setup") {
   const users = [];
   try {
     for (const label of ["A", "B"]) {
-      const u = await makeUser(label);
-      users.push(u);
-      await seed(u);
+      await seed(await makeUser(label, users));
     }
   } finally {
     writeFileSync(STATE, JSON.stringify(users, null, 2));
@@ -328,7 +333,7 @@ if (cmd === "setup") {
   console.log("seeded", users.map((u) => `${u.label}=${u.id}`).join(" "));
 } else if (cmd === "run") {
   const [A, B] = JSON.parse(readFileSync(STATE, "utf8"));
-  for (const u of [A, B]) Object.assign(u, { session: await signIn(u.email, u.password) }, {}), (u.token = u.session.access_token);
+  for (const u of [A, B]) Object.assign(u, { session: await signIn(u.email) }, {}), (u.token = u.session.access_token);
   const before = { A: await snapshot(A), B: await snapshot(B) };
   await selfCheck(A);
   await selfCheck(B);
