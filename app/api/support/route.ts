@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { adminAlertEmails } from "@/lib/admin";
 import { sendEmail } from "@/lib/email/send";
 import { loadProfile } from "@/lib/billing/stripeSync";
 import { isSupabaseConfigured, supabaseRest } from "@/lib/cleaning/supabase";
@@ -10,8 +11,9 @@ import { verifyTurnstile } from "@/lib/turnstile";
 export const runtime = "nodejs";
 
 // "Contact support" in the dashboard. multipart/form-data: subject,
-// message and an optional screenshot. Emails contact@autobnbs.com (Reply-To
-// the host) with who they are and their plan, then sends the host a copy.
+// message and an optional screenshot. Emails ADMIN_ALERT_EMAILS
+// (contact@autobnbs.com; Reply-To the host) with who they are and their
+// plan, then sends the host a copy.
 //
 // Rate-limited twice: in memory per server instance (quick bursts), and by
 // counting the host's rows in support_requests (supabase/support.sql),
@@ -119,7 +121,7 @@ export async function POST(req: NextRequest) {
     };
     const emails = buildSupportEmails(request);
     await sendEmail({
-      to: SUPPORT_INBOX,
+      to: adminAlertEmails(),
       replyTo: emails.replyTo,
       subject: emails.toUs.subject,
       html: emails.toUs.html,

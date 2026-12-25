@@ -49,7 +49,7 @@ export default function SubscribeForm({
   const [error, setError] = useState("");
   const [gaveUp, setGaveUp] = useState(false);
   const tooFew = properties < minProperties;
-  // During the founding member week checkout adds the coupon, so the price
+  // While the founding member offer runs, checkout adds the coupon, so the price
   // shown here is the discounted one.
   const { active: founding, prices } = useFoundingOffer();
 

@@ -79,7 +79,7 @@ export function SaleBadge({ properties }: { properties: number }) {
   );
 }
 
-// The line under a price during the founding member week.
+// The line under a price while the founding member offer runs.
 export function FoundingPriceNote({ className = "" }: { className?: string }) {
   const { active, endsAt } = useFoundingOffer();
   if (!active || endsAt === null) return null;
@@ -109,7 +109,7 @@ export function FoundingOfferBanner({ className = "" }: { className?: string }) 
         <Sparkles size={20} className="shrink-0 mt-0.5 text-gold-500" />
         <div>
           <p className="font-display font-bold text-base leading-snug">
-            {FOUNDING_OFFER.name} week: {FOUNDING_OFFER_TAGLINE}. Ends {formatOfferEnd(endsAt)}.
+            {FOUNDING_OFFER.name} offer: {FOUNDING_OFFER_TAGLINE}. Ends {formatOfferEnd(endsAt)}.
           </p>
           <p className="text-sm text-white/80 mt-1">{foundingPriceText(endsAt)}</p>
           <p className="text-white/60 text-xs mt-1">
